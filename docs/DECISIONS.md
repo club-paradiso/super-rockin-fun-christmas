@@ -676,6 +676,7 @@ Product decision (user, 2026-11-11): "포즈 가이드를 선택하면 추천 �
 
 User request (2026-11-11): "QR 코드로 사진 다운받을 때, 촬영 영상도 같이 다운받을 수 있도록". The
 choices below were made to implement it and are **waiting for the user's confirmation**.
+**D130 replaces items 1 (what is recorded), 2 (the highlight reel) and the iPad mini 4 exclusion.**
 
 What was decided:
 
@@ -2254,3 +2255,33 @@ User decisions, the day D128 went live:
   (`20261129100000_inquiry_faq_facts.sql`) brings a database seeded before that to the same text,
   touching only rows nobody edited. The booth feature itself was not removed here: its staff
   switch is off by default and an off switch shows no button.
+
+## D130 · Session video: the whole shooting, mirrored and cut like the photos, on every booth (2026-11-29)
+
+User request (2026-11-29): "촬영 과정이 소리 없는 짧은 영상으로도 저장될 수 있도록 기능 개선좀", then,
+asked what to change: "좌우 반전 맞추기, iPad mini 4에서도 녹화, 틀 칸 모양으로 자르기, 일반적인
+인생네컷 부스처럼, 촬영하는 20초(5초*4번)+a 를 무음 영상으로 담아낼 수 있어야해".
+
+1. **The whole shooting, one take.** Recording starts with the first countdown and runs through
+   every countdown, capture and rest until the last capture (4 × 5 s + 3 × 2 s: about 28 s);
+   `videoSecondsPerShot` is gone. It pauses only while the camera is taken again (phase `camera`
+   after `CAMERA_RESTART`) and goes on in the same file.
+2. **Looks like the photos.** The booth draws the preview's own `<video>` into a canvas
+   (`lib/kiosk/video-canvas.ts`, `FramedVideo`): the shot's centred 4:3 crop, then the slot's
+   centred crop (`previewAspect`, the preview window), mirrored with `KIOSK_CONFIG.mirror`, and
+   records the canvas's `captureStream`. The photo, its crop and the composite are untouched.
+   The canvas stream outlives a camera restart, so the file does too. A browser without
+   `captureStream` records the camera stream as before (unmirrored, 4:3 view of the camera).
+   Not drawn: the camera engine's tilt correction (D120), and a black-and-white or sepia frame's
+   tone (Safari 15 has no `ctx.filter`; per-pixel work every frame is too much for the A8).
+3. **Limits close the file and keep it.** At `videoMaxSeconds` (40) or when the next two seconds
+   might pass `videoMaxBytes` (3 500 000, unchanged, Vercel), the recorder stops there and keeps
+   what it has. Only a file over the cap anyway is dropped (a server would refuse it, 413).
+4. **Every booth records, the iPad mini 4 smaller.** Per render budget: 720 px long edge, 24 fps,
+   700 kbit/s; iPad mini 4 (`LEGACY_IOS15_RENDER_BUDGET`) 480 px, 15 fps, 450 kbit/s, a ninth of
+   the old 1080p pixels. Whether the A8 keeps the camera, the shots and the compositor smooth
+   beside it is unmeasured: a person checks it on that iPad. `?video=0` on a booth's address
+   turns the video off on that booth alone, without a deploy.
+5. **Unchanged:** silent (no microphone, no audio track), best-effort (nothing waits for it), MP4
+   first then WebM, the guest's notice line during the first countdown, the upload, storage,
+   deletion and the guest page, no video for phone uploads or the wall.

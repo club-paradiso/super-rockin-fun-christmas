@@ -9,7 +9,8 @@ import {
 } from "./helpers";
 
 /**
- * Session video (D72) with the mock camera: the booth records a silent reel while shooting, and
+ * Session video (D72, D130) with the mock camera: the booth records the shooting silently, in the
+ * frame's slot shape, and
  * the guest's link offers it next to the photo — only when the server really has it. Without
  * MediaRecorder the photo flow is exactly what it was.
  */
@@ -52,6 +53,11 @@ test("shoot → QR → the guest page offers the video and the server serves it 
     return (video?.srcObject as MediaStream | null)?.getAudioTracks().length ?? -1;
   });
   expect(audioTracks).toBe(0);
+  // D130: the video is cut to the frame's slot like the preview window (and mirrored, unit-tested).
+  const windowAspect = Number(
+    await page.getByTestId("camera-preview-box").getAttribute("data-aspect"),
+  );
+  expect(windowAspect).toBeGreaterThan(0);
 
   await shootAllWithMock(page);
   await toConsent(page);
@@ -116,6 +122,10 @@ test("shoot → QR → the guest page offers the video and the server serves it 
   }, `${url}/video`);
   expect(playable.width).toBeGreaterThan(0);
   expect(playable.height).toBeGreaterThan(0);
+  expect(Math.max(playable.width, playable.height)).toBe(720);
+  expect(Math.abs(playable.width / playable.height - windowAspect) / windowAspect).toBeLessThan(
+    0.02,
+  );
   expect(playable.audio).toBe(0);
 
   const download = phone.waitForEvent("download");

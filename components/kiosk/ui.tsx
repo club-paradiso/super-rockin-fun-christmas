@@ -260,9 +260,12 @@ export function CameraPreview({
   lookView = null,
   engine = null,
   windowAspect = aspect,
+  videoElementRef,
   children,
 }: {
   stream: MediaStream | null;
+  /** Receives the preview's <video> (the session video draws its framed copy from it, D130). */
+  videoElementRef?: React.RefObject<HTMLVideoElement | null>;
   /** The shape of every shot (`KIOSK_CONFIG.captureAspect`): the view inside is always this. */
   aspect: number;
   /**
@@ -280,6 +283,15 @@ export function CameraPreview({
   const videoRef = useRef<HTMLVideoElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const t = useKioskCopy();
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!videoElementRef) return;
+    videoElementRef.current = video;
+    return () => {
+      if (videoElementRef.current === video) videoElementRef.current = null;
+    };
+  }, [videoElementRef]);
 
   useEffect(() => {
     const video = videoRef.current;

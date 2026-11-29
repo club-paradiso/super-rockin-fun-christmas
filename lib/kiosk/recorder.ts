@@ -1,12 +1,18 @@
 import { VIDEO_MIMES, baseVideoMime, type VideoMime } from "@/lib/video/format";
 
 /**
- * Session video for the booth (D72): a silent highlight reel, one file per session.
+ * Session video for the booth (D72, D130): a silent clip of the whole shooting, one file per
+ * session.
  *
- * One MediaRecorder runs on the camera stream for the whole session and is paused between
- * shots: `record()` during the last seconds of each countdown and the capture moment, `pause()`
- * otherwise, `finish()` when shooting is over. Paused time is not in the file, so the segments
- * come out as one continuous video.
+ * One MediaRecorder runs for the session: `record()` from the first countdown, `pause()` only
+ * while the camera is taken again (then `record()` goes on in the same file), `finish()` when
+ * shooting is over. Paused time is not in the file. The stream it is given is normally the
+ * booth's framed copy of the camera (`lib/kiosk/video-canvas.ts`: mirrored and cut to the frame's
+ * slot like the photo), else the camera stream itself.
+ *
+ * Limits: at `maxSeconds`, or when the next second might pass `maxBytes`, the file is closed
+ * there and kept (the end of a long session is left out, the clip stays). Only a file that is
+ * over the byte cap anyway is dropped: a server would refuse it (413).
  *
  * Strictly best-effort. Every method is safe to call in any state and never throws: when the
  * browser cannot record, something fails, or the result is over the size cap, `finish()` gives
@@ -36,8 +42,6 @@ export interface RecorderLimits {
   maxSeconds: number;
   maxBytes: number;
   bitsPerSecond: number;
-  /** Longest single segment (seconds), to judge whether one more still fits under maxBytes. */
-  segmentSeconds: number;
 }
 
 export interface RecordedVideo {
@@ -67,10 +71,23 @@ export function browserRecorderEnv(): RecorderEnv<MediaStream> | null {
   };
 }
 
+/** `?video=0` on the booth address: no session video on this booth (D130, a staff check). */
+export function videoOffInAddress(
+  search: string = typeof location === "undefined" ? "" : location.search,
+): boolean {
+  try {
+    return new URLSearchParams(search).get("video") === "0";
+  } catch {
+    return false;
+  }
+}
+
 /** Chunks arrive this often while recording, so the size is known before the next shot. */
 const TIMESLICE_MS = 1000;
 /** How long finish() waits for the recorder's last chunk before giving up. */
 const STOP_TIMEOUT_MS = 4000;
+/** How much more recording the size check keeps room for (chunks arrive every second). */
+const HEADROOM_SECONDS = 2;
 
 interface Take<Stream> {
   stream: Stream;
@@ -82,6 +99,8 @@ interface Take<Stream> {
   ms: number;
   segmentStart: number | null;
   failed: boolean;
+  /** Closed early at a limit: what is there is kept, nothing more is added. */
+  sealed: boolean;
   stopped: Promise<void>;
 }
 
@@ -118,6 +137,7 @@ export class SessionRecorder<Stream = MediaStream> {
       ms: 0,
       segmentStart: null,
       failed: false,
+      sealed: false,
       stopped: new Promise<void>((r) => (resolveStopped = r)),
     };
     recorder.ondataavailable = (event) => {
@@ -125,7 +145,9 @@ export class SessionRecorder<Stream = MediaStream> {
       take.chunks.push(event.data);
       take.bytes += event.data.size;
       // Over the cap: there will be no video. Stop spending memory on it.
-      if (take.bytes > this.limits.maxBytes) this.fail(take);
+      if (take.bytes > this.limits.maxBytes) return void this.fail(take);
+      // At a limit: close the file here and keep it.
+      if (!take.failed && !take.sealed && !this.hasRoom(take)) this.seal(take);
     };
     recorder.onerror = () => this.fail(take);
     recorder.onstop = () => {
@@ -146,24 +168,40 @@ export class SessionRecorder<Stream = MediaStream> {
     }
   }
 
+  private seal(take: Take<Stream>) {
+    take.sealed = true;
+    this.closeSegment(take);
+    try {
+      if (take.recorder.state !== "inactive") take.recorder.stop();
+    } catch {
+      this.fail(take);
+    }
+  }
+
   private closeSegment(take: Take<Stream>) {
     if (take.segmentStart === null) return;
     take.ms += Math.max(0, this.now() - take.segmentStart);
     take.segmentStart = null;
   }
 
-  /** One more segment would still fit under both caps. */
+  /** Recorded so far, a running segment included. */
+  private elapsedMs(take: Take<Stream>): number {
+    return take.ms + (take.segmentStart === null ? 0 : Math.max(0, this.now() - take.segmentStart));
+  }
+
+  /** Under the time limit, and the next chunks (plus the last one at stop) still fit. */
   private hasRoom(take: Take<Stream>): boolean {
-    if (take.ms >= this.limits.maxSeconds * 1000) return false;
-    // 25 % headroom: encoders overshoot their target bitrate on busy pictures.
-    const segmentBytes = (this.limits.bitsPerSecond / 8) * this.limits.segmentSeconds * 1.25;
-    return take.bytes + segmentBytes <= this.limits.maxBytes;
+    if (this.elapsedMs(take) >= this.limits.maxSeconds * 1000) return false;
+    // Two seconds with 25 % headroom: encoders overshoot their target bitrate on busy pictures.
+    const nextBytes = (this.limits.bitsPerSecond / 8) * HEADROOM_SECONDS * 1.25;
+    return take.bytes + nextBytes <= this.limits.maxBytes;
   }
 
   /**
    * Record from now until pause(). The first call of a session starts the file; later calls
-   * append to it while it is under the time and size limits. A different stream (the camera was
-   * reconnected) starts the video over: one file cannot span two streams.
+   * append to it while it is under the time and size limits. A different stream starts the
+   * video over: one file cannot span two streams (the framed copy stays the same stream when
+   * the camera is taken again; the bare camera stream does not).
    */
   record(stream: Stream | null): void {
     if (!stream) return;
@@ -178,7 +216,7 @@ export class SessionRecorder<Stream = MediaStream> {
         return;
       }
       const take = this.take;
-      if (take.failed || take.segmentStart !== null) return;
+      if (take.failed || take.sealed || take.segmentStart !== null) return;
       if (take.recorder.state !== "paused") return void this.fail(take); // ended by itself
       if (!this.hasRoom(take)) return;
       take.recorder.resume();
@@ -201,8 +239,8 @@ export class SessionRecorder<Stream = MediaStream> {
   }
 
   /**
-   * Shooting is over: close the file. Null when there is no usable video (nothing recorded,
-   * unsupported, failed, empty, or over the size cap). The recorder is ready for a new session.
+   * Shooting is over: close the file (or take the one closed at a limit). Null when there is no
+   * usable video (nothing recorded, unsupported, failed, empty, or over the size cap). The recorder is ready for a new session.
    */
   async finish(): Promise<RecordedVideo | null> {
     const take = this.take;

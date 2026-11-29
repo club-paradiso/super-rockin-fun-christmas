@@ -101,8 +101,10 @@ import {
   SessionRecorder,
   browserRecorderEnv,
   pickVideoMime,
+  videoOffInAddress,
   type RecordedVideo,
 } from "@/lib/kiosk/recorder";
+import { FramedVideo, browserFramedVideoDeps } from "@/lib/kiosk/video-canvas";
 import { ConsentQueue } from "@/lib/offline/consent-queue";
 import { openQueueStore } from "@/lib/offline/queue-store";
 import { UploadQueue, type UploadSuccess } from "@/lib/offline/upload-queue";
@@ -635,14 +637,21 @@ export function KioskApp({
     };
   }, [cameraMode, frontend]);
 
-  // ── Session video (D72): a silent highlight reel, strictly best-effort ───────────────────
-  // Recorded only during the last seconds of each countdown and the capture moment. Nothing in
-  // the photo flow waits for it or reads its result; without MediaRecorder there is no video.
+  // ── Session video (D72, D130): the whole shooting as a silent clip, strictly best-effort ───
+  // Recorded from the first countdown to the last capture, drawn like the photos: mirrored and
+  // cut to the frame's slot (lib/kiosk/video-canvas.ts). Nothing in the photo flow waits for it
+  // or reads its result; without MediaRecorder there is no video. `?video=0` turns it off on
+  // one booth (a staff check on site), `?video=1` changes nothing.
   const recorderRef = useRef<SessionRecorder | null>(null);
+  const videoOn = useSyncExternalStore(
+    noSubscribe,
+    () => renderBudget.recordVideo && !videoOffInAddress(),
+    () => false,
+  );
   const canRecordVideo = useSyncExternalStore(
     noSubscribe,
     () => {
-      if (!renderBudget.recordVideo) return false;
+      if (!videoOn) return false;
       const env = browserRecorderEnv();
       return !!env && pickVideoMime(env.isTypeSupported) !== null;
     },
@@ -651,25 +660,44 @@ export function KioskApp({
   // Finished videos by session, kept in memory until their photo is on the server.
   const videosRef = useRef(new Map<string, Promise<RecordedVideo | null>>());
   useEffect(() => {
-    recorderRef.current = new SessionRecorder(
-      renderBudget.recordVideo ? browserRecorderEnv() : null,
-      {
-        maxSeconds: KIOSK_CONFIG.videoMaxSeconds,
-        maxBytes: KIOSK_CONFIG.videoMaxBytes,
-        bitsPerSecond: KIOSK_CONFIG.videoBitsPerSecond,
-        // The last seconds of the countdown plus the capture itself.
-        segmentSeconds: KIOSK_CONFIG.videoSecondsPerShot + 1,
-      },
-    );
+    recorderRef.current = new SessionRecorder(videoOn ? browserRecorderEnv() : null, {
+      maxSeconds: KIOSK_CONFIG.videoMaxSeconds,
+      maxBytes: KIOSK_CONFIG.videoMaxBytes,
+      bitsPerSecond: renderBudget.videoBitsPerSecond,
+    });
     return () => recorderRef.current?.discard();
-  }, [renderBudget.recordVideo]);
-  const filming =
-    state.phase === "capturing" ||
-    (state.phase === "countdown" && state.remaining <= KIOSK_CONFIG.videoSecondsPerShot);
+  }, [videoOn, renderBudget.videoBitsPerSecond]);
+  // The preview's own <video>: the framed copy is drawn from the frames the guest sees.
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const framedVideoRef = useRef<FramedVideo | null>(null);
   useEffect(() => {
-    if (filming) recorderRef.current?.record(stream);
-    else recorderRef.current?.pause();
-  }, [filming, stream]);
+    const deps = videoOn ? browserFramedVideoDeps() : null;
+    const framed = deps
+      ? new FramedVideo(deps, renderBudget.videoFps, () => previewVideoRef.current)
+      : null;
+    framedVideoRef.current = framed;
+    return () => framed?.close();
+  }, [videoOn, renderBudget.videoFps]);
+  const filming =
+    state.phase === "countdown" || state.phase === "capturing" || state.phase === "rest";
+  const videoWindowAspect = filming
+    ? previewAspect(getFrame(state.frameId), KIOSK_CONFIG.captureAspect)
+    : KIOSK_CONFIG.captureAspect;
+  useEffect(() => {
+    if (!filming) {
+      recorderRef.current?.pause();
+      return;
+    }
+    if (!stream) return;
+    const framed = framedVideoRef.current?.open({
+      captureAspect: KIOSK_CONFIG.captureAspect,
+      windowAspect: videoWindowAspect,
+      mirror: KIOSK_CONFIG.mirror,
+      maxEdge: renderBudget.videoMaxEdge,
+    });
+    // No framed copy on this browser: the camera as it is, rather than no video at all.
+    recorderRef.current?.record(framed ?? stream);
+  }, [filming, stream, videoWindowAspect, renderBudget.videoMaxEdge]);
   // Shooting is over once the guest confirms the shots (no retake after that). Declared before
   // the camera-off effect so the file is closed while the stream is still live.
   const shotsConfirmed = state.phase === "select";
@@ -678,6 +706,7 @@ export function KioskApp({
     const videos = videosRef.current;
     if (videos.has(state.sessionId)) return;
     videos.set(state.sessionId, recorderRef.current.finish());
+    framedVideoRef.current?.close();
     // Photos that never reach the server (abandoned sessions) must not pile up videos.
     while (videos.size > 3) videos.delete(videos.keys().next().value!);
   }, [shotsConfirmed, state.sessionId]);
@@ -694,6 +723,7 @@ export function KioskApp({
   const reset = useCallback(() => {
     // A session left before the shots were confirmed has no photo, so no video either.
     recorderRef.current?.discard();
+    framedVideoRef.current?.close();
     cameraRef.current?.stop();
     setStream(null);
     releaseUrls(urlsRef.current);
@@ -2033,6 +2063,7 @@ export function KioskApp({
             wallPublic={wallPublic}
             reviewLine={aiConsent?.sessionId === state.sessionId ? aiConsent.line : null}
             videoNotice={canRecordVideo}
+            previewVideoRef={previewVideoRef}
             soundMuted={muted}
             onToggleSound={sound ? () => sound.setMuted(!muted) : null}
             ticket={
@@ -2132,6 +2163,8 @@ interface ScreenProps {
   state: State;
   dispatch: React.Dispatch<Action>;
   stream: MediaStream | null;
+  /** The live preview's <video>, read by the session video's framed copy (D130). */
+  previewVideoRef: React.RefObject<HTMLVideoElement | null>;
   devices: CameraDevice[];
   deviceId: string | undefined;
   onSelectDevice: (id: string) => void;
@@ -2545,6 +2578,7 @@ function Screen(p: ScreenProps) {
               mirror={KIOSK_CONFIG.mirror}
               lookView={p.lookView}
               engine={p.engine}
+              videoElementRef={p.previewVideoRef}
             >
               <div className="absolute inset-0 flex items-center justify-center">
                 {state.phase === "countdown" ? (
