@@ -208,7 +208,7 @@ describe("visitor routes", () => {
     const state = json as unknown as VisitorState;
     expect(state.thread).toBeNull();
     expect(state.messages).toEqual([]);
-    expect(state.faqs.map((f) => f.id)).toContain("hours");
+    expect(state.faqs!.map((f) => f.id)).toContain("hours");
     expect(state.auto).toBe(true);
   });
 
@@ -507,7 +507,7 @@ describe("staff routes: the ordinary /admin login, nothing else", () => {
   it("FAQ: an edit is on the visitor's page and in the automatic answer at once", async () => {
     const cookie = await adminCookie();
     const before = (await visit("GET", null)).json as unknown as VisitorState;
-    expect(before.faqs.find((f) => f.id === "location")!.answer.ko).toBe("");
+    expect(before.faqs!.find((f) => f.id === "location")!.answer.ko).toBe("");
     const save = await admin("/api/admin/faq", cookie, {
       action: "save",
       faq: {
@@ -518,7 +518,7 @@ describe("staff routes: the ordinary /admin login, nothing else", () => {
     });
     expect(save.status).toBe(200);
     const after = (await visit("GET", null)).json as unknown as VisitorState;
-    expect(after.faqs.find((f) => f.id === "location")!.answer.ko).toBe("본당 1층 로비에 있어요.");
+    expect(after.faqs!.find((f) => f.id === "location")!.answer.ko).toBe("본당 1층 로비에 있어요.");
     const asked = await visit("POST", null, {
       action: "message",
       lang: "ko",
@@ -541,7 +541,7 @@ describe("staff routes: the ordinary /admin login, nothing else", () => {
       },
     });
     expect(
-      ((await visit("GET", null)).json as unknown as VisitorState).faqs.some(
+      ((await visit("GET", null)).json as unknown as VisitorState).faqs!.some(
         (f) => f.id === "location",
       ),
     ).toBe(false);
@@ -556,8 +556,8 @@ describe("staff routes: the ordinary /admin login, nothing else", () => {
       (await admin("/api/admin/faq", cookie, { action: "order", ids: ["print", "hours"] })).status,
     ).toBe(200);
     expect(
-      ((await visit("GET", null)).json as unknown as VisitorState).faqs
-        .slice(0, 2)
+      ((await visit("GET", null)).json as unknown as VisitorState)
+        .faqs!.slice(0, 2)
         .map((f) => f.id),
     ).toEqual(["print", "hours"]);
     expect((await admin("/api/admin/faq", cookie, { action: "delete", id: "print" })).status).toBe(

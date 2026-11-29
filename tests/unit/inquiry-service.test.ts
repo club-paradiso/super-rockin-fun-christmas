@@ -129,7 +129,7 @@ describe("FAQ: data, seeded once, edited by staff, live at once", () => {
 
   it("an edit reaches the page and the model's answer with no restart", async () => {
     const { service, ask } = setup();
-    expect((await service.poll(null)).faqs.find((f) => f.id === "cost")!.answer.ko).toBe("");
+    expect((await service.poll(null)).faqs!.find((f) => f.id === "cost")!.answer.ko).toBe("");
     // Before: the model is not even shown the unanswered entry.
     const before = await ask("비용이 있어요?");
     expect(codes(before.state)).toContain("out_of_scope");
@@ -142,7 +142,7 @@ describe("FAQ: data, seeded once, edited by staff, live at once", () => {
       },
       "staff-1",
     );
-    expect((await service.poll(null)).faqs.find((f) => f.id === "cost")!.answer.ko).toBe(
+    expect((await service.poll(null)).faqs!.find((f) => f.id === "cost")!.answer.ko).toBe(
       "무료예요.",
     );
     const after = await ask("비용이 있어요?");
@@ -210,8 +210,11 @@ describe("a typed question", () => {
     const second = await ask("인쇄해 주나요?", first.token);
     expect(second.state.thread!.number).toBe(1);
     expect((await service.poll(first.token)).messages).toHaveLength(4);
-    // Only what is new, with a cursor.
-    expect((await service.poll(first.token, back.messages.at(-1)!.id)).messages).toHaveLength(2);
+    // Only what is new, with a cursor, and without the FAQ the page already has.
+    const fresh = await service.poll(first.token, back.messages.at(-1)!.id);
+    expect(fresh.messages).toHaveLength(2);
+    expect(fresh.faqs).toBeNull();
+    expect(back.faqs!.length).toBeGreaterThan(5);
   });
 
   it("a wrong or unknown token is no conversation, never someone else's", async () => {
@@ -290,7 +293,7 @@ describe("the model fails closed, out loud", () => {
       const { token, state } = await ask("운영 시간이 언제예요?");
       expect(state.messages.at(-1)).toMatchObject({ role: "bot", code: "ai_down", body: "" });
       expect(state.thread!.status).toBe("open");
-      expect(state.faqs.length).toBeGreaterThan(5);
+      expect(state.faqs!.length).toBeGreaterThan(5);
       const { incidents } = await service.console();
       expect(incidents[0]).toMatchObject({ kind: "ai_error", code });
       // The handoff does not need the model.

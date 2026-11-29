@@ -83,7 +83,7 @@ function build(): NonNullable<Globals["__ftlInquiry"]> {
     limits: {
       // Generous on purpose: the venue Wi-Fi puts every guest's phone behind one address. The
       // per-conversation limits (config/inquiry.ts) are the ones that stop one person.
-      perIp: new RateLimiter(600, 60_000),
+      perIp: new RateLimiter(1500, 60_000),
       startsPerIp: new RateLimiter(60, 3_600_000),
       uploadsPerIp: new RateLimiter(30, 3_600_000),
     },

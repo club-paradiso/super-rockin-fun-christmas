@@ -73,7 +73,8 @@ export interface VisitorState {
   staffed: boolean;
   /** Whether typed questions get an automatic answer at all. */
   auto: boolean;
-  faqs: VisitorFaq[];
+  /** Null on a poll for new messages only: the page keeps the list it has. */
+  faqs: VisitorFaq[] | null;
   thread: VisitorThread | null;
   messages: VisitorMessage[];
 }
@@ -221,9 +222,9 @@ export class InquiryService {
     return this.store.threadByToken(hashToken(token));
   }
 
-  private async state(thread: Thread | null, afterId = 0): Promise<VisitorState> {
+  private async state(thread: Thread | null, afterId = 0, withFaqs = true): Promise<VisitorState> {
     const [faqs, messages] = await Promise.all([
-      this.visibleFaqs(),
+      withFaqs ? this.visibleFaqs() : Promise.resolve(null),
       thread ? this.store.messages(thread.id, afterId) : Promise.resolve([]),
     ]);
     return {
@@ -237,7 +238,8 @@ export class InquiryService {
 
   /** The page asking where things stand. An unknown or malformed token is simply "no chat yet". */
   async poll(token: string | null, afterId = 0): Promise<VisitorState> {
-    return this.state(await this.threadFor(token), afterId);
+    // A page that already has messages asks every second or two: it is not sent the FAQ again.
+    return this.state(await this.threadFor(token), afterId, afterId === 0);
   }
 
   private async startThread(lang: InquiryLang): Promise<{ token: string; thread: Thread }> {

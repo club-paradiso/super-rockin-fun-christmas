@@ -27,21 +27,19 @@
 | 도배 제한(상담당 분 6·시간 40·하루 120), 욕설·광고 링크 차단, 재접속 시 대화 이어짐(같은 폰, 복사한 링크)                                                   | 구현됨. 단위·E2E 통과                                                                                         |
 | 보관: 행사 종료 30일 뒤(2027-01-21 00:00 KST부터) 대화·메시지·캡처 삭제, 매일 보관 정리에 포함                                                              | 구현됨. 단위 통과(시계 조작), SQL 통과                                                                        |
 | 마이그레이션 `20261129090000_inquiry_chat.sql` (새 테이블 6, 함수 4, 기존 변경 없음, 두 번 적용 가능, anon 접근 불가)                                       | Postgres 16 실측 통과(`tests/integration/inquiry-sql.test.ts` 6건)                                            |
-| Supabase 저장소 계약(`tests/integration/inquiry-store.test.ts`)                                                                                             | 구현됨. 이 환경에 Docker 없음 → CI `supabase` 작업에서 실행                                                   |
+| Supabase 저장소 계약(`tests/integration/inquiry-store.test.ts`) 7건, 같은 스택에서 SQL 6건                                                                  | 통과 (CI `Supabase integration`, 실제 Supabase 로컬 스택, PR #126)                                            |
 | 화면 크기 320×568 · 390×844 · 412×915: 가로 넘침 없음, 버튼 56px 이상, 헤더 안 겹침                                                                         | E2E 통과 (Chromium 에뮬레이션)                                                                                |
-| WebKit(아이폰 엔진)                                                                                                                                         | CI `webkit-legacy` 작업에 `help-webkit-iphone` 추가. 이 환경에 WebKit 없음                                    |
+| WebKit(아이폰 엔진), iPhone 13 프로필: `e2e/help.spec.ts` 12건, 답장 → 화면 1.90초                                                                          | 통과 (CI `webkit-legacy` 의 `help-webkit-iphone`, PR #126). 실제 Safari는 아님                                |
 | **실제 아이폰 Safari · 갤럭시 크롬 · 카카오톡 인앱 브라우저**                                                                                               | **미검증** (사람이 해야 함)                                                                                   |
 | QR: `public/help-qr/help-qr.svg`·`.png`, A5 안내판 `help-sign.png`·`.svg` → `https://studio-shalom.vercel.app/help`                                         | 생성됨. 실제 휴대폰으로 스캔은 **미검증**                                                                     |
 | Figma 「문의 채팅」 페이지                                                                                                                                  | 아래 갱신                                                                                                     |
-| 프로덕션: 마이그레이션 적용, 환경변수, 웹훅 등록                                                                                                            | 아래 갱신                                                                                                     |
+| 프로덕션 DB(Supabase `follow-the-lights-preview`)에 마이그레이션 적용                                                                                       | **적용·확인됨** (2026-11-29): 테이블 6개 RLS 켜짐, 함수 4개, anon 조회·실행 불가, 기존 사진 107장 그대로      |
+| 프로덕션 환경변수(텔레그램 3개, `HELP_AI_*`), 웹훅 등록, 실제 텔레그램 답장                                                                                 | **막힘**: 봇 토큰·채팅방 id는 사용자가 넣어야 함. 이 세션은 Vercel 프로젝트에 접근 권한 없음                  |
 | 단위 테스트 전체 2,492건 · typecheck · lint · format                                                                                                        | 통과                                                                                                          |
 
 **FAQ 사실 확인에서 나온 불일치**(자세히 `docs/HELP_CHAT.md` 7장): 운영 시간(18~21시)·주일 휴무·종료일
 (12-21)은 코드에 없고 주최 측 안내로 넣음. 문서의 옛 제안 종료일은 “2027-01 둘째 주”. 사진 링크는 72시간인데
 허브는 미디어월에 안 올라간 사진을 24시간 뒤 지움 → FAQ는 시간을 적지 않음. 주석의 틀 개수(9, 7)와 실제(5).
-
-**이 작업 중 본 것(고치지 않음)**: 프로덕션 Supabase(`follow-the-lights-preview`)의 적용 기록에
-`20261127120000_mobile_upload` 가 없다. 「내 사진으로 참여하기」 스위치 저장이 클라우드에서 실패할 수 있다. 확인 필요.
 
 ## 미디어월 사진 순서: 새 사진 → 오늘 → 지난 사진, 관리자 설정 (D125, 2026-11-29)
 

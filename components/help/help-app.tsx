@@ -146,7 +146,7 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
   /** Take in a server answer: new messages are appended once, in id order. */
   const absorb = useCallback((state: VisitorState, opts: { reset?: boolean } = {}) => {
     setDown(false);
-    setFaqs(state.faqs);
+    if (state.faqs) setFaqs(state.faqs);
     setStaffed(state.staffed);
     setThread(state.thread);
     setMessages((prev) => {
