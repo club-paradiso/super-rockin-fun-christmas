@@ -1,3 +1,4 @@
+import { FAQ_ID } from "./types";
 import type {
   DeletionRequest,
   Faq,
@@ -42,6 +43,13 @@ export interface InquiryStore {
   readonly name: "memory" | "supabase";
 
   listFaqs(): Promise<Faq[]>;
+  /**
+   * Add the entries whose id is not stored yet, ALL IN ONE STEP: either every missing entry is
+   * there afterwards or (on an error) none of them is, and no reader ever sees half of them.
+   * Entries already stored are left exactly as they are. This is how the first FAQ gets in: it
+   * must not be a loop of single saves, which a cut-off request leaves half done for good.
+   */
+  seedFaqs(faqs: Faq[]): Promise<void>;
   /** Insert or replace by id. */
   saveFaq(faq: Faq): Promise<Faq>;
   deleteFaq(id: string): Promise<boolean>;
@@ -126,6 +134,12 @@ export class MemoryInquiryStore implements InquiryStore {
     return [...this.faqs.values()]
       .sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id))
       .map((f) => structuredClone(f));
+  }
+
+  async seedFaqs(faqs: Faq[]): Promise<void> {
+    // Checked first, stored after, with nothing awaited in between: all or nothing.
+    for (const f of faqs) if (!FAQ_ID.test(f.id)) throw new Error(`inquiry: seed faqs: bad id`);
+    for (const f of faqs) if (!this.faqs.has(f.id)) this.faqs.set(f.id, structuredClone(f));
   }
 
   async saveFaq(faq: Faq): Promise<Faq> {

@@ -335,7 +335,7 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
     >
       <header className="help-header">
         <div className="help-brand">
-          <BrandWordmark className="text-[22px]" />
+          <BrandWordmark />
           <span className="help-brand-sub">{copy.pageTitle}</span>
         </div>
         {/* One button, named in the language it switches to: a guest who cannot read the page

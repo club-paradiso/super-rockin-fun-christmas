@@ -145,10 +145,15 @@ export class InquiryService {
     return list;
   }
 
+  /**
+   * The first FAQ, in one atomic step (`seedFaqs`). Never a loop of single saves: over a network
+   * a request cut off half way would leave half an FAQ, and a store that is not empty is never
+   * seeded again.
+   */
   private async seed() {
     const nowIso = this.now().toISOString();
-    for (const [i, f] of SEED_FAQS.entries())
-      await this.store.saveFaq({
+    await this.store.seedFaqs(
+      SEED_FAQS.map((f, i) => ({
         id: f.id,
         sort: i,
         hidden: false,
@@ -156,7 +161,8 @@ export class InquiryService {
         answer: { ...f.answer },
         updatedAt: nowIso,
         updatedBy: "seed",
-      });
+      })),
+    );
   }
 
   /** What visitors (and the model) get: visible entries only. */

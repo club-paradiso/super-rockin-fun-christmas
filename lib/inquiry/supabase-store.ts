@@ -1,5 +1,5 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { InquiryStore, PurgeResult, ThreadPatch } from "./store";
 import type {
   DeletionRequest,
@@ -14,6 +14,32 @@ import type {
   Thread,
   ThreadStatus,
 } from "./types";
+
+/**
+ * `fetch` for this store's client. Inside one page render Next.js answers a repeated GET of the
+ * same address from the first answer (React's request de-duplication,
+ * next/dist/server/lib/dedupe-fetch.js), so "read the FAQ, find it empty, seed it, read it again"
+ * got the first, empty answer back: the first visitor of a new deployment saw no FAQ at all
+ * (found by the Supabase E2E run of 2026-11-29; the memory store makes no requests and never
+ * showed it). A request that carries a signal is never de-duplicated, which is the documented
+ * way out, and `no-store` keeps the data cache away as well: this store is read after it is
+ * written, within one request, all the time.
+ */
+export function freshFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return fetch(input, {
+    ...init,
+    cache: "no-store",
+    signal: init?.signal ?? new AbortController().signal,
+  });
+}
+
+/** The service-role client for 문의 채팅: like the photo backend's, with `freshFetch`. */
+export function createInquiryClient(opts: { url: string; serviceRoleKey: string }): SupabaseClient {
+  return createClient(opts.url, opts.serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: freshFetch, headers: { "x-client-info": "follow-the-lights-server" } },
+  });
+}
 
 type Row = Record<string, unknown>;
 
@@ -88,6 +114,26 @@ export class SupabaseInquiryStore implements InquiryStore {
       .order("id", { ascending: true });
     if (error) fail("list faqs", error);
     return ((data ?? []) as Row[]).map(toFaq);
+  }
+
+  async seedFaqs(faqs: Faq[]): Promise<void> {
+    if (faqs.length === 0) return;
+    // One request = one INSERT statement = one transaction: all the missing rows or none.
+    const { error } = await this.db.from("inquiry_faqs").upsert(
+      faqs.map((faq) => ({
+        id: faq.id,
+        sort: faq.sort,
+        hidden: faq.hidden,
+        question_ko: faq.question.ko,
+        question_en: faq.question.en,
+        answer_ko: faq.answer.ko,
+        answer_en: faq.answer.en,
+        updated_at: faq.updatedAt,
+        updated_by: faq.updatedBy,
+      })),
+      { onConflict: "id", ignoreDuplicates: true },
+    );
+    if (error) fail("seed faqs", error);
   }
 
   async saveFaq(faq: Faq): Promise<Faq> {

@@ -49,6 +49,27 @@ export function inquiryStoreContract(name: string, make: () => Promise<InquirySt
       expect(await mine()).toEqual([]);
     });
 
+    it("seeding: all the missing entries in one step, existing ones untouched, nothing on an error", async () => {
+      const store = await make();
+      const ids = [0, 1, 2, 3].map(() => `t-${hash().slice(0, 8)}`);
+      const [a, b, c, d] = ids as [string, string, string, string];
+      const mine = async () => (await store.listFaqs()).filter((f) => ids.includes(f.id));
+      await store.saveFaq({ ...faq(b, 9102), answer: { ko: "스태프가 고친 답", en: "" } });
+
+      await store.seedFaqs([faq(a, 9101), faq(b, 9102), faq(c, 9103)]);
+      expect((await mine()).map((f) => f.id)).toEqual([a, b, c]);
+      // What staff already wrote is not overwritten by the seed.
+      expect((await mine())[1]!.answer.ko).toBe("스태프가 고친 답");
+      // Again: nothing changes, nothing fails.
+      await store.seedFaqs([faq(a, 9101), faq(b, 9102), faq(c, 9103)]);
+      expect(await mine()).toHaveLength(3);
+
+      // One bad entry in the batch: none of the batch is stored.
+      await expect(store.seedFaqs([faq(d, 9104), faq("Not A Valid Id!", 9105)])).rejects.toThrow();
+      expect((await mine()).map((f) => f.id)).toEqual([a, b, c]);
+      for (const id of [a, b, c]) await store.deleteFaq(id);
+    });
+
     it("conversations: numbered in order, found by token hash only", async () => {
       const store = await make();
       const one = await start(store);

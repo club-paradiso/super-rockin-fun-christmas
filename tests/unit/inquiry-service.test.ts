@@ -112,6 +112,55 @@ describe("FAQ: data, seeded once, edited by staff, live at once", () => {
     expect(faqs.every((f) => f.updatedBy === "seed")).toBe(true);
   });
 
+  it("over a slow store, readers arriving while the FAQ is being seeded never get half of it", async () => {
+    // What a database is like: every call takes a moment and other requests run in between.
+    class SlowStore extends MemoryInquiryStore {
+      private pause = () => new Promise((resolve) => setTimeout(resolve, 3));
+      override async listFaqs() {
+        await this.pause();
+        return super.listFaqs();
+      }
+      override async seedFaqs(faqs: Parameters<MemoryInquiryStore["seedFaqs"]>[0]) {
+        await this.pause();
+        await super.seedFaqs(faqs);
+        await this.pause();
+      }
+      override async saveFaq(faq: Parameters<MemoryInquiryStore["saveFaq"]>[0]) {
+        await this.pause();
+        return super.saveFaq(faq);
+      }
+    }
+    const store = new SlowStore();
+    const { service } = setup({ store });
+    // Two servers on one database, and several requests on each, all at the first moment.
+    const other = setup({ store }).service;
+    const lists = await Promise.all([
+      service.visibleFaqs(),
+      other.visibleFaqs(),
+      service.visibleFaqs(),
+      new Promise((r) => setTimeout(r, 4)).then(() => other.visibleFaqs()),
+      new Promise((r) => setTimeout(r, 7)).then(() => service.visibleFaqs()),
+    ]);
+    for (const list of lists) expect(list.map((f) => f.id)).toEqual(SEED_FAQS.map((f) => f.id));
+    expect(await store.listFaqs()).toHaveLength(SEED_FAQS.length);
+  });
+
+  it("a seed that fails leaves nothing behind, and the next request seeds again", async () => {
+    let fail = true;
+    class FlakyStore extends MemoryInquiryStore {
+      override async seedFaqs(faqs: Parameters<MemoryInquiryStore["seedFaqs"]>[0]) {
+        if (fail) throw new Error("connection cut");
+        return super.seedFaqs(faqs);
+      }
+    }
+    const store = new FlakyStore();
+    const { service } = setup({ store });
+    await expect(service.faqs()).rejects.toThrow("connection cut");
+    expect(await store.listFaqs()).toEqual([]);
+    fail = false;
+    expect((await service.faqs()).map((f) => f.id)).toEqual(SEED_FAQS.map((f) => f.id));
+  });
+
   it("the seed is not re-applied over staff edits", async () => {
     const { service } = setup();
     await service.saveFaq(

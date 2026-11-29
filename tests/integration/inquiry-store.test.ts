@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe } from "vitest";
-import { SupabaseInquiryStore } from "@/lib/inquiry/supabase-store";
-import { createServiceClient } from "@/lib/storage/supabase-backend";
+import { createInquiryClient, SupabaseInquiryStore } from "@/lib/inquiry/supabase-store";
 import { inquiryStoreContract } from "../helpers/inquiry-contract";
 
 /**
@@ -15,6 +14,6 @@ const key = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY;
 describe.skipIf(!url || !key)("Supabase inquiry store (integration)", () => {
   inquiryStoreContract(
     "supabase",
-    async () => new SupabaseInquiryStore(createServiceClient({ url: url!, serviceRoleKey: key! })),
+    async () => new SupabaseInquiryStore(createInquiryClient({ url: url!, serviceRoleKey: key! })),
   );
 });

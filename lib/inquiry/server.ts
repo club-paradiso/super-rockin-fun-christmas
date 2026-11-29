@@ -6,14 +6,13 @@ import { getServerConfig } from "@/lib/server/env";
 import { logEvent } from "@/lib/server/log";
 import { RateLimiter } from "@/lib/server/rate-limit";
 import { getBackend } from "@/lib/storage/server";
-import { createServiceClient } from "@/lib/storage/supabase-backend";
 import { createTelegramClient, type TelegramClient } from "@/lib/telegram/client";
 import { createChatProvider, createMockProvider } from "./ai/providers";
 import type { AiProvider } from "./ai/types";
 import { parseInquiryEnv, type HelpAiSettings, type InquiryEnv } from "./env";
 import { InquiryService } from "./service";
 import { MemoryInquiryStore, type InquiryStore } from "./store";
-import { SupabaseInquiryStore } from "./supabase-store";
+import { createInquiryClient, SupabaseInquiryStore } from "./supabase-store";
 
 /**
  * Wiring for 문의 채팅: which store, which model, which Telegram chat. Everything lives on
@@ -44,7 +43,7 @@ function build(): NonNullable<Globals["__ftlInquiry"]> {
   const env = parseInquiryEnv(process.env, config.strict);
   const store: InquiryStore =
     config.store === "supabase" && config.supabase
-      ? new SupabaseInquiryStore(createServiceClient(config.supabase))
+      ? new SupabaseInquiryStore(createInquiryClient(config.supabase))
       : new MemoryInquiryStore();
   const telegram = env.telegram
     ? createTelegramClient(env.telegram, { apiRoot: env.telegram.apiRoot })
