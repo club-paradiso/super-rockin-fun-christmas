@@ -292,8 +292,14 @@ looks:measure`). `/looks` is the comparison
   `session_id`), re-encoded on the server (`lib/mobile/image.ts`: no EXIF/GPS), entering review
   as PENDING only through `PhotoService.putMobile` with explicit consent. No guest link, no QR
   reissue. Never add a path that makes one APPROVED or wall-visible outside `lib/ops/moderation.ts`.
-- **Session video is best-effort and silent** (D72): never request or record audio. Recording
-  (`lib/kiosk/recorder.ts`), its upload (`/api/photos/video`, not queued offline) and its cloud
+- **Session video is best-effort and silent** (D72, D129): never request or record audio. It is
+  the whole shooting, first countdown to last capture, in one file (paused only while the camera
+  is taken again), drawn like the photos: `FramedVideo` (`lib/kiosk/video-canvas.ts`) draws the
+  preview's `<video>` cut to the shot's 4:3 and then the slot's shape (`previewAspect`), mirrored
+  with `KIOSK_CONFIG.mirror`, and the recorder records that canvas; never change the photo, its
+  crop or the composite for it. Size, fps and bitrate are the render budget's (the iPad mini 4
+  records too, smaller); at `videoMaxSeconds` or near `videoMaxBytes` the file is closed and kept.
+  `?video=0` turns it off on one booth. Recording (`lib/kiosk/recorder.ts`), its upload (`/api/photos/video`, not queued offline) and its cloud
   copy must never delay, block or fail photography, the photo upload, wall consent or the QR. MP4
   or WebM only, magic bytes checked, at most `KIOSK_CONFIG.videoMaxBytes` on the kiosk and on every
   route (413). Its object path is derived from the photo's (`videoPath`), so whatever removes a

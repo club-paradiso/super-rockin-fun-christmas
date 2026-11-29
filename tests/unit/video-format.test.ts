@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KIOSK_CONFIG } from "@/config/kiosk";
+import { LEGACY_IOS15_RENDER_BUDGET, STANDARD_RENDER_BUDGET } from "@/lib/kiosk/legacy-ios";
 import {
   VIDEO_MIMES,
   baseVideoMime,
@@ -32,8 +33,18 @@ describe("session video formats (D72)", () => {
   it("the size cap stays under the cloud's request body limit", () => {
     expect(KIOSK_CONFIG.videoMaxBytes).toBe(3_500_000);
     expect(KIOSK_CONFIG.videoMaxBytes).toBeLessThan(4.5 * 1024 * 1024);
-    // A full-length reel at the configured bitrate must not fit: retakes are cut off by bytes.
-    expect(KIOSK_CONFIG.videoSecondsPerShot).toBeLessThanOrEqual(KIOSK_CONFIG.countdownSeconds);
+    // The whole shooting (D129) fits in the time limit: every countdown, every rest, the captures.
+    const shooting =
+      KIOSK_CONFIG.shotsPerSession * (KIOSK_CONFIG.countdownSeconds + 1) +
+      (KIOSK_CONFIG.shotsPerSession - 1) * KIOSK_CONFIG.restSeconds;
+    expect(shooting).toBeLessThanOrEqual(KIOSK_CONFIG.videoMaxSeconds);
+    // ... and in the byte cap at each budget's bitrate, with the encoder's 25 % overshoot.
+    for (const budget of [STANDARD_RENDER_BUDGET, LEGACY_IOS15_RENDER_BUDGET]) {
+      expect(budget.recordVideo).toBe(true);
+      expect((budget.videoBitsPerSecond / 8) * shooting * 1.25).toBeLessThan(
+        KIOSK_CONFIG.videoMaxBytes,
+      );
+    }
   });
 });
 

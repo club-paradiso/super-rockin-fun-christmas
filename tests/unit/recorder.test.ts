@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   SessionRecorder,
   pickVideoMime,
+  videoOffInAddress,
   type RecorderEnv,
   type RecorderLike,
   type RecorderLimits,
@@ -62,7 +63,6 @@ const LIMITS: RecorderLimits = {
   maxSeconds: 30,
   maxBytes: 3_500_000,
   bitsPerSecond: 1_000_000,
-  segmentSeconds: 4,
 };
 
 function setup(
@@ -100,6 +100,15 @@ function shot(t: ReturnType<typeof setup>, ms = 3500, bytes = 400_000) {
   if (t.recorder.recording) t.made.at(-1)!.emit(bytes);
   t.recorder.pause();
 }
+
+describe("videoOffInAddress", () => {
+  it("only ?video=0 turns the session video off", () => {
+    expect(videoOffInAddress("?video=0")).toBe(true);
+    expect(videoOffInAddress("?camera=mock&video=0")).toBe(true);
+    for (const q of ["", "?video=1", "?video=", "?video=off", "?camera=mock"])
+      expect(videoOffInAddress(q)).toBe(false);
+  });
+});
 
 describe("pickVideoMime", () => {
   it("prefers MP4, falls back to WebM, else nothing", () => {
@@ -162,25 +171,49 @@ describe("SessionRecorder", () => {
     expect(await t.recorder.finish()).toBeNull();
   });
 
-  it("retakes append only while under the time limit", async () => {
+  it("a camera taken again resumes the same file while under the time limit", async () => {
     const t = setup({ limits: { maxSeconds: 10 } });
     shot(t, 4000, 1000);
     shot(t, 4000, 1000);
     shot(t, 4000, 1000); // 8 s so far: still under 10 s, so this one is taken
-    shot(t, 4000, 1000); // 12 s: over, not recorded
+    shot(t, 4000, 1000); // closed at 12 s by the chunk above: not recorded
     expect(t.made[0]!.calls.filter((c) => c === "resume")).toHaveLength(2);
     expect((await t.recorder.finish())!.seconds).toBe(12);
   });
 
-  it("stops appending when one more segment would not fit under the size cap", async () => {
-    // One segment is budgeted at 1 Mbit/s × 4 s × 1.25 = 625 000 bytes.
-    const t = setup({ limits: { maxBytes: 2_000_000 } });
-    shot(t, 3500, 700_000);
-    shot(t, 3500, 700_000); // 1.4 MB + 625 kB would pass the cap: no third segment
-    shot(t, 3500, 700_000);
-    expect(t.made[0]!.calls.filter((c) => c === "resume")).toHaveLength(1);
+  it("the whole shooting is one take: at the time limit the file is closed there and kept", async () => {
+    const t = setup({ limits: { maxSeconds: 30 } });
+    t.recorder.record(t.stream);
+    for (let s = 0; s < 29; s++) {
+      t.tick(1000);
+      t.made[0]!.emit(10_000);
+    }
+    expect(t.made[0]!.state).toBe("recording");
+    t.tick(1000);
+    t.made[0]!.emit(10_000); // 30 s: closed
+    expect(t.made[0]!.calls).toEqual(["start:1000", "stop"]);
+    expect(t.recorder.recording).toBe(false);
+    t.recorder.pause();
+    t.recorder.record(t.stream); // the rest of the session adds nothing
+    expect(t.made).toHaveLength(1);
     const video = await t.recorder.finish();
-    expect(video!.blob.size).toBe(1_400_010);
+    expect(video!.seconds).toBe(30);
+    expect(video!.blob.size).toBe(300_010);
+  });
+
+  it("close to the size cap the file is closed and kept, not dropped", async () => {
+    // Room is kept for two more seconds: 1 Mbit/s × 2 s × 1.25 = 312 500 bytes.
+    const t = setup({ limits: { maxBytes: 2_000_000 } });
+    t.recorder.record(t.stream);
+    t.tick(1000);
+    t.made[0]!.emit(1_600_000);
+    expect(t.made[0]!.state).toBe("recording");
+    t.tick(1000);
+    t.made[0]!.emit(100_000); // 1.7 MB + 312.5 kB would pass 2 MB: closed here
+    expect(t.made[0]!.state).toBe("inactive");
+    shot(t); // later shots do nothing
+    const video = await t.recorder.finish();
+    expect(video!.blob.size).toBe(1_700_010);
     expect(video!.blob.size).toBeLessThanOrEqual(2_000_000);
   });
 

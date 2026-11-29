@@ -53,13 +53,13 @@ export const KIOSK_CONFIG = {
    */
   idleResetSeconds: Number(process.env.NEXT_PUBLIC_KIOSK_IDLE_RESET_SECONDS ?? 90),
   /**
-   * Session video (D72): a silent highlight reel, one file per session. For each shot only the
-   * last `videoSecondsPerShot` seconds of the countdown plus the capture moment are recorded.
+   * Session video (D72, D129): a silent clip of the whole shooting, one file per session, from
+   * the first countdown to the last capture (4 × 5 s counting, 3 × 2 s rest: about 28 s). Picture
+   * size, frame rate and bitrate are the render budget's (`lib/kiosk/legacy-ios.ts`). At this
+   * length the file is closed and kept; a shot counted again after the camera was taken again
+   * adds to it.
    */
-  videoSecondsPerShot: 3,
-  /** The reel never grows past this (4 shots × 4 s is 16 s; a shot taken again adds to it). */
-  videoMaxSeconds: 30,
-  videoBitsPerSecond: 1_000_000,
+  videoMaxSeconds: 40,
   /**
    * Hard cap, enforced on the booth and on every server route (413). The cloud runs on Vercel,
    * where request bodies above about 4.5 MB fail. A video over the cap is dropped, never trimmed.

@@ -85,7 +85,15 @@ describe("iPad mini 4 / Safari 15 detection", () => {
     expect(LEGACY_IOS15_RENDER_BUDGET.lookChipEdge).toBeLessThan(
       STANDARD_RENDER_BUDGET.lookChipEdge,
     );
-    expect(LEGACY_IOS15_RENDER_BUDGET.recordVideo).toBe(false);
+    // D129: the iPad mini 4 records too, a smaller and slower copy than other booths.
+    expect(LEGACY_IOS15_RENDER_BUDGET.recordVideo).toBe(true);
+    expect(LEGACY_IOS15_RENDER_BUDGET.videoMaxEdge).toBeLessThan(
+      STANDARD_RENDER_BUDGET.videoMaxEdge,
+    );
+    expect(LEGACY_IOS15_RENDER_BUDGET.videoFps).toBeLessThan(STANDARD_RENDER_BUDGET.videoFps);
+    expect(LEGACY_IOS15_RENDER_BUDGET.videoBitsPerSecond).toBeLessThan(
+      STANDARD_RENDER_BUDGET.videoBitsPerSecond,
+    );
   });
 
   it("provides Safari 15 CSS feature fallbacks without removing normal styles", () => {
