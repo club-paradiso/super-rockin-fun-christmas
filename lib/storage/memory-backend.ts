@@ -1,5 +1,8 @@
 import type { VideoMime } from "@/lib/video/format";
 import type {
+  ReviewAlertRepository,
+  ReviewAlertRow,
+  ReviewAlertStatusView,
   AiClaim,
   AiCompletion,
   AiCompletionResult,
@@ -41,6 +44,7 @@ import type {
 } from "./types";
 import { defaultWallLook } from "@/config/wall-themes";
 import { defaultCameraEngine } from "@/lib/camera-engine/settings";
+import { REVIEW_ALERT_MINUTES } from "@/config/notify";
 import { isPublicWallEligible, isWallEligible } from "@/lib/ops/moderation";
 import { AI_REVIEW_STATES, MODERATION_STATES } from "./types";
 
@@ -670,13 +674,22 @@ export class MemorySettingsRepository implements SettingsRepository {
     mobileUpload: false,
     // Off until it has been checked on the real tablet (docs/CAMERA_ENGINE.md).
     cameraEngine: defaultCameraEngine(),
+    // The wall's priority rules (2026-11-29): the defaults until staff change them.
+    // Review alerts (lib/notify): again after five minutes until staff change it.
+    reviewAlertMinutes: REVIEW_ALERT_MINUTES.default,
     updatedAt: now(),
     updatedBy: null,
   };
   constructor(private readonly audit: MemoryAuditLog) {}
 
   async get() {
-    return { ...this.value, cameraEngine: { ...this.value.cameraEngine } };
+    return this.copy();
+  }
+  private copy(): EventSettings {
+    return {
+      ...this.value,
+      cameraEngine: { ...this.value.cameraEngine },
+    };
   }
   async update(patch: SettingsPatch, staffUserId: string) {
     const before = this.value;
@@ -693,6 +706,7 @@ export class MemorySettingsRepository implements SettingsRepository {
         photo_looks: s.photoLooks,
         mobile_upload: s.mobileUpload,
         camera_engine: s.cameraEngine,
+        review_alert_minutes: s.reviewAlertMinutes,
       });
     this.value = {
       pauseSubmissions: patch.pauseSubmissions ?? before.pauseSubmissions,
@@ -711,6 +725,7 @@ export class MemorySettingsRepository implements SettingsRepository {
       photoLooks: patch.photoLooks ?? before.photoLooks,
       mobileUpload: patch.mobileUpload ?? before.mobileUpload,
       cameraEngine: patch.cameraEngine ? { ...patch.cameraEngine } : before.cameraEngine,
+      reviewAlertMinutes: patch.reviewAlertMinutes ?? before.reviewAlertMinutes,
       updatedAt: now(),
       updatedBy: staffUserId,
     };
@@ -723,7 +738,7 @@ export class MemorySettingsRepository implements SettingsRepository {
       fromState: pick(before),
       toState: pick(this.value),
     });
-    return { ...this.value, cameraEngine: { ...this.value.cameraEngine } };
+    return this.copy();
   }
 }
 
@@ -844,7 +859,70 @@ export class MemoryWallRepository implements WallRepository {
   }
 }
 
+/** Review alerts (lib/notify): one row per photo, compare-and-set on `lastAttemptAt`. */
+export class MemoryReviewAlertRepository implements ReviewAlertRepository {
+  readonly rows = new Map<string, ReviewAlertRow>();
+
+  async get(photoIds: string[]) {
+    return photoIds.flatMap((id) => {
+      const r = this.rows.get(id);
+      return r ? [{ ...r }] : [];
+    });
+  }
+  async claim(photoId: string, expectedAttemptAt: string | null, nowIso: string) {
+    const row = this.rows.get(photoId);
+    if (!row) {
+      if (expectedAttemptAt !== null) return false;
+      this.rows.set(photoId, {
+        photoId,
+        sends: 0,
+        firstSentAt: null,
+        lastSentAt: null,
+        lastAttemptAt: nowIso,
+        lastErrorCode: null,
+        lastErrorAt: null,
+      });
+      return true;
+    }
+    if (row.lastAttemptAt !== expectedAttemptAt) return false;
+    this.rows.set(photoId, { ...row, lastAttemptAt: nowIso });
+    return true;
+  }
+  async record(
+    photoId: string,
+    result: { ok: true; atIso: string } | { ok: false; code: string; atIso: string },
+  ) {
+    const row = this.rows.get(photoId);
+    if (!row) return;
+    this.rows.set(
+      photoId,
+      result.ok
+        ? {
+            ...row,
+            sends: row.sends + 1,
+            firstSentAt: row.firstSentAt ?? result.atIso,
+            lastSentAt: result.atIso,
+          }
+        : { ...row, lastErrorCode: result.code, lastErrorAt: result.atIso },
+    );
+  }
+  async status(): Promise<ReviewAlertStatusView> {
+    let ok: string | null = null;
+    let bad: ReviewAlertRow | null = null;
+    for (const r of this.rows.values()) {
+      if (r.lastSentAt && (!ok || r.lastSentAt > ok)) ok = r.lastSentAt;
+      if (r.lastErrorAt && (!bad || r.lastErrorAt > bad.lastErrorAt!)) bad = r;
+    }
+    return {
+      lastSuccessAt: ok,
+      lastFailureAt: bad?.lastErrorAt ?? null,
+      lastFailureCode: bad?.lastErrorCode ?? null,
+    };
+  }
+}
+
 export type MemoryBackend = StorageBackend & {
+  reviewAlerts: MemoryReviewAlertRepository;
   photos: MemoryPhotoRepository;
   objects: MemoryObjectStorage;
   kiosks: MemoryKioskRepository;
@@ -874,5 +952,6 @@ export function createMemoryBackend(): MemoryBackend {
     audit,
     retentionRuns: new MemoryRetentionRunRepository(),
     wall: new MemoryWallRepository(audit),
+    reviewAlerts: new MemoryReviewAlertRepository(),
   };
 }

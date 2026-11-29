@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAiReview } from "@/lib/moderation/server";
+import { getReviewAlerts } from "@/lib/notify/server";
 import { getServerConfig } from "@/lib/server/env";
 import { NO_STORE, jsonError, route } from "@/lib/server/http";
 import { bearer, safeEqual } from "@/lib/server/request";
@@ -34,6 +35,8 @@ async function handle(request: Request) {
     handled += n;
     if (n === 0) break;
   }
+  // Review alerts (lib/notify): missed first alerts and due reminders.
+  if (getServerConfig().telegram) await getReviewAlerts().sweep();
   return NextResponse.json({ handled }, { headers: NO_STORE });
 }
 

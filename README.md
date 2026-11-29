@@ -237,6 +237,7 @@ RETOUCH_LAB=1 npx next start -H 0.0.0.0 -p 3000
 - [`docs/PRD.md`](docs/PRD.md) — product requirements
 - [`docs/research/color-market-research.md`](docs/research/color-market-research.md) — colour market research (2026-11-23), [`existing-filter-audit.md`](docs/research/existing-filter-audit.md) — audit of the current tones
 - [`docs/ADMIN.md`](docs/ADMIN.md) — staff guide for `/admin`
+- [`docs/REVIEW_ALERTS.md`](docs/REVIEW_ALERTS.md) — 텔레그램 검수 알림 (관리자용 한 쪽: 설정, 알림이 안 올 때)
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how it fits together
 - [`docs/SECURITY.md`](docs/SECURITY.md) — threat model, kiosk auth, private delivery
 - [`docs/SUPABASE.md`](docs/SUPABASE.md) — schema, bucket, RLS, migrations

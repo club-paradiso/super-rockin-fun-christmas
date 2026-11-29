@@ -7,6 +7,7 @@ import { PhotoService } from "@/lib/storage/photo-service";
 import { createSupabaseBackend } from "@/lib/storage/supabase-backend";
 import type { StorageBackend } from "@/lib/storage/types";
 import { JPEG, uuid } from "../helpers/images";
+import { alertContract } from "../helpers/alert-contract";
 import { aiReviewContract } from "../helpers/ai-contract";
 import { opsContract } from "../helpers/ops-contract";
 import { photoServiceContract } from "../helpers/photo-contract";
@@ -55,6 +56,9 @@ describe.skipIf(!enabled)("Supabase backend (integration)", () => {
 
   // The AI review queue (D95) through the real adapter: PostgREST, the SQL functions, the grants.
   aiReviewContract("supabase", async () => ({ backend, staffId: (await newAuthUser()).id }));
+
+  // The wall's priority rules and the review-alert record (2026-11-29) through the real adapter.
+  alertContract("supabase", async () => ({ backend, staffId: (await newAuthUser()).id }));
 
   describe("kiosk registry", () => {
     it("revokes and reports unknown kiosks", async () => {

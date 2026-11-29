@@ -371,6 +371,12 @@ export interface EventSettings {
    * (default): the booth photographs exactly as before. Takes effect at the next session.
    */
   cameraEngine: CameraEngineSettings;
+  /**
+   * Review alerts (lib/notify, 2026-11-29): a photo still waiting for a person is announced to
+   * the staff chat again after this many minutes (`REVIEW_ALERT_MINUTES`). Read leniently: a
+   * stored value out of range reads as the default.
+   */
+  reviewAlertMinutes: number;
   updatedAt: string;
   updatedBy: string | null;
 }
@@ -389,6 +395,7 @@ export type SettingsPatch = Partial<
     | "photoLooks"
     | "mobileUpload"
     | "cameraEngine"
+    | "reviewAlertMinutes"
   >
 >;
 
@@ -582,8 +589,45 @@ export interface AiReviewRepository {
   status(day: string): Promise<AiReviewStatusView>;
 }
 
+/**
+ * One photo's review alerts (lib/notify, 2026-11-29). Telemetry, not a decision: no state of the
+ * photo depends on it. Codes and times only.
+ */
+export interface ReviewAlertRow {
+  photoId: string;
+  /** Messages Telegram accepted for this photo (the first alert and the reminders). */
+  sends: number;
+  firstSentAt: string | null;
+  lastSentAt: string | null;
+  /** The last time a sender took this photo (claimed), whatever came of it. */
+  lastAttemptAt: string;
+  lastErrorCode: string | null;
+  lastErrorAt: string | null;
+}
+
+export interface ReviewAlertStatusView {
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  lastFailureCode: string | null;
+}
+
+export interface ReviewAlertRepository {
+  get(photoIds: string[]): Promise<ReviewAlertRow[]>;
+  /**
+   * Take the right to send for this photo now. Succeeds for one caller only: when there is no
+   * row yet (`expectedAttemptAt` null) or the row's `lastAttemptAt` is still `expectedAttemptAt`.
+   */
+  claim(photoId: string, expectedAttemptAt: string | null, nowIso: string): Promise<boolean>;
+  record(
+    photoId: string,
+    result: { ok: true; atIso: string } | { ok: false; code: string; atIso: string },
+  ): Promise<void>;
+  status(): Promise<ReviewAlertStatusView>;
+}
+
 export interface StorageBackend {
   name: "memory" | "local" | "supabase";
+  reviewAlerts: ReviewAlertRepository;
   aiReviews: AiReviewRepository;
   photos: PhotoRepository;
   objects: ObjectStorage;

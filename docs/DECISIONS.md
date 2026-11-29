@@ -1974,6 +1974,32 @@ brass nail) and asked for it in code.
   the left post) / 3430 (the right post under the garland), winter sea 518 (the left post under
   the garland) / 3190 (the right post's wooden face).
 
+## D127 · Review alerts to Telegram, from the server (2026-11-29)
+
+User request: the moment the AI hands a photo to a person, the staff chat gets it with a preview,
+the upload time and links, and again after a staff-set wait while nobody handles it; no open
+browser needed. Sent from the AI service's verdict and from requests that come all evening
+(booth heartbeat, wall poll, overview, cron), one sender per photo by a compare-and-set in the
+database. The preview leaving the server for Telegram is the user's decision; it is the staff
+thumbnail, no metadata, and only for photos the guest agreed to put on the wall. At most twelve
+reminders a photo; a backlog older than a day is not announced one by one. The wall order the
+same request asked for is D125 (PR #123); a parallel implementation in this PR was dropped for it.
+
+## D126 · A resting strip may be a partner, so the wall reaches eight more often (2026-11-29)
+
+User: "항상 꽉 채워야하는건 아닌데, 기술적으로 가능하게 변경하고싶다 그거지. 가급적이면 많이
+보여주는게 좋으니깐". After D124 a strip went up alone whenever no other strip was free outside its
+cooldown, which is most of the time when only a few strips are approved, so eight was rarely seen.
+
+- **The partner may be resting.** When the next photo in line is a strip and no rested strip is
+  free, the strip that has been off the wall longest pairs up, if it has been off at least
+  `WALL_CONFIG.partnerRestMs` (20 s; the cooldown stays 60 s). A rested strip always comes first.
+- **Only the partner.** The photo that leads a place still waits out its full cooldown, and
+  nothing goes up alone inside it. Show-now, debuts, the cap of eight and "every other empty
+  place still gets a photo" are unchanged.
+- **Still not a target.** A polaroid, 2×2 or phone photo hangs alone, and low-spec mode never
+  pairs; with few photos the wall may still show fewer than eight.
+
 ## D125 · Which photo goes up next: new, today, earlier — staff settings (2026-11-29)
 
 User request (2026-11-29): three-tier priority for the media wall, settings changeable remotely

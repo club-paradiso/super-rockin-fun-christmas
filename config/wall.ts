@@ -27,6 +27,12 @@ export const WALL_CONFIG = {
    * four or five places hangs up to eight of them.
    */
   maxPhotos: 8,
+  /**
+   * A strip's partner may be one still resting (D126, 2026-11-29, a user request: "기술적으로 가능하게
+   * … 가급적이면 많이 보여주는게 좋으니깐"), once it has been off the wall this long, when no rested
+   * strip is free. Only for the second strip of a pair: nothing goes up alone before its cooldown.
+   */
+  partnerRestMs: 20_000,
   enterMs: 1_500,
   visibleMs: 14_000,
   exitMs: 1_500,

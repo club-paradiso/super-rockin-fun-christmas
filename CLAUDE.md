@@ -536,6 +536,19 @@ looks:measure`). `/looks` is the comparison
   person's measurement, never a desktop number.
 - **The O of SHALOM holds the star** (D77) on screen (`components/brand.tsx`) and in every frame
   lockup SVG (`id="o-star"`, checked in `tests/unit/frames.test.ts`).
+- **Review alerts go to Telegram from the server** (D127, 2026-11-29, a user request, `lib/notify`):
+  `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (server-only; never in code, logs, tests or PRs; a
+  wrong value turns alerts off with a `telegramProblem` on /admin, never a `ConfigError`). A photo
+  waiting for a person (PENDING, consent, not QUEUED) is sent at once (the AI's `onHandedToPerson`,
+  or `requestAiReview` when no AI will look) and again every `settings.reviewAlertMinutes`
+  (audited through `ftl_settings_set_review_alert_minutes`, migration `20261129091000`) while
+  nobody handles it (`sweepReviewAlertsSoon` on heartbeats, wall polls, the overview and the AI
+  cron; at most `NOTIFY_CONFIG.maxReminders`). The staff preview JPEG goes to Telegram with the
+  time, the AI's codes in Korean and links to `/admin/review/<id>` (login required, `safeNextPath`
+  brings the person back; opening it changes nothing). `ReviewAlertRepository.claim` gives one
+  sender per photo; failures are codes (`http_401`, `timeout`, …), stored and shown on /admin,
+  never Telegram's text and never silent. Sending can never change a photo. Route names keep
+  clear of "ai" and "review" (`/api/admin/telegram/test`).
 - **Remote Camera is a camera provider, not a second booth** (D100, `docs/REMOTE_CAMERA.md`).
   `RemoteCamera` is one more `CameraProvider`, chosen only by `?camera=remote` or
   `NEXT_PUBLIC_CAMERA_MODE=remote`; the state machine, countdown, compositing, consent and
@@ -564,8 +577,9 @@ looks:measure`). `/looks` is the comparison
   pair that enters, swings and leaves as one about the slot's clip, drawn by `stripPairBoxes`
   inside what any single photo of that slot may cover (`slotEnvelope`, so every theme and fit
   rule holds). A pair is taken only while the wall stays within `WALL_CONFIG.maxPhotos` (8) with
-  every other empty slot still getting a photo; a hidden photo leaves at once and its partner
-  stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). Changing rotation means keeping F1–F6
+  every other empty slot still getting a photo; when no rested strip is free, the partner may be
+  one resting at least `WALL_CONFIG.partnerRestMs` (D126), never the photo that leads the place; a
+  hidden photo leaves at once and its partner stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). Changing rotation means keeping F1–F6
   (`docs/ARCHITECTURE.md` 1.7) green in `tests/unit/rotation.test.ts`.
 
 - **문의 채팅 never says what the FAQ does not, and never acts on a photo** (D126, 2026-11-29, a
@@ -645,6 +659,8 @@ lib/moderation         AI review (D95): policy + prompt, the copy that may leave
                        adapters, the service (queue → verdict, fail closed), server wiring + sweeps
 app/api/photos/review  the booth asks how its photo's review is going (kiosk cookie; one word)
 app/api/cron/ai-review work through the AI review queue (Bearer CRON_SECRET; optional)
+lib/notify             review alerts: Telegram client (telegram.ts), who/when to announce (review-alerts.ts),
+                       server wiring + sweeps (server.ts); config/notify.ts
 lib/ops                moderation rules, enrollment codes, kiosk health, staff read models,
                        hub retention (D47/D58: rules in hub-retention.ts, timer in -server.ts),
                        USB backup + disk status (D60: backup.ts, backup-server.ts), event close (D64)

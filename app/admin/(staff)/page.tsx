@@ -2,6 +2,8 @@ import Link from "next/link";
 import { AiReviewPanel } from "@/components/admin/ai-review-panel";
 import { BackupButton } from "@/components/admin/backup-button";
 import { EmergencyPanel } from "@/components/admin/emergency-panel";
+import { ReviewAlertStatus } from "@/components/admin/review-alert-status";
+import { reviewAlertOverview } from "@/lib/notify/server";
 import { WALL_CONFIG } from "@/config/wall";
 import { wallOpen } from "@/lib/wall/hours";
 import { STATUS_LABEL, ago, formatBytes, formatTime } from "@/components/admin/labels";
@@ -53,7 +55,14 @@ function Row({
 
 export default async function OverviewPage() {
   await requireStaff();
-  const o = await getOverview();
+  const [o, alerts] = await Promise.all([getOverview(), reviewAlertOverview()]);
+  // Review alerts (lib/notify): shown here only when they are off or failing, so a silent
+  // Telegram never goes unnoticed; the full card is in 설정.
+  const alertsFailing =
+    !alerts.configured ||
+    !!alerts.storageProblem ||
+    (!!alerts.lastFailureAt &&
+      (!alerts.lastSuccessAt || alerts.lastFailureAt > alerts.lastSuccessAt));
   return (
     <div className="flex flex-col gap-4 md:gap-6">
       <h1 className="admin-h1">개요</h1>
@@ -81,6 +90,9 @@ export default async function OverviewPage() {
         <span className="admin-btn admin-btn-primary shrink-0">검수하기</span>
       </Link>
       <AiReviewPanel ai={o.ai} settings={o.settings} />
+      {alertsFailing && (
+        <ReviewAlertStatus status={alerts} renotifyMinutes={o.settings.reviewAlertMinutes} />
+      )}
       <section className="admin-card divide-y divide-ink/10" aria-label="현황">
         <Row
           label="키오스크"
