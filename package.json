@@ -20,6 +20,8 @@
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
     "test:supabase": "bash scripts/test-supabase.sh",
     "staff:add": "node scripts/staff-add.mjs",
+    "help:qr": "node scripts/help-qr.mjs",
+    "help:eval": "HELP_AI_EVAL=1 vitest run tests/integration/help-ai-eval.test.ts",
     "looks:build": "node scripts/looks-build.mjs",
     "thumbs:build": "BUILD_THUMBS=1 playwright test -c playwright.smooth.config.ts pick-thumbs",
     "kiosk:lite": "node scripts/kiosk-lite-assets.mjs",

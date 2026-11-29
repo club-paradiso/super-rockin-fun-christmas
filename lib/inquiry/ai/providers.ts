@@ -94,6 +94,14 @@ export function createMockProvider(
           ),
         );
       const text = q.text.toLowerCase();
+      // Two phrases let a browser test see an outage and a hang without restarting the server.
+      if (text.includes("mock-outage")) throw new ProviderError("unavailable", "mock outage");
+      if (text.includes("mock-hang"))
+        return new Promise((_, reject) =>
+          signal.addEventListener("abort", () =>
+            reject(new ProviderError("timeout", "request timed out")),
+          ),
+        );
       if (/^(안녕|hello|hi\b|고마|감사|thanks|thank you)/.test(text.trim()))
         return JSON.stringify({ type: "greeting", faq_ids: [], reason: null, reply: "" });
       // Words that are in every question say nothing about which entry is meant.

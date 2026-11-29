@@ -39,7 +39,7 @@ export const INQUIRY_CONFIG = {
   /** Screenshot upload: bytes before re-encoding, and the long edge it is stored at. */
   attachment: { maxBytes: 4 * 1024 * 1024, longEdge: 1600 },
   /** How often the visitor's page asks for new messages. */
-  pollMs: { open: 6_000, handoff: 2_500 },
+  pollMs: { open: 6_000, handoff: 1_500 },
   /** How often the staff console asks. */
   staffPollMs: 3_000,
   /** This many FAQ-outside questions in a row connects a person. */

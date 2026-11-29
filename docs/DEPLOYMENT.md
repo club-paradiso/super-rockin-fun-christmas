@@ -309,6 +309,22 @@ A preview for real-device testing, without a hub. Checklist: `docs/PREVIEW_DEVIC
   purpose: `HUB_SYNC_SECRET` (no hub yet),
   `KIOSK_AUTH_DISABLED`.
 
+## 문의 채팅 (D126)
+
+Full guide: `docs/HELP_CHAT.md` (environment variables in section 4, order of steps in section 5).
+
+1. Apply `supabase/migrations/20261129090000_inquiry_chat.sql` (six new RLS-locked tables and four
+   functions; nothing existing changes). Until it is applied `/help` says it is busy and nothing
+   else is affected.
+2. Optional variables: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET` (alerts
+   and replies) and `HELP_AI_PROVIDER`, `HELP_AI_MODEL`, … (automatic answers). Without them
+   `/help` is FAQ buttons plus the staff console.
+3. After deploying: `/admin` → 문의 → 「웹훅 등록」, then 「테스트 알림」.
+4. Print `public/help-qr/help-sign.png` and put it beside the booth and the wall.
+
+Rollback: unset `HELP_AI_PROVIDER` (no automatic answers) or the Telegram variables (no alerts);
+the page itself has no switch, so to take it away revert the release.
+
 ## Remote Camera Mode (D100)
 
 Prerequisites before anyone uses `?camera=remote` (full guide: `docs/REMOTE_CAMERA.md`):

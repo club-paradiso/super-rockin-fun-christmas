@@ -2155,3 +2155,38 @@ User: "템플릿을 고르면 바로 촬영들어갈 수 있게 기능 변경. �
   again, staff device change) keeps the shots and counts that shot again; never mid-capture.
 - **Touches.** The shortest way to the QR is five (cover · frame · options · finish · wall answer),
   six before.
+
+## D126 · 문의 채팅: FAQ first, a model that may only repeat the FAQ, people by Telegram (2026-11-29)
+
+User request: a visitor help page (FAQ → a free open model → staff → Telegram replies), with
+"사실을 지어내지 말 것" as the rule over all of it. Guide: `docs/HELP_CHAT.md`.
+
+- **The FAQ is data, and an unknown answer is empty.** Seeded once from `config/inquiry-faq.ts`
+  (every answer has its source beside it), then edited in `/admin` → FAQ. Cost and the booth's
+  location are not in the code, so they ship empty and the page says "ask staff".
+- **FAQ buttons never call a model.** The page shows the stored answer itself.
+- **The model cannot say anything the FAQ does not.** Not by instruction: by a check on the
+  server (`lib/inquiry/ai/answer.ts`). A reply must cite real entries, use only their numbers,
+  carry no link or contact, and share at least 70 % of its wording with them; otherwise the
+  entries' own text is shown. The model can also say "not in the FAQ" or ask for a person. It
+  has no other output and no tool.
+- **Some words always call a person, before the model is asked** (`filter.ts`): removing a photo,
+  personal data, a complaint, something broken, lost or someone hurt. So the handoff works with
+  the model down, and the model never decides about a deletion. Nothing here deletes a photo:
+  staff use the ordinary 숨기기 / 영구 삭제 buttons after looking.
+- **Failing closed, out loud.** A timeout, a limit, an error or no provider: the visitor reads
+  "지금은 자동 답변이 어려워요" and still has the FAQ and the staff button; `/admin` shows it.
+- **Telegram is how staff answer, and only by reply.** One configured chat; a reply to our alert
+  goes to the visitor as "STUDIO SHALOM 스태프" (no names), `/note` stays with staff, `/close`
+  ends it. The webhook is refused without Telegram's secret header. The screenshot a visitor
+  attaches is never sent to Telegram: staff open it in `/admin`.
+- **No identity.** No name, phone or account. A conversation is a random token kept after `#` in
+  the address and in the phone's storage; the database has its hash.
+- **Its own store, not `StorageBackend`.** Like Remote Camera: `InquiryStore` with a memory and a
+  Supabase implementation, so the photo backends and their contract tests are untouched.
+- **Provider.** Cloudflare Workers AI (`@cf/google/gemma-4-26b-a4b-it`, thinking off) first: the
+  only one whose no-retention, no-training terms could be read in its own documentation, and the
+  account already exists. Its free daily allocation is shared with the photo check, hence
+  `HELP_AI_DAILY_LIMIT`. Not measured with a real model in this work (no account id here).
+- **Not done:** a timer for the five-minute reminder (it rides on requests; serverless has no
+  timer); FAQ edits in the audit log; Chinese; streaming.

@@ -20,6 +20,45 @@ export default async function InquiriesPage({
     <div className="flex flex-col gap-4">
       <h1 className="admin-h1">문의</h1>
       <InquiryConsole initialThread={isUuid(sp.t) ? sp.t : null} />
+      <p className="admin-help">
+        방문자 문의 화면:{" "}
+        <a
+          href="/help"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold underline underline-offset-4"
+        >
+          /help
+        </a>{" "}
+        · 붙일 QR:{" "}
+        <a
+          href="/help-qr/help-sign.png"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold underline underline-offset-4"
+        >
+          A5 안내판(PNG)
+        </a>
+        ,{" "}
+        <a
+          href="/help-qr/help-qr.png"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold underline underline-offset-4"
+        >
+          QR만(PNG)
+        </a>
+        ,{" "}
+        <a
+          href="/help-qr/help-qr.svg"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold underline underline-offset-4"
+        >
+          QR만(SVG)
+        </a>{" "}
+        · 답장 방법은 docs/HELP_STAFF_GUIDE.md
+      </p>
     </div>
   );
 }

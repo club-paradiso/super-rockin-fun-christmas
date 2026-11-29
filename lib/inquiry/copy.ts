@@ -74,7 +74,7 @@ export const HELP_COPY: Record<InquiryLang, HelpCopy> = {
     askStaff: "이 내용은 스태프에게 문의해 주세요. 아래 「상담사 연결」을 누르면 돼요.",
     related: "관련 안내",
     inputLabel: "질문 적기",
-    inputPlaceholder: "궁금한 점을 적어 주세요",
+    inputPlaceholder: "질문을 적어 주세요",
     send: "보내기",
     sending: "보내는 중",
     handoff: "상담사 연결",

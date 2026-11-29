@@ -11,6 +11,14 @@ export const USE_SUPABASE = process.env.E2E_STORE === "supabase";
 export const HUB_SETUP_CODE = "E2E2-HUB3";
 export const MAILPIT_URL = process.env.SUPABASE_TEST_MAILPIT_URL ?? "http://127.0.0.1:54324";
 
+/** The stand-in Telegram of e2e/help.spec.ts. None of these is a real credential. */
+export const TELEGRAM_FAKE = {
+  port: PORT + 4,
+  token: "100200300:e2e-fake-bot-token-not-a-real-one-0000",
+  chatId: "-100424242",
+  webhookSecret: "e2e-webhook-secret-0123456789-abcdef",
+};
+
 export const E2E_ENV: Record<string, string> = {
   NEXT_TELEMETRY_DISABLED: "1",
   // Test only (inlined at build): the booth counts 10 s per shot; the suite would take minutes.
@@ -26,6 +34,16 @@ export const E2E_ENV: Record<string, string> = {
   // Automatic check (D95): the built-in mock provider (it calls nobody and answers "safe"). The
   // event stays in manual mode unless a spec switches it, so every other spec is unaffected.
   AI_MODERATION_PROVIDER: "mock",
+  // 문의 채팅 (e2e/help.spec.ts): the built-in mock model (it calls nobody) with a short timeout,
+  // and a Telegram that is a little server the spec starts on TELEGRAM_FAKE_PORT. The token has a
+  // real token's shape and is not one. While that server is not running a send simply fails and
+  // is recorded, as it would be with Telegram down.
+  HELP_AI_PROVIDER: "mock",
+  HELP_AI_TIMEOUT_MS: "1500",
+  TELEGRAM_BOT_TOKEN: TELEGRAM_FAKE.token,
+  TELEGRAM_CHAT_ID: TELEGRAM_FAKE.chatId,
+  TELEGRAM_WEBHOOK_SECRET: TELEGRAM_FAKE.webhookSecret,
+  TELEGRAM_API_ROOT: `http://127.0.0.1:${TELEGRAM_FAKE.port}`,
   // The skin-retouch lab page (e2e/retouch.spec.ts). Skin retouch itself stays off: the specs
   // that want it ask for it on the booth URL (?retouch=).
   RETOUCH_LAB: "1",

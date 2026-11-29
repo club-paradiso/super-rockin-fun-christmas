@@ -135,11 +135,13 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [down, setDown] = useState(initial === null);
+  const [ready, setReady] = useState(false);
 
   const token = useRef<string | null>(null);
   const lastId = useRef(0);
   const logEnd = useRef<HTMLDivElement>(null);
   const copy = HELP_COPY[lang];
+  const other: InquiryLang = lang === "ko" ? "en" : "ko";
 
   /** Take in a server answer: new messages are appended once, in id order. */
   const absorb = useCallback((state: VisitorState, opts: { reset?: boolean } = {}) => {
@@ -194,6 +196,7 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
             ? "ko"
             : "en";
       setLang(wanted);
+      setReady(true);
       const fromLink = tokenFromHash();
       const stored = storage.get(TOKEN_KEY);
       const t = fromLink ?? (stored && TOKEN_RE.test(stored) ? stored : null);
@@ -324,26 +327,28 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
   const showFaqList = faqShown || messages.length === 0;
 
   return (
-    <main className="help-root" data-testid="help-root" data-lang={lang}>
+    <main
+      className="help-root"
+      data-testid="help-root"
+      data-lang={lang}
+      data-ready={ready ? "true" : undefined}
+    >
       <header className="help-header">
         <div className="help-brand">
           <BrandWordmark className="text-[22px]" />
           <span className="help-brand-sub">{copy.pageTitle}</span>
         </div>
-        <div className="help-lang" role="group" aria-label="언어 / Language">
-          {(["ko", "en"] as const).map((l) => (
-            <button
-              key={l}
-              type="button"
-              className="help-lang-btn"
-              aria-pressed={lang === l}
-              onClick={() => chooseLang(l)}
-              data-testid={`help-lang-${l}`}
-            >
-              {HELP_COPY[l].langName}
-            </button>
-          ))}
-        </div>
+        {/* One button, named in the language it switches to: a guest who cannot read the page
+            can still read their own language on it. */}
+        <button
+          type="button"
+          className="help-lang-btn"
+          lang={other}
+          onClick={() => chooseLang(other)}
+          data-testid={`help-lang-${other}`}
+        >
+          {HELP_COPY[other].langName}
+        </button>
       </header>
 
       {!staffed && (
@@ -525,6 +530,9 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
             </button>
           </p>
         )}
+        {/* On a short screen the privacy line sits here, at the end of the page, so the bar
+            below leaves room to read (app/help/help.css). */}
+        <p className="help-privacy help-privacy-inline">{copy.privacy}</p>
         <div ref={logEnd} />
       </div>
 
@@ -589,7 +597,7 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
             </button>
           </form>
         )}
-        <p className="help-privacy" data-testid="help-privacy">
+        <p className="help-privacy help-privacy-bar" data-testid="help-privacy">
           {copy.privacy}
         </p>
       </footer>
