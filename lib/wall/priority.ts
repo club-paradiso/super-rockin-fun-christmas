@@ -165,13 +165,18 @@ export interface PriorityPhoto {
   publishedAt?: number;
 }
 
+/** Read-only lookup by photo id (a `Map` is one; the hub passes a view of its exposure log). */
+export interface Lookup {
+  get(id: string): number | undefined;
+}
+
 export interface PriorityHistory {
   /** Ids picked so far, oldest first (only the last `noRepeatWindow` matter). */
   recent: readonly string[];
   /** Showings so far. */
-  shown: ReadonlyMap<string, number>;
+  shown: Lookup;
   /** When each was last shown, ms. */
-  lastShownAt: ReadonlyMap<string, number>;
+  lastShownAt: Lookup;
 }
 
 export type PriorityTier = "new" | "today" | "past";
@@ -231,42 +236,43 @@ export function priorityOrder(input: PickInput, length: number): Pick[] {
   const today = seoulDay(nowMs);
   const isToday = (p: PriorityPhoto) => seoulDay(p.createdAt) === today;
   const shown = (id: string) => history.shown.get(id) ?? 0;
-  const isNew = (p: PriorityPhoto) =>
-    shown(p.id) < settings.newPhotoShows &&
-    (input.newWindowMs === undefined ||
-      nowMs - (p.publishedAt ?? p.createdAt) <= input.newWindowMs);
   const published = (p: PriorityPhoto) => p.publishedAt ?? p.createdAt;
 
-  const fresh: PriorityPhoto[] = [];
-  const todays: PriorityPhoto[] = [];
+  // Each photo's sort keys are read once (the hub's lookups parse times), then compared.
+  interface Keyed {
+    p: PriorityPhoto;
+    shown: number;
+    /** New: when published. Today: when last shown (−∞ = never). */
+    at: number;
+  }
+  const fresh: Keyed[] = [];
+  const todays: Keyed[] = [];
   const earlier: PriorityPhoto[] = [];
   let todayCount = 0;
   for (const p of photos) {
     const t = isToday(p);
     if (t) todayCount++;
     if (unavailable.has(p.id)) continue;
-    if (isNew(p)) fresh.push(p);
-    else (t ? todays : earlier).push(p);
+    const n = shown(p.id);
+    if (
+      n < settings.newPhotoShows &&
+      (input.newWindowMs === undefined || nowMs - published(p) <= input.newWindowMs)
+    )
+      fresh.push({ p, shown: n, at: published(p) });
+    else if (t) todays.push({ p, shown: n, at: history.lastShownAt.get(p.id) ?? -Infinity });
+    else earlier.push(p);
   }
+  // Only the front of each list can ever be picked: at most `length` picks are taken and at
+  // most the window is held back, so the first free photo is always among the first
+  // `length + window + 1`. Keep just those (one comparison for most photos), not a full sort.
+  const keep = Math.min(photos.length, length + settings.noRepeatWindow + 1);
   // New: fewest showings, then published first. Today: never shown, then shown longest ago.
-  fresh.sort(
-    (a, b) =>
-      shown(a.id) - shown(b.id) ||
-      published(a) - published(b) ||
-      a.createdAt - b.createdAt ||
-      cmp(a.id, b.id),
-  );
-  todays.sort((a, b) => {
-    const la = history.lastShownAt.get(a.id);
-    const lb = history.lastShownAt.get(b.id);
-    if ((la === undefined) !== (lb === undefined)) return la === undefined ? -1 : 1;
-    return (
-      (la ?? 0) - (lb ?? 0) ||
-      shown(a.id) - shown(b.id) ||
-      a.createdAt - b.createdAt ||
-      cmp(a.id, b.id)
-    );
-  });
+  const byKeys = (a: Keyed, b: Keyed, first: "shown" | "at") =>
+    (first === "shown" ? a.shown - b.shown || a.at - b.at : a.at - b.at || a.shown - b.shown) ||
+    a.p.createdAt - b.p.createdAt ||
+    cmp(a.p.id, b.p.id);
+  const freshFront = smallest(fresh, keep, (a, b) => byKeys(a, b, "shown")).map((k) => k.p);
+  const todaysFront = smallest(todays, keep, (a, b) => byKeys(a, b, "at")).map((k) => k.p);
   // Earlier: a weighted draw over a stable order (the same seed gives the same photo however
   // the list arrived). Cumulative weights for a binary search.
   earlier.sort((a, b) => a.createdAt - b.createdAt || cmp(a.id, b.id));
@@ -312,12 +318,12 @@ export function priorityOrder(input: PickInput, length: number): Pick[] {
     for (let k = full; k >= 0 && !pick; k--) {
       const held = new Set(k > 0 ? recent.slice(-k) : []);
       const relaxed = k < full;
-      const n = firstFree(fresh, held);
+      const n = firstFree(freshFront, held);
       if (n) {
         pick = { id: n.id, tier: "new", relaxed };
         break;
       }
-      const t = firstFree(todays, held);
+      const t = firstFree(todaysFront, held);
       const wantToday = draw < share;
       if (t && (wantToday || !earlier.length)) {
         pick = { id: t.id, tier: "today", relaxed };
@@ -333,6 +339,28 @@ export function priorityOrder(input: PickInput, length: number): Pick[] {
     recent.push(pick.id);
   }
   return picks;
+}
+
+/**
+ * The `m` smallest items by `compare`, in order. Same result as `sort().slice(0, m)` (the
+ * comparator is a total order), at one comparison per item that does not make the cut.
+ */
+function smallest<T>(items: readonly T[], m: number, compare: (a: T, b: T) => number): T[] {
+  if (m >= items.length) return [...items].sort(compare);
+  const out: T[] = [];
+  for (const item of items) {
+    if (out.length === m && compare(item, out[m - 1]!) >= 0) continue;
+    let lo = 0;
+    let hi = out.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (compare(out[mid]!, item) <= 0) lo = mid + 1;
+      else hi = mid;
+    }
+    out.splice(lo, 0, item);
+    if (out.length > m) out.pop();
+  }
+  return out;
 }
 
 /** First index whose cumulative weight is above `x`. */

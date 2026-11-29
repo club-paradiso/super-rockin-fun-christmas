@@ -292,7 +292,11 @@ function simulate(opts: {
     firstShowDelays: [],
     maxFeed: 0,
   };
+  let changes = 0;
+  let photos: { id: string; createdAt: string }[] = [];
+  let photosFor = "";
   const approve = (id: string, at: number) => {
+    changes++;
     const waitingAhead = [...eligible].filter((p) => !exposures.has(p)).length;
     created.set(id, at);
     eligible.add(id);
@@ -325,6 +329,7 @@ function simulate(opts: {
       // "@onwall": hide whatever is on screen first, so F6 is exercised every time.
       const hideId = e.id === "@onwall" ? prevOnWall[0] : e.id;
       if (e.kind === "hide" && hideId && eligible.delete(hideId)) {
+        changes++;
         result.eligibleSpan.get(hideId)![1] = now;
         hides.push({ id: hideId, at: now });
       }
@@ -335,7 +340,12 @@ function simulate(opts: {
     }
     if (now % pollMs === 0) {
       // GET /api/wall/feed?on=… (lib/wall/server.ts)
-      const photos = [...eligible].map((id) => ({ id, createdAt: iso(created.get(id)!) }));
+      // The eligible list as the server would send it, rebuilt only when it changed (building
+      // 5,000 ISO strings every simulated poll was a third of this file's run time).
+      if (photosFor !== eligible.size + ":" + changes) {
+        photos = [...eligible].map((id) => ({ id, createdAt: iso(created.get(id)!) }));
+        photosFor = eligible.size + ":" + changes;
+      }
       const showNow = showNowQueue.map((r) => r.id).filter((id) => eligible.has(id));
       const debutWindowMs = opts.debuts === false ? 0 : WALL_CONFIG.debutWindowMs;
       const order = rotationOrder({
@@ -348,7 +358,8 @@ function simulate(opts: {
       });
       const ids = order.slice(0, feedSize(opts.slots));
       for (const id of prevOnWall) if (eligible.has(id) && !ids.includes(id)) ids.push(id);
-      const inFeed = photos.filter((p) => ids.includes(p.id));
+      const inIds = new Set(ids);
+      const inFeed = photos.filter((p) => inIds.has(p.id));
       const debut = debutIds(inFeed, exposures, Date.parse(iso(now)), debutWindowMs);
       feed = { ids, showNow: new Set(showNow), debut: new Set(debut) };
       result.maxFeed = Math.max(result.maxFeed, ids.length);

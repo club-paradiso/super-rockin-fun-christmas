@@ -89,24 +89,69 @@ export function rotationOrder(input: RotationInput): string[] {
   for (const id of debut) urgent.add(id);
   const settings = input.priority ?? DEFAULT_PRIORITY;
 
-  const shown = new Map<string, number>();
-  const lastShownAt = new Map<string, number>();
+  // The exposure log is read where it lies (no copy per poll): the hub polls every 2 s.
+  const shown = { get: (id: string) => exposures.get(id)?.shownCount };
+  const lastShownAt = {
+    get: (id: string) => {
+      const e = exposures.get(id);
+      if (!e) return undefined;
+      const at = parseTime(e.lastShownAt);
+      return Number.isFinite(at) ? at : undefined;
+    },
+  };
+  // The last showings, oldest first: what the no-repeat window holds back. Only the newest
+  // `noRepeatWindow` are kept as we go (ISO times compare as text), one pass, no sort.
+  const k = settings.noRepeatWindow;
   let total = 0;
-  for (const [id, e] of exposures) {
-    shown.set(id, e.shownCount);
+  // A min-heap of the newest `k` (oldest of them at the root): the log arrives roughly in
+  // time order, so nearly every entry is newer than the root and a sorted insert would cost
+  // a splice each time.
+  const heapIso: string[] = [];
+  const heapId: string[] = [];
+  const less = (i: number, j: number) =>
+    heapIso[i]! < heapIso[j]! || (heapIso[i] === heapIso[j] && heapId[i]! < heapId[j]!);
+  const swap = (i: number, j: number) => {
+    [heapIso[i], heapIso[j]] = [heapIso[j]!, heapIso[i]!];
+    [heapId[i], heapId[j]] = [heapId[j]!, heapId[i]!];
+  };
+  const down = (i: number) => {
+    for (;;) {
+      const l = 2 * i + 1;
+      const r = l + 1;
+      let m = i;
+      if (l < heapIso.length && less(l, m)) m = l;
+      if (r < heapIso.length && less(r, m)) m = r;
+      if (m === i) return;
+      swap(i, m);
+      i = m;
+    }
+  };
+  exposures.forEach((e, id) => {
     total += e.shownCount;
-    const at = Date.parse(e.lastShownAt);
-    if (Number.isFinite(at)) lastShownAt.set(id, at);
-  }
-  // The last showings, oldest first: what the no-repeat window holds back.
-  const recent = [...lastShownAt]
-    .filter(([id]) => allowed.has(id))
-    .sort((a, b) => a[1] - b[1] || cmp(a[0], b[0]))
-    .map(([id]) => id);
-  recent.splice(0, Math.max(0, recent.length - settings.noRepeatWindow));
+    if (!k || !allowed.has(id)) return;
+    const iso = e.lastShownAt;
+    if (heapIso.length < k) {
+      heapIso.push(iso);
+      heapId.push(id);
+      for (let i = heapIso.length - 1; i > 0;) {
+        const parent = (i - 1) >> 1;
+        if (!less(i, parent)) break;
+        swap(i, parent);
+        i = parent;
+      }
+    } else if (iso > heapIso[0]! || (iso === heapIso[0] && id > heapId[0]!)) {
+      heapIso[0] = iso;
+      heapId[0] = id;
+      down(0);
+    }
+  });
+  const latest = heapIso
+    .map((iso, i) => [heapId[i]!, iso] as const)
+    .sort((x, y) => cmp(x[1], y[1]) || cmp(x[0], y[0]));
+  const recent = latest.map(([id]) => id);
   // Show-now and debut photos are already placed; they still count as photos (today's count,
   // the size of the window).
-  const photos = eligible.map((p) => ({ id: p.id, createdAt: Date.parse(p.createdAt) }));
+  const photos = eligible.map((p) => ({ id: p.id, createdAt: parseTime(p.createdAt) }));
   const random = seededRandom(input.seed ?? seedFrom(total, seoulDay(nowMs))).next;
   const picks = priorityOrder(
     {
@@ -123,6 +168,9 @@ export function rotationOrder(input: RotationInput): string[] {
 }
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** ISO time → ms (NaN when unreadable). */
+const parseTime = (iso: string) => Date.parse(iso);
 
 /** How many ids the feed sends: enough to keep every slot busy between polls. */
 export function feedSize(slots: number): number {
