@@ -320,6 +320,8 @@ Full guide: `docs/HELP_CHAT.md` (environment variables in section 4, order of st
    alerts, D127: one bot, one chat) plus `TELEGRAM_WEBHOOK_SECRET` (alerts and replies), and
    `HELP_AI_PROVIDER`, `HELP_AI_MODEL`, … (automatic answers). Without them `/help` is FAQ
    buttons plus the staff console.
+   Also apply `20261129100000_inquiry_faq_facts.sql` (data only: the organiser's facts of
+   2026-11-29 over FAQ rows nobody edited). A database that is seeded after this needs nothing.
 3. After deploying: `/admin` → 문의 → 「웹훅 등록」, then 「테스트 알림」.
 4. Print `public/help-qr/help-sign.png` and put it beside the booth and the wall.
 

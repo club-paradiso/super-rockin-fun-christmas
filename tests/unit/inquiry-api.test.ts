@@ -109,6 +109,21 @@ async function visit(
   };
 }
 
+/**
+ * A conversation in which staff have been called, the way a visitor gets there (D129): one
+ * question, the chatbot's turn, then the button. Shaped like `visit`'s answer, with the key.
+ */
+async function callStaff() {
+  const asked = await visit("POST", null, {
+    action: "message",
+    lang: "ko",
+    text: "운영 시간이 언제예요?",
+  });
+  const token = asked.json.token!;
+  const called = await visit("POST", token, { action: "staff", lang: "ko" });
+  return { status: called.status, json: { ...called.json, token } };
+}
+
 async function webhook(body: unknown, secret: string | null = HOOK) {
   const { POST } = await import("@/app/api/telegram/webhook/route");
   return POST(
@@ -259,6 +274,18 @@ describe("visitor routes", () => {
     );
   });
 
+  it("상담사 연결 before any question is refused: the chatbot goes first (D129)", async () => {
+    const res = await visit("POST", null, { action: "staff", lang: "ko" });
+    expect(res.status).toBe(409);
+    expect(res.json).toEqual({ error: "ask_first" });
+    expect(telegramSent).toHaveLength(0);
+    // After one question the same button works, and only then is a person called.
+    const start = await callStaff();
+    expect(start.status).toBe(200);
+    expect(start.json.state!.thread).toMatchObject({ status: "waiting", reason: "button" });
+    expect(telegramSent.some((m) => String(m.body.text).startsWith("🔔"))).toBe(true);
+  });
+
   it("a cross-site POST is refused", async () => {
     const res = await visit(
       "POST",
@@ -315,7 +342,7 @@ describe("visitor routes", () => {
 
 describe("Telegram webhook", () => {
   it("a call without the secret, or with another one, is refused before anything happens", async () => {
-    const start = await visit("POST", null, { action: "staff", lang: "ko" });
+    const start = await callStaff();
     const update = staffReply("몰래 보낸 답", alertId());
     expect((await webhook(update, null)).status).toBe(401);
     expect((await webhook(update, "wrong-secret-wrong-secret-wrong")).status).toBe(401);
@@ -327,7 +354,7 @@ describe("Telegram webhook", () => {
   });
 
   it("with the secret: the reply is on the visitor's next poll, as STUDIO SHALOM 스태프", async () => {
-    const start = await visit("POST", null, { action: "staff", lang: "ko" });
+    const start = await callStaff();
     const t0 = performance.now();
     const res = await webhook(staffReply("안녕하세요, 스태프예요", alertId()));
     expect(res.status).toBe(200);
@@ -345,7 +372,7 @@ describe("Telegram webhook", () => {
   });
 
   it("a plain message, /note and /close", async () => {
-    const start = await visit("POST", null, { action: "staff", lang: "ko" });
+    const start = await callStaff();
     const alert = alertId();
     await webhook(staffReply("그냥 한 말", null));
     expect(String(telegramSent.at(-1)!.body.text)).toContain("알림에 ‘답장’으로 보내 주세요");
@@ -386,7 +413,7 @@ describe("Telegram webhook", () => {
     try {
       expect((await webhook(staffReply("x", 1))).status).toBe(404);
       // And the chat itself still works: FAQ, questions, handoff.
-      const start = await visit("POST", null, { action: "staff", lang: "ko" });
+      const start = await callStaff();
       expect(start.json.state!.thread!.status).toBe("waiting");
     } finally {
       Object.assign(process.env, {
@@ -401,7 +428,7 @@ describe("Telegram webhook", () => {
 
 describe("staff routes: the ordinary /admin login, nothing else", () => {
   it("without a staff session every route is 401; a visitor token is not a staff session", async () => {
-    const start = await visit("POST", null, { action: "staff", lang: "ko" });
+    const start = await callStaff();
     const id = "00000000-0000-4000-8000-000000000000";
     expect((await admin("/api/admin/inquiries", null)).status).toBe(401);
     expect((await admin("/api/admin/faq", null)).status).toBe(401);
@@ -507,7 +534,9 @@ describe("staff routes: the ordinary /admin login, nothing else", () => {
   it("FAQ: an edit is on the visitor's page and in the automatic answer at once", async () => {
     const cookie = await adminCookie();
     const before = (await visit("GET", null)).json as unknown as VisitorState;
-    expect(before.faqs!.find((f) => f.id === "location")!.answer.ko).toBe("");
+    expect(before.faqs!.find((f) => f.id === "location")!.answer.ko).toBe(
+      "제주성안교회 지하 1층, 식당 옆에 있어요.",
+    );
     const save = await admin("/api/admin/faq", cookie, {
       action: "save",
       faq: {
@@ -684,7 +713,7 @@ describe("cron", () => {
             }),
           )
         ).json()) as Record<string, number>;
-      const start = await visit("POST", null, { action: "staff", lang: "ko" });
+      const start = await callStaff();
       await settleInquiryForTests();
       vi.setSystemTime(new Date("2026-12-01T19:05:01+09:00"));
       expect((await cron()).reminders).toBe(1);

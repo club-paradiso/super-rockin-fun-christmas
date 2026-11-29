@@ -108,6 +108,17 @@ function setup(
       if ("error" in r) throw new Error(`unexpected error: ${JSON.stringify(r)}`);
       return { token: r.token ?? token!, state: r.state };
     },
+    /**
+     * The way a visitor reaches 「상담사 연결」 (D129): one question, the chatbot's answer, then
+     * the button. Answers with the conversation's key and the state after the button.
+     */
+    async callStaff(lang: "ko" | "en" = "ko") {
+      const asked = await service.post({ token: null, lang, text: "운영 시간이 언제예요?" });
+      if ("error" in asked) throw new Error(`unexpected error: ${JSON.stringify(asked)}`);
+      const r = await service.requestStaff({ token: asked.token, lang });
+      if ("error" in r) throw new Error(`unexpected error: ${JSON.stringify(r)}`);
+      return { token: asked.token!, state: r.state };
+    },
   };
 }
 
@@ -116,12 +127,18 @@ const alertOf = (sent: { id: number; text: string }[], n = 0) =>
   sent.filter((m) => m.text.startsWith("🔔"))[n]!;
 
 describe("FAQ: data, seeded once, edited by staff, live at once", () => {
-  it("an empty store is filled from the seed; entries without an answer stay empty", async () => {
+  it("an empty store is filled from the seed, with what the organiser said and no more", async () => {
     const { service } = setup();
     const faqs = await service.faqs();
     expect(faqs.map((f) => f.id)).toEqual(SEED_FAQS.map((f) => f.id));
-    expect(faqs.find((f) => f.id === "cost")!.answer).toEqual({ ko: "", en: "" });
-    expect(faqs.find((f) => f.id === "location")!.answer).toEqual({ ko: "", en: "" });
+    // 2026-11-29, the organiser: no cost; the booth is on B1 of 제주성안교회, beside the dining hall.
+    expect(faqs.find((f) => f.id === "cost")!.answer.ko).toBe("비용은 없어요. 무료예요.");
+    expect(faqs.find((f) => f.id === "location")!.answer.ko).toBe(
+      "제주성안교회 지하 1층, 식당 옆에 있어요.",
+    );
+    // 「내 사진으로 참여하기」 was abolished the same day: no entry, and no answer names it.
+    expect(faqs.some((f) => f.id === "phone-photo")).toBe(false);
+    expect(JSON.stringify(faqs)).not.toMatch(/내 사진으로 참여|from your phone/);
     expect(faqs.every((f) => f.updatedBy === "seed")).toBe(true);
   });
 
@@ -191,8 +208,17 @@ describe("FAQ: data, seeded once, edited by staff, live at once", () => {
 
   it("an edit reaches the page and the model's answer with no restart", async () => {
     const { service, ask } = setup();
+    // An entry staff have emptied ("not known"): the page says to ask, and the model is not even
+    // shown it.
+    await service.saveFaq(
+      {
+        id: "cost",
+        question: { ko: "비용이 있어요?", en: "Does it cost anything?" },
+        answer: { ko: "", en: "" },
+      },
+      "staff-1",
+    );
     expect((await service.poll(null)).faqs!.find((f) => f.id === "cost")!.answer.ko).toBe("");
-    // Before: the model is not even shown the unanswered entry.
     const before = await ask("비용이 있어요?");
     expect(codes(before.state)).toContain("out_of_scope");
 
@@ -413,15 +439,34 @@ describe("the model fails closed, out loud", () => {
 });
 
 describe("상담사 연결: the five ways a person is called", () => {
-  it("1. the button, with or without a conversation", async () => {
-    const { service, state, sent } = setup();
-    const s = state(await service.requestStaff({ token: null, lang: "ko" }));
-    expect(s.thread).toMatchObject({ status: "waiting", reason: "button", number: 1 });
-    expect(codes(s)).toEqual(["handoff"]);
+  it("1. the button: only after the chatbot has had its turn (D129)", async () => {
+    const { service, ask, sent } = setup();
+    // No conversation yet: nobody is called and nothing is stored.
+    expect(await service.requestStaff({ token: null, lang: "ko" })).toEqual({
+      error: "ask_first",
+    });
+    expect(sent).toHaveLength(0);
+    expect((await service.console()).threads).toHaveLength(0);
+    // One question, the chatbot's answer, and now the button is offered and works.
+    const { token, state: answered } = await ask("운영 시간이 언제예요?");
+    expect(answered.thread).toMatchObject({ status: "open", canCallStaff: true });
+    expect(sent).toHaveLength(0);
+    const r = await service.requestStaff({ token, lang: "ko" });
+    if ("error" in r) throw new Error();
+    const s = r.state;
+    expect(s.thread).toMatchObject({
+      status: "waiting",
+      reason: "button",
+      number: 1,
+      canCallStaff: false,
+    });
+    expect(codes(s).at(-1)).toBe("handoff");
     const alert = alertOf(sent);
     expect(alert.text).toContain("상담 #1");
     expect(alert.text).toContain("상담사 연결 버튼");
-    expect(alert.text).toContain("질문 없이 버튼으로 연결");
+    expect(alert.text).toContain(
+      "방문자 질문 1개, 자동 답변 1개 · 첫 질문 “운영 시간이 언제예요?”",
+    );
     expect(alert.text).toContain("https://shalom.example/admin/inquiries?t=");
   });
 
@@ -490,24 +535,23 @@ describe("상담사 연결: the five ways a person is called", () => {
   });
 
   it("outside staffed hours the page says so and the alert says so", async () => {
-    const { service, state, sent, setNow } = setup();
+    const { service, callStaff, sent, setNow } = setup();
     setNow("2026-12-01T10:00:00+09:00");
     expect((await service.poll(null)).staffed).toBe(false);
-    state(await service.requestStaff({ token: null, lang: "en" }));
+    await callStaff("en");
     expect(alertOf(sent).text).toContain("English · 운영 시간 외");
   });
 
   it("a second press does not call twice", async () => {
-    const { service, state, sent } = setup();
-    const r = await service.requestStaff({ token: null, lang: "ko" });
-    if ("error" in r) throw new Error();
+    const { service, state, callStaff, sent } = setup();
+    const r = await callStaff();
     state(await service.requestStaff({ token: r.token, lang: "ko" }));
     expect(sent.filter((m) => m.text.startsWith("🔔"))).toHaveLength(1);
   });
 
   it("Telegram down: the handoff still happens and staff see the failure in /admin", async () => {
-    const { service, state } = setup({ telegramFails: true });
-    const s = state(await service.requestStaff({ token: null, lang: "ko" }));
+    const { service, callStaff } = setup({ telegramFails: true });
+    const s = (await callStaff()).state;
     expect(s.thread!.status).toBe("waiting");
     const view = await service.console();
     expect(view.threads[0]!.status).toBe("waiting");
@@ -518,9 +562,8 @@ describe("상담사 연결: the five ways a person is called", () => {
 describe("staff answer from Telegram", () => {
   async function waiting() {
     const ctx = setup();
-    const r = await ctx.service.requestStaff({ token: null, lang: "ko" });
-    if ("error" in r) throw new Error();
-    return { ...ctx, token: r.token!, alert: alertOf(ctx.sent) };
+    const r = await ctx.callStaff();
+    return { ...ctx, token: r.token, alert: alertOf(ctx.sent) };
   }
 
   it("a reply to the alert reaches the visitor as STUDIO SHALOM 스태프, with a ✓", async () => {
@@ -649,9 +692,8 @@ describe("staff answer from Telegram", () => {
 
 describe("staff answer from /admin: the same conversation", () => {
   it("reply, note and close from the console, alongside Telegram", async () => {
-    const { service, tg, sent } = setup();
-    const r = await service.requestStaff({ token: null, lang: "ko" });
-    if ("error" in r) throw new Error();
+    const { service, tg, sent, callStaff } = setup();
+    const r = await callStaff();
     const id = (await service.console()).threads[0]!.id;
     const by = { source: "admin" as const, label: "책임자" };
 
@@ -680,9 +722,8 @@ describe("staff answer from /admin: the same conversation", () => {
 
 describe("5분 재알림", () => {
   it("one reminder after five quiet minutes; the visitor sees 확인 중이에요", async () => {
-    const { service, sent, advance } = setup();
-    const r = await service.requestStaff({ token: null, lang: "ko" });
-    if ("error" in r) throw new Error();
+    const { service, sent, advance, callStaff } = setup();
+    const r = await callStaff();
     advance(4 * 60_000 + 59_000);
     expect(await service.runReminders()).toBe(0);
     advance(2_000);
@@ -712,8 +753,8 @@ describe("5분 재알림", () => {
   });
 
   it("an answered conversation is not reminded", async () => {
-    const { service, sent, advance, tg } = setup();
-    await service.requestStaff({ token: null, lang: "ko" });
+    const { service, sent, advance, tg, callStaff } = setup();
+    await callStaff();
     await tg("네", alertOf(sent).id);
     advance(6 * 60_000);
     expect(await service.runReminders()).toBe(0);
@@ -823,10 +864,10 @@ describe("보관: deleted 30 days after the event, screenshots included", () => 
 
 describe("the console", () => {
   it("lists waiting conversations first", async () => {
-    const { service, ask, advance } = setup();
+    const { ask, advance, callStaff, service } = setup();
     await ask("운영 시간이 언제예요?");
     advance(1000);
-    await service.requestStaff({ token: null, lang: "ko" });
+    await callStaff();
     advance(1000);
     await ask("사진을 인쇄해 주나요?");
     expect((await service.console()).threads.map((t) => t.status)).toEqual([
