@@ -63,7 +63,7 @@ export function toStaffMessage(m: Message): StaffMessage {
 /**
  * Photos taken in the hour block (or the whole day) a visitor named, for staff to look through.
  * Nothing is matched automatically and nothing is done to any photo here: staff recognise the
- * picture themselves and use the ordinary 숨기기 / 영구 삭제 buttons (lib/ops/moderation.ts).
+ * picture themselves and use the ordinary 숨기기 / 삭제 buttons (lib/ops/moderation.ts).
  */
 export async function deletionCandidates(
   date: string | null,

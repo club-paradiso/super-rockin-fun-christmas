@@ -2173,7 +2173,7 @@ User request: a visitor help page (FAQ → a free open model → staff → Teleg
 - **Some words always call a person, before the model is asked** (`filter.ts`): removing a photo,
   personal data, a complaint, something broken, lost or someone hurt. So the handoff works with
   the model down, and the model never decides about a deletion. Nothing here deletes a photo:
-  staff use the ordinary 숨기기 / 영구 삭제 buttons after looking.
+  staff use the ordinary 숨기기 / 삭제 buttons after looking.
 - **Failing closed, out loud.** A timeout, a limit, an error or no provider: the visitor reads
   "지금은 자동 답변이 어려워요" and still has the FAQ and the staff button; `/admin` shows it.
 - **Telegram is how staff answer, and only by reply.** One configured chat; a reply to our alert

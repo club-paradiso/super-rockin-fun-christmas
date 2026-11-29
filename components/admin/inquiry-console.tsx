@@ -520,7 +520,7 @@ function MessageRow({ threadId, m }: { threadId: string; m: StaffMessage }) {
 
 /**
  * A request to remove a photo. The visitor's day, hour and note; photos taken in that hour for
- * staff to look through; and the ordinary 숨기기 / 영구 삭제 buttons on each (PhotoCard). Nothing
+ * staff to look through; and the ordinary 숨기기 / 삭제 buttons on each (PhotoCard). Nothing
  * is matched or removed automatically: a person recognises the photo and presses the button.
  */
 function DeletionPanel({ thread }: { thread: StaffThread }) {
@@ -569,8 +569,8 @@ function DeletionPanel({ thread }: { thread: StaffThread }) {
       </p>
       <p className="admin-help">
         처리 순서: ① 아래에서 그 시간대 사진을 열고 ② 방문자가 보낸 캡처·설명과 같은 사진인지 직접
-        확인한 뒤 ③ 그 사진의 ‘숨기기’(미디어월에서만 내림) 또는 ‘영구 삭제’를 누르고 ④ 방문자에게
-        처리했다고 답하세요. 자동으로 지워지는 사진은 없어요.
+        확인한 뒤 ③ 그 사진의 ‘숨기기’(미디어월에서만 내림) 또는 ‘삭제’(되돌릴 수 없음)를 누르고 ④
+        방문자에게 처리했다고 답하세요. 자동으로 지워지는 사진은 없어요.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm text-ink/75">

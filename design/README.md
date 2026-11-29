@@ -37,6 +37,23 @@ Figma 틀을 고치면 같은 방법으로 두 장을 다시 내보내고, 글�
 화면 `8a-1`~`8a-3`. 코드: `WallStatusIcon` + `.wall-status`(`components/kiosk/kiosk-app.tsx`, `app/globals.css`),
 문구는 `lib/kiosk/copy.ts` 의 `delivery.reviewChecking`·`reviewApproved`·`reviewDelayed`. AI라는 말은 쓰지 않는다(D96).
 
+**문의 채팅 (2026-11-29, D126):** 파일 `ZbeBrS0o5012SNFrGZNyIU`(Figma 제목 「STUDIO SHALOM — 디자인 원본」)에 새 페이지
+`문의 채팅`(`1097:2`)을 더했다. 다른 페이지는 건드리지 않았다. 화면: `1 · 모바일 첫 화면`(1104:15),
+`2 · AI 대화 중`(1104:76), `3 · 상담사 연결 대기 · 연결됨`(1105:143: 3a 대기 1105:144, 3b 연결됨 1105:184,
+3c 사진 삭제 요청 1105:226), `4 · 운영 시간 외`(1104:138), `5 · AI 장애`(1105:304),
+`6 · 관리자 상담 화면`(1106:274), `7 · 관리자 FAQ 편집`(1107:306). 컴포넌트는 `Components` 구역(1100:22):
+`Help/Header`·`Banner`·`Status bar`·`System line`·`FAQ button`·`Bubble`·`Input`·`Slot`·`Footer`·`Button`,
+`Admin/Button`·`Chip`·`Input`. 색은 기존 `STUDIO SHALOM` 변수 모음을 쓰고, 반투명 잉크 등 14개만 새 모음
+`문의 채팅`에 있다. 코드: `components/help/help-app.tsx`, `app/help/help.css`, 문구 `lib/inquiry/copy.ts`,
+관리자 `components/admin/inquiry-console.tsx`·`faq-editor.tsx`.
+Figma와 다른 점: 모바일 화면 대부분이 844보다 길다(내용을 자르지 않음, 코드에서는 가운데가 스크롤). Figma에는
+`word-break: keep-all` 이 없어 한국어 줄바꿈을 손으로 넣었다(긴 글을 고치면 다시 끊어야 함). 글꼴 굵기 600·800은
+Bold 하나로 그렸다. 대기 점은 코드에서만 깜빡인다. 날짜·파일·체크 입력은 브라우저 기본 모양을 흉내 낸 것이다.
+3c는 「저녁 7시대」가 눌린 상태(코드 기본은 「잘 모르겠어요」). 6번의 사진 카드는 줄인 모양(코드는 `PhotoCard` 그대로)이고
+보내기·메모 버튼은 글을 쓰기 전에는 코드에서 흐리다. 6번의 메모·답변·시간은 예시 문구다.
+이 문서 아래쪽이 `S5hz7sZaXXB2kNc9YrB3cB` 를 원본이라고 부르지만, 2026-11-29 현재 그 파일의 Figma 제목은
+「옮김 · 쓰지 않음 (STUDIO SHALOM — 디자인 원본으로 합침)」이다.
+
 편집 가능한 원본은 Figma 파일 하나다. 2026-11-11부터 브랜드는 **STUDIO SHALOM** 이다(D73).
 
 - 파일: https://www.figma.com/design/S5hz7sZaXXB2kNc9YrB3cB (file key `S5hz7sZaXXB2kNc9YrB3cB`)
