@@ -60,7 +60,7 @@ export function FaqEditor({ initial }: { initial: Faq[] }) {
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          className="admin-btn admin-btn-primary"
+          className="admin-btn admin-btn-quiet"
           onClick={() => setDraft({ ...blank })}
           disabled={busy || draft !== null}
           data-testid="faq-add"
