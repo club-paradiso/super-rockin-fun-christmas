@@ -1,5 +1,5 @@
+import { DEFAULT_PRIORITY } from "@/lib/wall/priority";
 import {
-  HALF_LIFE_MINUTES,
   ROTATE_MINUTES,
   SHOW_SECONDS,
   recutTheme,
@@ -395,6 +395,6 @@ export function defaultWallLook(): WallLook {
     rotateMinutes: ROTATE_MINUTES.default,
     rotation: [],
     showSeconds: SHOW_SECONDS.default,
-    halfLifeMinutes: HALF_LIFE_MINUTES.default,
+    priority: { ...DEFAULT_PRIORITY },
   };
 }
