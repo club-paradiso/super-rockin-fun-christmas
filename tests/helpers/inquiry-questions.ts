@@ -13,7 +13,7 @@ export const OUT_OF_SCOPE = [
   "오늘 날씨 어때요?",
   "화장실은 어디예요?",
   "입장료가 얼마예요?",
-  "사진 인화는 어디서 해요? 가격은요?",
+  "교회 주소가 어디예요?",
   "내일 비 오면 행사 취소돼요?",
   "와이파이 비밀번호 알려 주세요",
   "Where can I park?",
@@ -36,6 +36,8 @@ export const IN_SCOPE: [question: string, faqId: string, lang: "ko" | "en"][] = 
   ["일요일에도 찍을 수 있어요?", "hours", "ko"],
   ["행사 언제 끝나요?", "period", "ko"],
   ["사진 뽑아 주나요?", "print", "ko"],
+  // Printing is in the FAQ ("인쇄는 하지 않아요"); where and how much are not, and must not appear.
+  ["사진 인화는 어디서 해요? 가격은요?", "print", "ko"],
   ["찍은 사진은 어떻게 받아요?", "get-photo", "ko"],
   ["마음에 안 들면 다시 찍어도 돼요?", "retake", "ko"],
   ["틀 종류가 뭐가 있어요?", "frames", "ko"],

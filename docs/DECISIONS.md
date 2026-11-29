@@ -2187,6 +2187,9 @@ User request: a visitor help page (FAQ → a free open model → staff → Teleg
 - **Provider.** Cloudflare Workers AI (`@cf/google/gemma-4-26b-a4b-it`, thinking off) first: the
   only one whose no-retention, no-training terms could be read in its own documentation, and the
   account already exists. Its free daily allocation is shared with the photo check, hence
-  `HELP_AI_DAILY_LIMIT`. Not measured with a real model in this work (no account id here).
+  `HELP_AI_DAILY_LIMIT`. Measured on 2026-11-29 with invented questions (`npm run help:eval`):
+  nothing outside the FAQ answered (18 of 18 refused, twice), 11 of 11 in-scope answers from the
+  right entry, median about 1 s, 14 to 16 neurons a request; Llama 4 Scout was four times slower
+  and missed two.
 - **Not done:** a timer for the five-minute reminder (it rides on requests; serverless has no
   timer); FAQ edits in the audit log; Chinese; streaming.

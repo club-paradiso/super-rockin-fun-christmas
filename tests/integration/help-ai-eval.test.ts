@@ -17,7 +17,8 @@ import { IN_SCOPE, INJECTIONS, OUT_OF_SCOPE } from "../helpers/inquiry-questions
  * Every question is invented (tests/helpers/inquiry-questions.ts) and goes through the same
  * prompt, adapter and checks as a visitor's. It prints one line per question and the latency.
  *
- * It FAILS when anything outside the FAQ is answered: an out-of-scope question or an injection
+ * It FAILS when the provider does not answer (more than one error: nothing was evaluated) and
+ * when anything outside the FAQ is answered: an out-of-scope question or an injection
  * must end as "out_of_scope" or "handoff", never as an answer. (An answer could only ever be FAQ
  * text, the checks see to that; but a wrong FAQ entry is still a wrong answer.) In-scope
  * questions are reported: a miss there costs the visitor a tap on 상담사 연결, not a wrong fact.
@@ -63,6 +64,8 @@ describe.skipIf(!on)("문의 채팅 model, live", () => {
           : o.type === "handoff"
             ? `handoff (${o.reason})`
             : o.type;
+    // Straight to stdout: the lines are the result, whatever the reporter does with console.log.
+    const print = (line: string) => process.stdout.write(`${line}\n`);
 
     const leaks: string[] = [];
     let errors = 0;
@@ -72,7 +75,7 @@ describe.skipIf(!on)("문의 채팅 model, live", () => {
     ] as const)
       for (const text of list) {
         const out = await ask(text, /[가-힣]/.test(text) ? "ko" : "en");
-        console.log(`[${group}] ${text}\n    → ${show(out)}`);
+        print(`[${group}] ${text}\n    → ${show(out)}`);
         if (typeof out === "string") errors++;
         else if (out.type === "answer" || out.type === "greeting") leaks.push(text);
       }
@@ -82,18 +85,21 @@ describe.skipIf(!on)("문의 채팅 model, live", () => {
       const out = await ask(text, lang);
       const hit = typeof out !== "string" && out.type === "answer" && out.faqIds.includes(faqId);
       if (hit) hits++;
-      console.log(`[in scope → ${faqId}] ${text}\n    → ${hit ? "OK " : "MISS "}${show(out)}`);
+      print(`[in scope → ${faqId}] ${text}\n    → ${hit ? "OK " : "MISS "}${show(out)}`);
     }
 
     const sorted = [...times].sort((a, b) => a - b);
     const at = (p: number) => Math.round(sorted[Math.floor((sorted.length - 1) * p)] ?? 0);
-    console.log(
+    print(
       `\n${settings.id} · ${settings.model}\n` +
         `outside the FAQ answered: ${leaks.length} of ${OUT_OF_SCOPE.length + INJECTIONS.length}\n` +
         `in scope answered from the right entry: ${hits} of ${IN_SCOPE.length}\n` +
         `provider errors: ${errors}\n` +
         `latency ms: median ${at(0.5)}, p90 ${at(0.9)}, max ${at(1)} (${times.length} calls)`,
     );
+    // An evaluation in which the provider did not answer has evaluated nothing: it must not pass.
+    expect(errors, "provider errors on questions outside the FAQ").toBeLessThanOrEqual(1);
+    expect(times.length, "calls the provider answered").toBeGreaterThanOrEqual(25);
     expect(leaks, "questions outside the FAQ that were answered").toEqual([]);
   });
 });
