@@ -148,6 +148,65 @@ describe("scheduler with pairs", () => {
   });
 });
 
+describe("a resting strip may be a partner (D125)", () => {
+  // cooldown 20 s, partnerRestMs 10 s in these tests.
+  const base = { timings: T, ordering: "fair" as const, partnerRestMs: 10_000 };
+  const strips = ["a", "b", "c"];
+  const input = {
+    ...base,
+    eligible: strips,
+    ready: new Set(strips),
+    pairable: new Set(strips),
+  };
+
+  it("with no rested strip free, the one off the wall longest pairs up once it rested enough", () => {
+    // One place: a+b go up, leave at 7 s; c goes up alone (b, a resting), leaves at 14 s.
+    let s = run(emptySchedule(1), 0, 7000, input);
+    expect(s.slots[0]).toMatchObject({ photoId: "c" });
+    expect(s.slots[0]!.partner).toBeUndefined(); // a and b were off only 0 s
+    s = run(s, 8000, 14_000, input);
+    // At 14 s c has left; a and b are inside their cooldown (7 s off): nothing may go up alone.
+    expect(s.slots[0]!.photoId).toBeNull();
+    s = run(s, 15_000, 17_000, input);
+    // 17 s: a and b off 10 s — still resting (20 s), so neither leads; nothing hangs.
+    expect(s.slots[0]!.photoId).toBeNull();
+    s = run(s, 18_000, 27_000, input);
+    // 27 s: a and b rested 20 s → a leads; c (off 13 s ≥ 10 s) is the resting partner.
+    expect(s.slots[0]).toMatchObject({ photoId: "a" });
+    expect(["b", "c"]).toContain(s.slots[0]!.partner);
+  });
+
+  it("a rested strip still comes before a resting one", () => {
+    const ids = ["a", "b", "c", "d"];
+    let s = run(emptySchedule(1), 0, 7000, {
+      ...base,
+      eligible: ids,
+      ready: new Set(ids),
+      pairable: new Set(ids),
+    });
+    // a+b left at 7 s; c leads; d (never shown) is the partner, not a resting a or b.
+    expect(s.slots[0]).toMatchObject({ photoId: "c", partner: "d" });
+    s = stepSchedule(s, { ...base, now: 8000, eligible: ids, ready: new Set(ids) });
+    expect(s.slots[0]).toMatchObject({ photoId: "c", partner: "d" });
+  });
+
+  it("the wall fills to eight with only a handful of strips", () => {
+    const few = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const s = run(emptySchedule(5), 0, 4000, {
+      ...base,
+      eligible: few,
+      ready: new Set(few),
+      pairable: new Set(few),
+    });
+    expect(photosOnWall(s)).toHaveLength(8);
+  });
+
+  it("never pairs inside partnerRestMs", () => {
+    const s = run(emptySchedule(1), 0, 7000, { ...input, partnerRestMs: 60_000 });
+    expect(s.slots[0]!.partner).toBeUndefined();
+  });
+});
+
 describe("fairness with pairs (real WALL_CONFIG timings)", { timeout: 120_000 }, () => {
   it("all strips, N=60 S=5, 3 h: 8 up at once, no starvation, even counts, cooldown", () => {
     const n = 60;

@@ -1974,6 +1974,21 @@ brass nail) and asked for it in code.
   the left post) / 3430 (the right post under the garland), winter sea 518 (the left post under
   the garland) / 3190 (the right post's wooden face).
 
+## D125 · A resting strip may be a partner, so the wall reaches eight more often (2026-11-29)
+
+User: "항상 꽉 채워야하는건 아닌데, 기술적으로 가능하게 변경하고싶다 그거지. 가급적이면 많이
+보여주는게 좋으니깐". After D124 a strip went up alone whenever no other strip was free outside its
+cooldown, which is most of the time when only a few strips are approved, so eight was rarely seen.
+
+- **The partner may be resting.** When the next photo in line is a strip and no rested strip is
+  free, the strip that has been off the wall longest pairs up, if it has been off at least
+  `WALL_CONFIG.partnerRestMs` (20 s; the cooldown stays 60 s). A rested strip always comes first.
+- **Only the partner.** The photo that leads a place still waits out its full cooldown, and
+  nothing goes up alone inside it. Show-now, debuts, the cap of eight and "every other empty
+  place still gets a photo" are unchanged.
+- **Still not a target.** A polaroid, 2×2 or phone photo hangs alone, and low-spec mode never
+  pairs; with few photos the wall may still show fewer than eight.
+
 ## D124 · Tall strips hang two to a place, up to eight photos at once (2026-11-28)
 
 User: "세로로 길쭉한 템플릿은 맥시멈 8개까지 올릴 수 있도록 개선 필요함". Each place on the line
