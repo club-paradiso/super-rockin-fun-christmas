@@ -9,6 +9,8 @@ const ITEMS = [
   ["/admin/moderation", "검수"],
   ["/admin/sessions", "최근 세션"],
   ["/admin/photos", "사진"],
+  ["/admin/inquiries", "문의"],
+  ["/admin/faq", "FAQ"],
   ["/admin/kiosks", "키오스크"],
   ["/admin/remote-camera", "원격 카메라"],
   ["/admin/settings", "설정"],
@@ -17,7 +19,7 @@ const ITEMS = [
 
 /**
  * Section tabs: plain text with a 2 px rule under the current one. They scroll sideways on a phone
- * (seven do not fit), so the current tab is brought into view instead of being cut off at the edge.
+ * (ten do not fit), so the current tab is brought into view instead of being cut off at the edge.
  */
 export function AdminNav() {
   const path = usePathname();

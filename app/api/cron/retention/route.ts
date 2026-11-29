@@ -3,6 +3,7 @@ import { getServerConfig } from "@/lib/server/env";
 import { NO_STORE, jsonError, route } from "@/lib/server/http";
 import { logEvent } from "@/lib/server/log";
 import { bearer, safeEqual } from "@/lib/server/request";
+import { getInquiry } from "@/lib/inquiry/server";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
 
 export const runtime = "nodejs";
@@ -12,7 +13,8 @@ export const maxDuration = 60;
 /**
  * Retention cleanup. Vercel Cron calls GET with `Authorization: Bearer $CRON_SECRET` (see
  * vercel.json). Deletes image objects past PHOTO_RETENTION_DAYS and marks their rows DELETED.
- * Idempotent; anything that fails is retried on the next run.
+ * Idempotent; anything that fails is retried on the next run. Also runs the 문의 채팅 cleanup
+ * (lib/inquiry/service.ts `purge`).
  */
 async function handle(request: Request) {
   const { cronSecret } = getServerConfig();
@@ -37,6 +39,20 @@ async function handle(request: Request) {
     .catch((err: Error) =>
       logEvent("retention_run_record_failed", { message: err.message }, "warn"),
     );
+  // 문의 채팅 keeps its promise on the same daily run (no second cron job to configure): chat
+  // records and screenshots past their time go, and any reminder still owed is sent. A failure
+  // here is logged and never fails the photo cleanup above.
+  try {
+    const inquiry = getInquiry();
+    await inquiry.runReminders();
+    await inquiry.purge();
+  } catch (err) {
+    logEvent(
+      "inquiry_cleanup_failed",
+      { message: err instanceof Error ? err.message : String(err) },
+      "error",
+    );
+  }
   return NextResponse.json(total, { headers: NO_STORE });
 }
 
