@@ -85,7 +85,7 @@ describe("iPad mini 4 / Safari 15 detection", () => {
     expect(LEGACY_IOS15_RENDER_BUDGET.lookChipEdge).toBeLessThan(
       STANDARD_RENDER_BUDGET.lookChipEdge,
     );
-    // D129: the iPad mini 4 records too, a smaller and slower copy than other booths.
+    // D130: the iPad mini 4 records too, a smaller and slower copy than other booths.
     expect(LEGACY_IOS15_RENDER_BUDGET.recordVideo).toBe(true);
     expect(LEGACY_IOS15_RENDER_BUDGET.videoMaxEdge).toBeLessThan(
       STANDARD_RENDER_BUDGET.videoMaxEdge,

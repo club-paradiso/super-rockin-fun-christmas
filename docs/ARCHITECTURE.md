@@ -447,7 +447,7 @@ the Next.js server.
   appear without reloading. The share sheet offers iOS **비디오 저장** when supported; the
   plain file download remains available on other browsers. Failed/unsupported recording leaves
   the photo accessible and does not expose an unusable video link. The iPadOS 15 legacy budget
-  records a smaller video (480 px, 15 fps, D129).
+  records a smaller video (480 px, 15 fps, D130).
 
 ## Retention
 

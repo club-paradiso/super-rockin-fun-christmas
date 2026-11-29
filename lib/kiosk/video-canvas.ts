@@ -1,7 +1,7 @@
 import { coverCrop, type Rect } from "@/lib/compositor/geometry";
 
 /**
- * The session video looks like the photos (D129, a user request 2026-11-29: "좌우 반전 맞추기,
+ * The session video looks like the photos (D130, a user request 2026-11-29: "좌우 반전 맞추기,
  * 틀 칸 모양으로 자르기"): the booth draws the live camera picture into a small canvas, cut and
  * mirrored exactly as each shot is (`grabFrame`: cover-cropped to `captureAspect`, mirrored with
  * `KIOSK_CONFIG.mirror`) and then to the chosen frame's slot shape, centred, as the preview window

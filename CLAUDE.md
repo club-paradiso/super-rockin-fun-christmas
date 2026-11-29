@@ -292,7 +292,7 @@ looks:measure`). `/looks` is the comparison
   `session_id`), re-encoded on the server (`lib/mobile/image.ts`: no EXIF/GPS), entering review
   as PENDING only through `PhotoService.putMobile` with explicit consent. No guest link, no QR
   reissue. Never add a path that makes one APPROVED or wall-visible outside `lib/ops/moderation.ts`.
-- **Session video is best-effort and silent** (D72, D129): never request or record audio. It is
+- **Session video is best-effort and silent** (D72, D130): never request or record audio. It is
   the whole shooting, first countdown to last capture, in one file (paused only while the camera
   is taken again), drawn like the photos: `FramedVideo` (`lib/kiosk/video-canvas.ts`) draws the
   preview's `<video>` cut to the shot's 4:3 and then the slot's shape (`previewAspect`), mirrored
@@ -590,10 +590,19 @@ looks:measure`). `/looks` is the comparison
 
 - **문의 채팅 never says what the FAQ does not, and never acts on a photo** (D128, 2026-11-29, a
   user request with "사실을 지어내지 말 것" over all of it; `docs/HELP_CHAT.md`, `lib/inquiry`).
-  `/help` is FAQ buttons first: a button shows its stored answer on the page, with no request and
-  no model. The FAQ is data (seeded once from `config/inquiry-faq.ts`, then `/admin` → FAQ); an
-  answer nobody can source from the code or the organiser is left EMPTY and the page says "ask
-  staff": never write one from memory. A typed question goes, in this order, through
+  The first screen `/help` is two ways in and nothing else (D129, a user decision, 2026-11-29):
+  「자주 묻는 질문」 → `/help/faq`, where a button shows its stored answer on the page, with no
+  request and no model, and 「문의하기」 → `/help/chat`, the chatbot. **The chatbot goes first and
+  a person comes only when that did not solve it**: 「상담사 연결」 is not on the first screen or
+  the FAQ screen; it is offered under the conversation once a question has been answered
+  (`thread.canCallStaff`), and the server refuses a staff call with no conversation
+  (`ask_first`). Do not put it back on every screen, and do not add a way to call staff before a
+  question. The FAQ is data (seeded once from `config/inquiry-faq.ts`, then `/admin` → FAQ); an
+  answer nobody can source from the code or the organiser is left EMPTY and the page says to ask
+  in 문의하기: never write one from memory. A fact that changes after a database was seeded goes
+  in the seed AND a data migration over unedited rows (`updated_by = 'seed'`), held together by
+  `tests/unit/inquiry-faq-facts.test.ts` (2026-11-29: no cost, the booth is on B1 of 제주성안교회
+  beside the dining hall, and 「내 사진으로 참여하기」 was abolished: no FAQ entry names it). A typed question goes, in this order, through
   `lib/inquiry/service.ts`: abuse/spam refused and not stored (`filter.ts`), per-conversation
   limits, the words that always call a person (photo removal, personal data, complaint, broken ·
   lost · hurt: decided on the server before any model is asked), then the model. The model's
@@ -601,8 +610,9 @@ looks:measure`). `/looks` is the comparison
   uses only their numbers, has no link or contact, and shares ≥ 70 % of its wording with them;
   otherwise the entries' own text is shown. Never loosen those checks to make a model look
   better, and never give the model a tool or another kind of output. Timeout, limit, error, no
-  provider → "지금은 자동 답변이 어려워요" with the FAQ and 「상담사 연결」 still there, and an
-  incident on `/admin` → 문의: never silently. 「상담사 연결」 is on screen in every state. Nothing
+  provider → "지금은 자동 답변이 어려워요" with 「상담사 연결」 right under it, and an incident on
+  `/admin` → 문의: never silently (a chatbot that cannot answer never leaves a visitor without a
+  way to a person). Nothing
   in `lib/inquiry` hides or deletes a photo: staff look at the candidates and press the ordinary
   buttons (`lib/ops/moderation.ts`). No name, phone or account is asked; a conversation is a
   random token kept after `#` and in the phone's storage, stored only as its hash, never in a
@@ -641,7 +651,8 @@ app/p/[token]          phone download page + image and video routes (server read
 app/m/[token]          "내 사진으로 참여하기" phone page (D66): pick, turn/crop, consent, upload
 app/api/mobile         booth QR session + status (kiosk cookie), phone upload (QR token only)
 lib/mobile             upload QR token, server re-encoding (sharp), phone-side resize/crop
-app/help               문의 채팅 for guests (D128): FAQ buttons, typed questions, 상담사 연결 → components/help
+app/help               문의 for guests (D128, D129): first screen (two ways in), faq/ (FAQ buttons),
+                       chat/ (chatbot first, then 상담사 연결) → components/help
 app/api/help           the visitor's side: thread (state, question, staff, deletion details), attachment
 app/api/telegram       webhook: staff replies from the Telegram chat (secret header)
 lib/inquiry            문의 채팅 rules (service.ts), abuse + handoff words (filter.ts), staffed hours and

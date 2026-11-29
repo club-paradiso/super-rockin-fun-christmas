@@ -33,7 +33,7 @@ describe("session video formats (D72)", () => {
   it("the size cap stays under the cloud's request body limit", () => {
     expect(KIOSK_CONFIG.videoMaxBytes).toBe(3_500_000);
     expect(KIOSK_CONFIG.videoMaxBytes).toBeLessThan(4.5 * 1024 * 1024);
-    // The whole shooting (D129) fits in the time limit: every countdown, every rest, the captures.
+    // The whole shooting (D130) fits in the time limit: every countdown, every rest, the captures.
     const shooting =
       KIOSK_CONFIG.shotsPerSession * (KIOSK_CONFIG.countdownSeconds + 1) +
       (KIOSK_CONFIG.shotsPerSession - 1) * KIOSK_CONFIG.restSeconds;

@@ -676,7 +676,7 @@ Product decision (user, 2026-11-11): "포즈 가이드를 선택하면 추천 �
 
 User request (2026-11-11): "QR 코드로 사진 다운받을 때, 촬영 영상도 같이 다운받을 수 있도록". The
 choices below were made to implement it and are **waiting for the user's confirmation**.
-**D129 replaces items 1 (what is recorded), 2 (the highlight reel) and the iPad mini 4 exclusion.**
+**D130 replaces items 1 (what is recorded), 2 (the highlight reel) and the iPad mini 4 exclusion.**
 
 What was decided:
 
@@ -2228,7 +2228,35 @@ User request: a visitor help page (FAQ → a free open model → staff → Teleg
 - **Not done:** a timer for the five-minute reminder (it rides on requests; serverless has no
   timer); FAQ edits in the audit log; Chinese; streaming.
 
-## D129 · Session video: the whole shooting, mirrored and cut like the photos, on every booth (2026-11-29)
+## D129 · 문의: two ways in on the first screen; the chatbot first, a person only after it (2026-11-29)
+
+User decisions, the day D128 went live:
+
+- **"첫 화면에 FAQ 확인 - 문의하기 이렇게 메인 버튼을 이원화하고, 각 버튼을 누르면 해당 내용에 맞게
+  리디렉션."** `/help` is two large buttons and nothing else; `/help/faq` and `/help/chat` are their
+  own addresses (the phone's back button works, and a chat link is `/help/chat#c=…`; an older
+  `/help#c=…` link is sent on to it). One filled button per screen: 자주 묻는 질문 on the first
+  screen (the FAQ is the cheaper way and comes first), 문의하기 on the FAQ screen, 보내기 in the chat.
+- **"처음부터 상담사 연결을 하는게 아니라 … 문의하기는 기본이 챗봇. 그래도 해결되지 않았을 때 상담사
+  연결."** This replaces D128's "상담사 연결 on screen in every state". The button now appears under
+  the conversation after the chatbot has answered a question (whatever it answered: from the FAQ,
+  "not in the FAQ", or "cannot answer right now"). It is a server rule, not a hidden button:
+  `requestStaff` needs a conversation, a conversation begins with a question, and without one the
+  call is refused (`ask_first`) and nobody is alerted. Unchanged: the words that call a person at
+  once (a photo to take down, personal data, a complaint, broken · lost · hurt) and the handoff
+  after two questions in a row the FAQ does not answer. A model outage still ends with a way to a
+  person on the same screen.
+- **"핸드폰으로 접속할때 ux ui를 좀 더 유저 프렌들리하게."** One thing per screen; the way back is
+  always top left; a question shows on the page the moment it is sent, with "답을 찾고 있어요" under
+  it; a refused or unsent question goes back into the box; the question box stays above the
+  keyboard. Whether that last part holds on a real iPhone is a person's check.
+- **Facts.** No cost; the booth is on basement level 1 of 제주성안교회 beside the dining hall;
+  「내 사진으로 참여하기」 is abolished. The seed FAQ changed and a data migration
+  (`20261129100000_inquiry_faq_facts.sql`) brings a database seeded before that to the same text,
+  touching only rows nobody edited. The booth feature itself was not removed here: its staff
+  switch is off by default and an off switch shows no button.
+
+## D130 · Session video: the whole shooting, mirrored and cut like the photos, on every booth (2026-11-29)
 
 User request (2026-11-29): "촬영 과정이 소리 없는 짧은 영상으로도 저장될 수 있도록 기능 개선좀", then,
 asked what to change: "좌우 반전 맞추기, iPad mini 4에서도 녹화, 틀 칸 모양으로 자르기, 일반적인

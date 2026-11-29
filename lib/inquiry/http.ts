@@ -31,6 +31,7 @@ const STATUS: Record<string, number> = {
   closed: 409,
   unavailable: 409,
   unknown_thread: 404,
+  ask_first: 409,
   invalid: 400,
   image: 415,
 };

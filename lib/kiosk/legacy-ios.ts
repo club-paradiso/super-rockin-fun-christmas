@@ -46,7 +46,7 @@ export const STANDARD_RENDER_BUDGET = {
   thumbScale: KIOSK_CONFIG.thumbScale,
   recordVideo: true,
   /**
-   * Session video (D129): the framed copy's long edge, frames per second and target bitrate.
+   * Session video (D130): the framed copy's long edge, frames per second and target bitrate.
    * 40 s at 700 kbit/s is 3.5 MB, the cap; the recorder closes the file before it.
    */
   videoMaxEdge: 720,
@@ -72,7 +72,7 @@ export const LEGACY_IOS15_RENDER_BUDGET = {
   captureMaxWidth: 960,
   outputScale: 1,
   thumbScale: 0.35,
-  // D129 (2026-11-29, a user request: "iPad mini 4에서도 녹화"): on again, but small. The 1080p
+  // D130 (2026-11-29, a user request: "iPad mini 4에서도 녹화"): on again, but small. The 1080p
   // MediaRecorder of D72 is gone: the recorder encodes a 480 px framed copy at 15 fps, about a
   // ninth of the pixels. Whether the A8 keeps up beside the camera and the compositor is a
   // person's check on that iPad (docs/DEVICE_ACCEPTANCE.md), never a desktop number.

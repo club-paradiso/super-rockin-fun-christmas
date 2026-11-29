@@ -164,6 +164,8 @@ export interface VisitorThread {
   reason: HandoffReason | null;
   /** The visitor has sent the day/hour of the photo. */
   deletionSent: boolean;
+  /** 「상담사 연결」 may be offered: the chatbot has answered and nobody was called yet (D129). */
+  canCallStaff: boolean;
 }
 
 export interface VisitorFaq {

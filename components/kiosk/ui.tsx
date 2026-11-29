@@ -264,7 +264,7 @@ export function CameraPreview({
   children,
 }: {
   stream: MediaStream | null;
-  /** Receives the preview's <video> (the session video draws its framed copy from it, D129). */
+  /** Receives the preview's <video> (the session video draws its framed copy from it, D130). */
   videoElementRef?: React.RefObject<HTMLVideoElement | null>;
   /** The shape of every shot (`KIOSK_CONFIG.captureAspect`): the view inside is always this. */
   aspect: number;

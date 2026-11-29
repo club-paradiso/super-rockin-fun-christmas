@@ -11,7 +11,7 @@ import {
   type VideoShape,
 } from "@/lib/kiosk/video-canvas";
 
-/** The session video's framed copy (D129): the same crop and mirror as the photo and preview. */
+/** The session video's framed copy (D130): the same crop and mirror as the photo and preview. */
 
 const SHAPE: VideoShape = { captureAspect: 4 / 3, windowAspect: 1, mirror: true, maxEdge: 720 };
 

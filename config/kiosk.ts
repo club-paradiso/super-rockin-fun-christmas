@@ -53,7 +53,7 @@ export const KIOSK_CONFIG = {
    */
   idleResetSeconds: Number(process.env.NEXT_PUBLIC_KIOSK_IDLE_RESET_SECONDS ?? 90),
   /**
-   * Session video (D72, D129): a silent clip of the whole shooting, one file per session, from
+   * Session video (D72, D130): a silent clip of the whole shooting, one file per session, from
    * the first countdown to the last capture (4 × 5 s counting, 3 × 2 s rest: about 28 s). Picture
    * size, frame rate and bitrate are the render budget's (`lib/kiosk/legacy-ios.ts`). At this
    * length the file is closed and kept; a shot counted again after the camera was taken again

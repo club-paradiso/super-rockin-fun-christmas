@@ -1,52 +1,34 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DELETION_SLOTS, INQUIRY_CONFIG, type DeletionSlot } from "@/config/inquiry";
-import { BrandWordmark } from "@/components/brand";
 import { HELP_COPY } from "@/lib/inquiry/copy";
 import type { BlockReason } from "@/lib/inquiry/filter";
 import type { VisitorState } from "@/lib/inquiry/service";
-import type { InquiryLang, VisitorFaq, VisitorMessage, VisitorThread } from "@/lib/inquiry/types";
+import type { InquiryLang, VisitorMessage, VisitorThread } from "@/lib/inquiry/types";
+import {
+  HELP_PATHS,
+  HelpFrame,
+  TOKEN_KEY,
+  storage,
+  storedToken,
+  tokenFromHash,
+  useHelpLang,
+} from "./shared";
 
 /**
- * 문의 채팅, the visitor's page (/help). One column, large type, buttons first: the readers
- * include elderly guests on their own phones.
+ * 문의하기 (/help/chat): the chatbot first, a person only when that did not solve it (D129, a
+ * user decision, 2026-11-29).
  *
- *  - An FAQ button shows its stored answer at once, on the page. No request, no model.
- *  - A typed question is answered from the FAQ by the model, or a person is offered.
- *  - 「상담사 연결」 is on screen in every state.
+ *  - A typed question is answered from the FAQ by the model (lib/inquiry/service.ts).
+ *  - 「상담사 연결」 is offered under the conversation once the chatbot has answered, never before
+ *    the first question. The server decides (`thread.canCallStaff`); this page only shows it.
+ *  - Some words call a person at once (a photo to take down, something broken, a complaint):
+ *    that is the server's rule too, and nothing here changes it.
  *
- * The conversation is kept by a random link token: in localStorage, and in the address after
- * "#" (the part of an address a browser never sends to a server), so the same phone comes back
- * to the same chat and the address itself is the 상담 링크. No name, phone or account is asked.
+ * One column, large type: the readers include elderly guests on their own phones.
  */
-const TOKEN_KEY = "ss.help.token";
-const LANG_KEY = "ss.help.lang";
-const TOKEN_RE = /^[A-Za-z0-9_-]{32}$/;
-
-const storage = {
-  get(key: string): string | null {
-    try {
-      return window.localStorage.getItem(key);
-    } catch {
-      return null; // private mode, blocked storage: the chat still works for this page load
-    }
-  },
-  set(key: string, value: string | null) {
-    try {
-      if (value === null) window.localStorage.removeItem(key);
-      else window.localStorage.setItem(key, value);
-    } catch {
-      /* see get */
-    }
-  },
-};
-
-function tokenFromHash(): string | null {
-  const m = window.location.hash.match(/^#c=([A-Za-z0-9_-]{32})$/);
-  return m ? m[1]! : null;
-}
-
 function showTokenInAddress(token: string | null) {
   const url = new URL(window.location.href);
   url.hash = token ? `c=${token}` : "";
@@ -122,31 +104,55 @@ function todayInSeoul(): string {
   }).format(new Date());
 }
 
-export function HelpApp({ initial }: { initial: VisitorState | null }) {
-  const [lang, setLang] = useState<InquiryLang>("ko");
-  const [faqs, setFaqs] = useState<VisitorFaq[]>(initial?.faqs ?? []);
+/**
+ * The keyboard: Android Chrome shrinks the page for it (the viewport asks for that); iOS Safari
+ * slides the page up instead and would hide the field's own bar. Where the browser reports the
+ * visible height, the page takes exactly that height while the keyboard is up.
+ */
+function useVisibleHeight() {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const apply = () => {
+      const covered = window.innerHeight - vv.height > 120;
+      if (covered) {
+        root.style.setProperty("--help-vh", `${Math.round(vv.height)}px`);
+        window.scrollTo(0, 0);
+      } else root.style.removeProperty("--help-vh");
+    };
+    vv.addEventListener("resize", apply);
+    vv.addEventListener("scroll", apply);
+    return () => {
+      vv.removeEventListener("resize", apply);
+      vv.removeEventListener("scroll", apply);
+      root.style.removeProperty("--help-vh");
+    };
+  }, []);
+}
+
+export function HelpChat({ initial }: { initial: VisitorState | null }) {
+  const { lang, ready, setLang } = useHelpLang();
   const [staffed, setStaffed] = useState(initial?.staffed ?? true);
   const [thread, setThread] = useState<VisitorThread | null>(null);
   const [messages, setMessages] = useState<VisitorMessage[]>([]);
-  const [openFaq, setOpenFaq] = useState<string | null>(null);
-  const [faqShown, setFaqShown] = useState(true);
   const [draft, setDraft] = useState("");
+  /** The question just sent, shown at once while the answer is on its way. */
+  const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [down, setDown] = useState(initial === null);
-  const [ready, setReady] = useState(false);
+  const down = initial === null;
 
   const token = useRef<string | null>(null);
   const lastId = useRef(0);
   const logEnd = useRef<HTMLDivElement>(null);
   const copy = HELP_COPY[lang];
-  const other: InquiryLang = lang === "ko" ? "en" : "ko";
+  const faqs = initial?.faqs ?? [];
+  useVisibleHeight();
 
   /** Take in a server answer: new messages are appended once, in id order. */
   const absorb = useCallback((state: VisitorState, opts: { reset?: boolean } = {}) => {
-    setDown(false);
-    if (state.faqs) setFaqs(state.faqs);
     setStaffed(state.staffed);
     setThread(state.thread);
     setMessages((prev) => {
@@ -158,6 +164,15 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
     });
   }, []);
 
+  const forget = useCallback(() => {
+    token.current = null;
+    storage.set(TOKEN_KEY, null);
+    showTokenInAddress(null);
+    lastId.current = 0;
+    setThread(null);
+    setMessages([]);
+  }, []);
+
   const failed = useCallback(
     (error: ApiError) => {
       const c = HELP_COPY[lang];
@@ -165,41 +180,23 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
       else if (error.error === "rate") setNotice(c.errors.rate);
       else if (error.error === "too_many") setNotice(c.errors.tooMany);
       else if (error.error === "image") setNotice(c.errors.image);
+      else if (error.error === "ask_first") setNotice(c.errors.askFirst);
       else if (error.error === "closed") {
         setNotice(c.errors.closed);
-        setThread((t) => (t ? { ...t, status: "closed" } : t));
+        setThread((t) => (t ? { ...t, status: "closed", canCallStaff: false } : t));
       } else if (error.error === "unknown_thread") {
         // The conversation is gone (deleted after its time): start clean.
-        token.current = null;
-        storage.set(TOKEN_KEY, null);
-        showTokenInAddress(null);
-        lastId.current = 0;
-        setThread(null);
-        setMessages([]);
+        forget();
         setNotice(c.errors.closed);
       } else setNotice(c.errors.network);
     },
-    [lang],
+    [lang, forget],
   );
 
-  // First load: language, and the conversation this phone (or this link) already has.
+  // First load: the conversation this phone (or this link) already has.
   useEffect(() => {
-    // After the first paint (the server rendered Korean): the effect only schedules.
-    const boot = window.setTimeout(restore, 0);
-    return () => window.clearTimeout(boot);
-    function restore() {
-      const saved = storage.get(LANG_KEY);
-      const wanted: InquiryLang =
-        saved === "ko" || saved === "en"
-          ? saved
-          : navigator.language.toLowerCase().startsWith("ko")
-            ? "ko"
-            : "en";
-      setLang(wanted);
-      setReady(true);
-      const fromLink = tokenFromHash();
-      const stored = storage.get(TOKEN_KEY);
-      const t = fromLink ?? (stored && TOKEN_RE.test(stored) ? stored : null);
+    const boot = window.setTimeout(() => {
+      const t = tokenFromHash() ?? storedToken();
       if (!t) return;
       token.current = t;
       storage.set(TOKEN_KEY, t);
@@ -213,17 +210,10 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
           return;
         }
         absorb(r.data.state, { reset: true });
-        setFaqShown(false);
       });
-    }
+    }, 0);
+    return () => window.clearTimeout(boot);
   }, [absorb]);
-
-  useEffect(() => {
-    document.documentElement.lang = lang;
-    return () => {
-      document.documentElement.lang = "ko";
-    };
-  }, [lang]);
 
   // New messages: asked for while the page is in front. Faster once a person is involved.
   const status = thread?.status ?? null;
@@ -249,9 +239,11 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
   }, [status, absorb, failed]);
 
   const count = messages.length;
+  const waitingForAnswer = busy && pending !== null;
   useEffect(() => {
-    if (count > 0) logEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [count, thread?.status]);
+    if (count > 0 || waitingForAnswer)
+      logEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [count, waitingForAnswer, thread?.status]);
 
   const act = useCallback(
     async (body: Record<string, unknown>): Promise<boolean> => {
@@ -279,15 +271,9 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
   );
 
   const startOver = useCallback(() => {
-    token.current = null;
-    storage.set(TOKEN_KEY, null);
-    showTokenInAddress(null);
-    lastId.current = 0;
-    setThread(null);
-    setMessages([]);
+    forget();
     setNotice(null);
-    setFaqShown(true);
-  }, []);
+  }, [forget]);
 
   const send = async () => {
     const text = draft.trim();
@@ -295,20 +281,14 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
       setNotice(copy.blocked.empty);
       return;
     }
+    if (busy) return;
     if (thread?.status === "closed") startOver();
-    setFaqShown(false);
-    if (await act({ action: "message", text })) setDraft("");
-  };
-
-  const callStaff = async () => {
-    if (thread?.status === "closed") startOver();
-    setFaqShown(false);
-    await act({ action: "staff" });
-  };
-
-  const chooseLang = (next: InquiryLang) => {
-    setLang(next);
-    storage.set(LANG_KEY, next);
+    setPending(text);
+    setDraft("");
+    const sent = await act({ action: "message", text });
+    setPending(null);
+    // Not sent (refused, no connection): the words go back in the box, nothing is lost.
+    if (!sent) setDraft(text);
   };
 
   const copyLink = async () => {
@@ -324,39 +304,16 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
   const handedOff = status === "waiting" || status === "active";
   const closed = status === "closed";
   const faqById = new Map(faqs.map((f) => [f.id, f]));
-  const showFaqList = faqShown || messages.length === 0;
 
   return (
-    <main
-      className="help-root"
-      data-testid="help-root"
-      data-lang={lang}
-      data-ready={ready ? "true" : undefined}
+    <HelpFrame
+      view="chat"
+      lang={lang}
+      ready={ready}
+      onLang={setLang}
+      staffed={staffed}
+      title={copy.chatTitle}
     >
-      <header className="help-header">
-        <div className="help-brand">
-          <BrandWordmark />
-          <span className="help-brand-sub">{copy.pageTitle}</span>
-        </div>
-        {/* One button, named in the language it switches to: a guest who cannot read the page
-            can still read their own language on it. */}
-        <button
-          type="button"
-          className="help-lang-btn"
-          lang={other}
-          onClick={() => chooseLang(other)}
-          data-testid={`help-lang-${other}`}
-        >
-          {HELP_COPY[other].langName}
-        </button>
-      </header>
-
-      {!staffed && (
-        <p className="help-banner" role="status" data-testid="help-off-hours">
-          {copy.offHours}
-        </p>
-      )}
-
       {thread && (
         <p
           className="help-status"
@@ -373,70 +330,21 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
       )}
 
       <div className="help-scroll">
-        {down ? (
+        {down && (
           <p className="help-system" data-testid="help-down">
             {copy.errors.busy}
           </p>
-        ) : showFaqList ? (
-          <section aria-labelledby="help-faq-title" className="help-faq">
-            {messages.length === 0 && (
-              <>
-                <h1 className="help-heading">{copy.heading}</h1>
-                <p className="help-lead">{copy.lead}</p>
-              </>
-            )}
-            <h2 id="help-faq-title" className="help-faq-title">
-              {copy.faqTitle}
-            </h2>
-            <ul className="help-faq-list">
-              {faqs.map((f) => {
-                const open = openFaq === f.id;
-                const answer = f.answer[lang].trim() || f.answer.ko.trim();
-                return (
-                  <li key={f.id}>
-                    <button
-                      type="button"
-                      className="help-faq-btn"
-                      aria-expanded={open}
-                      aria-controls={`help-faq-${f.id}`}
-                      onClick={() => setOpenFaq(open ? null : f.id)}
-                      data-testid={`help-faq-${f.id}`}
-                    >
-                      <span>{f.question[lang] || f.question.ko}</span>
-                      <span className="help-faq-mark" aria-hidden>
-                        {open ? "−" : "+"}
-                      </span>
-                    </button>
-                    {open && (
-                      <div
-                        id={`help-faq-${f.id}`}
-                        className="help-faq-answer"
-                        data-testid="help-faq-answer"
-                        data-empty={answer ? undefined : "true"}
-                      >
-                        {answer || copy.askStaff}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ) : (
-          <button
-            type="button"
-            className="help-link"
-            onClick={() => setFaqShown(true)}
-            data-testid="help-faq-more"
-          >
-            {copy.faqMore}
-          </button>
         )}
-
-        {messages.length > 0 && showFaqList && (
-          <button type="button" className="help-link" onClick={() => setFaqShown(false)}>
-            {copy.faqLess}
-          </button>
+        {messages.length === 0 && (
+          <div className="help-intro" data-testid="help-intro">
+            <div className="help-msg" data-role="bot">
+              <span className="help-msg-who">{copy.bot}</span>
+              <div className="help-bubble">{copy.chatIntro}</div>
+            </div>
+            <Link href={HELP_PATHS.faq} className="help-chip" data-testid="help-intro-faq">
+              {copy.chatIntroFaq}
+            </Link>
+          </div>
         )}
 
         <ol className="help-log" role="log" aria-live="polite" data-testid="help-log">
@@ -466,25 +374,50 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
                     {m.faqIds
                       .filter((id) => faqById.has(id))
                       .map((id) => (
-                        <button
-                          key={id}
-                          type="button"
-                          className="help-chip"
-                          onClick={() => {
-                            setFaqShown(true);
-                            setOpenFaq(id);
-                            document.getElementById("help-faq-title")?.scrollIntoView();
-                          }}
-                        >
+                        <Link key={id} href={`${HELP_PATHS.faq}?open=${id}`} className="help-chip">
                           {faqById.get(id)!.question[lang] || faqById.get(id)!.question.ko}
-                        </button>
+                        </Link>
                       ))}
                   </div>
                 )}
               </li>
             );
           })}
+          {waitingForAnswer && (
+            <li className="help-msg" data-role="visitor" data-pending="true">
+              <span className="help-msg-who">{copy.you}</span>
+              <div className="help-bubble">{pending}</div>
+            </li>
+          )}
+          {waitingForAnswer && !handedOff && (
+            <li className="help-msg" data-role="typing" data-testid="help-typing">
+              <span className="help-msg-who">{copy.bot}</span>
+              <div className="help-bubble help-typing">
+                {copy.thinking}
+                <span className="help-dots" aria-hidden>
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </div>
+            </li>
+          )}
         </ol>
+
+        {/* The chatbot has answered and it was not enough: now, and only now, a person. */}
+        {thread?.canCallStaff && !busy && (
+          <div className="help-offer" data-testid="help-offer">
+            <p className="help-offer-text">{copy.unresolved}</p>
+            <button
+              type="button"
+              className="help-btn help-btn-secondary"
+              onClick={() => void act({ action: "staff" })}
+              data-testid="help-staff"
+            >
+              {copy.handoff}
+            </button>
+          </div>
+        )}
 
         {thread && thread.reason === "photo_delete" && !closed && (
           <DeletionForm
@@ -530,9 +463,9 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
             </button>
           </p>
         )}
-        {/* On a short screen the privacy line sits here, at the end of the page, so the bar
-            below leaves room to read (app/help/help.css). */}
-        <p className="help-privacy help-privacy-inline">{copy.privacy}</p>
+        <p className="help-privacy help-privacy-chat" data-testid="help-privacy">
+          {copy.privacy}
+        </p>
         <div ref={logEnd} />
       </div>
 
@@ -542,15 +475,6 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
             {notice}
           </p>
         )}
-        <button
-          type="button"
-          className="help-btn help-btn-secondary"
-          onClick={callStaff}
-          disabled={busy || handedOff}
-          data-testid="help-staff"
-        >
-          {handedOff ? copy.handoffDone : copy.handoff}
-        </button>
         {closed ? (
           <button
             type="button"
@@ -578,6 +502,7 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
               value={draft}
               maxLength={INQUIRY_CONFIG.maxMessageChars}
               placeholder={copy.inputPlaceholder}
+              enterKeyHint="send"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -597,11 +522,8 @@ export function HelpApp({ initial }: { initial: VisitorState | null }) {
             </button>
           </form>
         )}
-        <p className="help-privacy help-privacy-bar" data-testid="help-privacy">
-          {copy.privacy}
-        </p>
       </footer>
-    </main>
+    </HelpFrame>
   );
 }
 

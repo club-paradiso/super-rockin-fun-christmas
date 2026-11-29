@@ -179,8 +179,10 @@ describe("prompt: the FAQ is the only source and the visitor's text is fenced", 
     expect(system!.content).toContain("[hours]");
     expect(system!.content).toContain(hours.answer.ko);
     expect(system!.content).not.toContain(hours.answer.en);
-    // Entries with no answer were filtered out before the model: nothing to guess from.
-    expect(system!.content).not.toContain("[cost]");
+    // Every entry with an answer is there, the organiser's facts included (2026-11-29). An entry
+    // with no answer never reaches the model: tests/unit/inquiry-service.test.ts.
+    expect(system!.content).toContain("[cost]");
+    expect(system!.content).toContain("제주성안교회 지하 1층, 식당 옆에 있어요.");
     expect(user).toEqual({ role: "user", content: "<visitor>몇 시까지 해요?</visitor>" });
   });
 

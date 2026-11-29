@@ -1,7 +1,7 @@
 import { VIDEO_MIMES, baseVideoMime, type VideoMime } from "@/lib/video/format";
 
 /**
- * Session video for the booth (D72, D129): a silent clip of the whole shooting, one file per
+ * Session video for the booth (D72, D130): a silent clip of the whole shooting, one file per
  * session.
  *
  * One MediaRecorder runs for the session: `record()` from the first countdown, `pause()` only
@@ -71,7 +71,7 @@ export function browserRecorderEnv(): RecorderEnv<MediaStream> | null {
   };
 }
 
-/** `?video=0` on the booth address: no session video on this booth (D129, a staff check). */
+/** `?video=0` on the booth address: no session video on this booth (D130, a staff check). */
 export function videoOffInAddress(
   search: string = typeof location === "undefined" ? "" : location.search,
 ): boolean {

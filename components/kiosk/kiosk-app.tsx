@@ -637,7 +637,7 @@ export function KioskApp({
     };
   }, [cameraMode, frontend]);
 
-  // ── Session video (D72, D129): the whole shooting as a silent clip, strictly best-effort ───
+  // ── Session video (D72, D130): the whole shooting as a silent clip, strictly best-effort ───
   // Recorded from the first countdown to the last capture, drawn like the photos: mirrored and
   // cut to the frame's slot (lib/kiosk/video-canvas.ts). Nothing in the photo flow waits for it
   // or reads its result; without MediaRecorder there is no video. `?video=0` turns it off on
@@ -2163,7 +2163,7 @@ interface ScreenProps {
   state: State;
   dispatch: React.Dispatch<Action>;
   stream: MediaStream | null;
-  /** The live preview's <video>, read by the session video's framed copy (D129). */
+  /** The live preview's <video>, read by the session video's framed copy (D130). */
   previewVideoRef: React.RefObject<HTMLVideoElement | null>;
   devices: CameraDevice[];
   deviceId: string | undefined;
