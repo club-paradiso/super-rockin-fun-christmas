@@ -35,11 +35,12 @@ export const SEED_FAQS: readonly SeedFaq[] = [
   },
   {
     id: "period",
-    source: "Organiser's brief, 2026-11-29 (docs/ARCHITECTURE.md:26 has an older proposal).",
+    source:
+      "Organiser's brief, 2026-11-29; end date moved to 12-25 the same day (docs/ARCHITECTURE.md:26 has an older proposal).",
     question: { ko: "행사는 언제까지 해요?", en: "How long does the event run?" },
     answer: {
-      ko: "CHRISTMAS VILLAGE 2026은 2026년 11월 28일부터 12월 21일까지예요.",
-      en: "CHRISTMAS VILLAGE 2026 runs from November 28 to December 21, 2026.",
+      ko: "CHRISTMAS VILLAGE 2026은 2026년 11월 28일부터 12월 25일까지예요.",
+      en: "CHRISTMAS VILLAGE 2026 runs from November 28 to December 25, 2026.",
     },
   },
   {

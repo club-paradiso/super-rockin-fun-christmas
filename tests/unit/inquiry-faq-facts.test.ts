@@ -27,6 +27,17 @@ describe("FAQ facts from the organiser (2026-11-29)", () => {
     expect(SQL).not.toMatch(/\b(drop|alter|create|truncate)\b/i);
   });
 
+  it("the last day moved to 12-25: the migration writes the seed's period answer, over unedited rows only", () => {
+    const end = readFileSync("supabase/migrations/20261129120000_inquiry_event_end.sql", "utf8");
+    const faq = SEED_FAQS.find((f) => f.id === "period")!;
+    expect(faq.answer.ko).toContain("12월 25일");
+    expect(end).toContain(`answer_ko = ${quoted(faq.answer.ko)}`);
+    expect(end).toContain(`answer_en = ${quoted(faq.answer.en)}`);
+    expect(end).toContain("where id = 'period' and updated_by = 'seed';");
+    expect(end.match(/^update /gm)).toHaveLength(1);
+    expect(end).not.toMatch(/\b(drop|alter|create|truncate|delete)\b/i);
+  });
+
   it("「내 사진으로 참여하기」 is in no answer; no answer sends a guest to a button that is not there", () => {
     expect(SEED_FAQS.some((f) => f.id === "phone-photo")).toBe(false);
     const all = JSON.stringify(SEED_FAQS.map((f) => [f.question, f.answer]));

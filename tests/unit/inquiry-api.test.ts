@@ -722,9 +722,9 @@ describe("cron", () => {
       expect(state.messages.at(-1)!.code).toBe("checking");
       await settleInquiryForTests();
 
-      vi.setSystemTime(new Date("2027-01-20T12:00:00+09:00"));
+      vi.setSystemTime(new Date("2027-01-24T12:00:00+09:00"));
       expect((await cron()).threads).toBe(0);
-      vi.setSystemTime(new Date("2027-01-21T03:17:00+09:00"));
+      vi.setSystemTime(new Date("2027-01-25T03:17:00+09:00"));
       expect((await cron()).threads).toBe(1);
       expect(
         ((await visit("GET", start.json.token!)).json as unknown as VisitorState).thread,
