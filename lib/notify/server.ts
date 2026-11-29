@@ -23,7 +23,10 @@ export function getReviewAlerts(): ReviewAlertService {
     target: config.telegram,
     problem: config.telegramProblem,
     send: (target, message) =>
-      sendTelegramAlert(target, message, { timeoutMs: NOTIFY_CONFIG.timeoutMs }),
+      sendTelegramAlert(target, message, {
+        timeoutMs: NOTIFY_CONFIG.timeoutMs,
+        apiBase: config.telegram?.apiRoot,
+      }),
     baseUrl: config.publicBaseUrl,
     preview: async (photoId) =>
       (await getPhotoService().staffImage(photoId, "thumb"))?.data ?? null,

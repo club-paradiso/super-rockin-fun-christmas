@@ -7,14 +7,21 @@ import base from "./playwright.config";
  */
 export default defineConfig({
   ...base,
-  testMatch: /(?:legacy-ipad|kiosk-frontend)\.spec\.ts/,
   projects: [
     {
       name: "kiosk-webkit",
+      testMatch: /(?:legacy-ipad|kiosk-frontend)\.spec\.ts/,
       use: {
         ...devices["Desktop Safari"],
         viewport: { width: 768, height: 1024 },
       },
+    },
+    // 문의 채팅 on a phone-sized WebKit (the engine behind every iPhone browser). Still not a real
+    // iPhone: Safari's toolbars, the keyboard and KakaoTalk's in-app browser need a person.
+    {
+      name: "help-webkit-iphone",
+      testMatch: /help\.spec\.ts/,
+      use: { ...devices["iPhone 13"] },
     },
   ],
 });

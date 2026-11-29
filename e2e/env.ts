@@ -11,6 +11,17 @@ export const USE_SUPABASE = process.env.E2E_STORE === "supabase";
 export const HUB_SETUP_CODE = "E2E2-HUB3";
 export const MAILPIT_URL = process.env.SUPABASE_TEST_MAILPIT_URL ?? "http://127.0.0.1:54324";
 
+/**
+ * The stand-in Telegram (e2e/fake-telegram.mjs, started by the Playwright config for the whole
+ * run). None of these is a real credential.
+ */
+export const TELEGRAM_FAKE = {
+  port: PORT + 4,
+  token: "100200300:e2e-fake-bot-token-not-a-real-one-0000",
+  chatId: "-100424242",
+  webhookSecret: "e2e-webhook-secret-0123456789-abcdef",
+};
+
 export const E2E_ENV: Record<string, string> = {
   NEXT_TELEMETRY_DISABLED: "1",
   // Test only (inlined at build): the booth counts 10 s per shot; the suite would take minutes.
@@ -26,6 +37,17 @@ export const E2E_ENV: Record<string, string> = {
   // Automatic check (D95): the built-in mock provider (it calls nobody and answers "safe"). The
   // event stays in manual mode unless a spec switches it, so every other spec is unaffected.
   AI_MODERATION_PROVIDER: "mock",
+  // 문의 채팅 (e2e/help.spec.ts): the built-in mock model (it calls nobody) with a short timeout.
+  // Telegram is the stand-in on TELEGRAM_FAKE.port: the bot and the chat are shared with the
+  // photo-review alerts (D127), which are therefore on for the main server too and send there.
+  // The token has a real token's shape and is not one. TELEGRAM_API_ROOT is read only off a real
+  // deployment; without the stand-in running a send fails and is recorded, as with Telegram down.
+  HELP_AI_PROVIDER: "mock",
+  HELP_AI_TIMEOUT_MS: "1500",
+  TELEGRAM_BOT_TOKEN: TELEGRAM_FAKE.token,
+  TELEGRAM_CHAT_ID: TELEGRAM_FAKE.chatId,
+  TELEGRAM_WEBHOOK_SECRET: TELEGRAM_FAKE.webhookSecret,
+  TELEGRAM_API_ROOT: `http://127.0.0.1:${TELEGRAM_FAKE.port}`,
   // The skin-retouch lab page (e2e/retouch.spec.ts). Skin retouch itself stays off: the specs
   // that want it ask for it on the booth URL (?retouch=).
   RETOUCH_LAB: "1",
@@ -67,6 +89,14 @@ export const CLOUD_ENV: Record<string, string> = {
   HUB_SYNC_SECRET,
 };
 delete CLOUD_ENV.FTL_HUB_SETUP_CODE;
+// Telegram belongs to the main server only: the pair of e2e/cloud.spec.ts runs without it.
+const TELEGRAM_KEYS = [
+  "TELEGRAM_BOT_TOKEN",
+  "TELEGRAM_CHAT_ID",
+  "TELEGRAM_WEBHOOK_SECRET",
+  "TELEGRAM_API_ROOT",
+];
+for (const key of TELEGRAM_KEYS) delete CLOUD_ENV[key];
 
 export const HUB_CLOUD_ENV: Record<string, string> = {
   ...E2E_ENV,
@@ -79,3 +109,4 @@ export const HUB_CLOUD_ENV: Record<string, string> = {
   // themselves 24 h after this, so nothing else in the run is affected.
   EVENT_END_AT: new Date(Date.now() - 3_600_000).toISOString(),
 };
+for (const key of TELEGRAM_KEYS) delete HUB_CLOUD_ENV[key];

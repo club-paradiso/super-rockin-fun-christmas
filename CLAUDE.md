@@ -582,6 +582,44 @@ looks:measure`). `/looks` is the comparison
   hidden photo leaves at once and its partner stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). Changing rotation means keeping F1–F6
   (`docs/ARCHITECTURE.md` 1.7) green in `tests/unit/rotation.test.ts`.
 
+- **문의 채팅 never says what the FAQ does not, and never acts on a photo** (D128, 2026-11-29, a
+  user request with "사실을 지어내지 말 것" over all of it; `docs/HELP_CHAT.md`, `lib/inquiry`).
+  `/help` is FAQ buttons first: a button shows its stored answer on the page, with no request and
+  no model. The FAQ is data (seeded once from `config/inquiry-faq.ts`, then `/admin` → FAQ); an
+  answer nobody can source from the code or the organiser is left EMPTY and the page says "ask
+  staff": never write one from memory. A typed question goes, in this order, through
+  `lib/inquiry/service.ts`: abuse/spam refused and not stored (`filter.ts`), per-conversation
+  limits, the words that always call a person (photo removal, personal data, complaint, broken ·
+  lost · hurt: decided on the server before any model is asked), then the model. The model's
+  reply is checked in `lib/inquiry/ai/answer.ts` and shown only if it cites real FAQ entries,
+  uses only their numbers, has no link or contact, and shares ≥ 70 % of its wording with them;
+  otherwise the entries' own text is shown. Never loosen those checks to make a model look
+  better, and never give the model a tool or another kind of output. Timeout, limit, error, no
+  provider → "지금은 자동 답변이 어려워요" with the FAQ and 「상담사 연결」 still there, and an
+  incident on `/admin` → 문의: never silently. 「상담사 연결」 is on screen in every state. Nothing
+  in `lib/inquiry` hides or deletes a photo: staff look at the candidates and press the ordinary
+  buttons (`lib/ops/moderation.ts`). No name, phone or account is asked; a conversation is a
+  random token kept after `#` and in the phone's storage, stored only as its hash, never in a
+  path or a log; a pasted `/p/…` link loses its token (`redactLinks`). Staff answer by replying
+  to the bot's alert in the one configured Telegram chat, or in `/admin` → 문의 (the same
+  conversation); visitors read "STUDIO SHALOM 스태프", never a person's name; `/note` never
+  reaches a visitor. `/api/telegram/webhook` refuses any call without Telegram's secret header.
+  The bot and the chat are the review alerts' (D127): `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
+  are read in one place, `parseTelegram` in `lib/server/env.ts`, and this feature adds only
+  `TELEGRAM_WEBHOOK_SECRET` (without it review alerts still work and the chat has no Telegram);
+  never read those two a second way. Because the chat is shared, only a reply to a 문의 alert
+  reaches a visitor: a reply to a colleague's message is ignored without a word, a reply to any
+  other message of the bot's (a photo-review alert) gets a "✗ 문의 알림이 아닌 메시지". A test run
+  never calls the real Telegram: both features send to `e2e/fake-telegram.mjs`
+  (`TELEGRAM_API_ROOT`, ignored on a real deployment).
+  A visitor's screenshot is re-encoded, kept in the private bucket and shown to staff only:
+  never sent to Telegram or to a model. Chat settings (`lib/inquiry/env.ts`) are never a
+  `ConfigError`: a wrong value turns that part off and says why. Records go 30 days after the
+  event ends (`purgeBefore`). Every visitor string is in `lib/inquiry/copy.ts` in Korean and
+  English; sizes are for elderly guests (body 18 px, buttons ≥ 56 px, one filled button: 보내기).
+  Any change keeps `tests/unit/inquiry-*.test.ts` and `e2e/help.spec.ts` green, and a new store
+  passes `tests/helpers/inquiry-contract.ts`.
+
 ## The user's words
 
 - **밤티**: Korean slang for "tacky, unrefined, ugly, not good enough" (a meme from an old avatar-game
@@ -597,6 +635,14 @@ app/p/[token]          phone download page + image and video routes (server read
 app/m/[token]          "내 사진으로 참여하기" phone page (D66): pick, turn/crop, consent, upload
 app/api/mobile         booth QR session + status (kiosk cookie), phone upload (QR token only)
 lib/mobile             upload QR token, server re-encoding (sharp), phone-side resize/crop
+app/help               문의 채팅 for guests (D128): FAQ buttons, typed questions, 상담사 연결 → components/help
+app/api/help           the visitor's side: thread (state, question, staff, deletion details), attachment
+app/api/telegram       webhook: staff replies from the Telegram chat (secret header)
+lib/inquiry            문의 채팅 rules (service.ts), abuse + handoff words (filter.ts), staffed hours and
+                       retention dates (hours.ts), model prompt / answer checks / adapters (ai/), stores
+                       (memory, Supabase), settings (env.ts), copy in Korean and English
+lib/telegram           Bot API client (send, webhook) and update parsing
+config/inquiry.ts      문의 채팅 knobs · config/inquiry-faq.ts the FAQ a new deployment starts with
 app/api/photos         upload (kiosk auth, idempotent per session), consent, session video (D72)
 app/api/kiosk          enroll / signout / help (booth help mode: kiosk cookie + staff PIN, D59)
                        · app/api/operator/kiosks: list / revoke
@@ -604,6 +650,7 @@ app/api/cron/retention retention cleanup (Bearer CRON_SECRET, Vercel Cron)
 app/admin              staff control panel: login, (staff)/ pages (overview, moderation,
                        sessions, photos, kiosks, settings, audit)
 app/api/admin          staff APIs (staffRoute: Supabase session + allowlist + CSRF)
+                       · inquiries (console, reply/note/close, candidates, Telegram set-up) · faq
 app/api/kiosk/heartbeat kiosk liveness (kiosk cookie)
 app/wall               media wall (server gate: config + enrolled display) → components/wall
 app/api/wall           wall feed (ordered eligible ids) + exposure report + image proxy (kiosk cookie)
@@ -671,7 +718,8 @@ lib/server             env validation, logging, rate limits, request helpers
 lib/storage            PhotoService (all rules) + backends: memory, local files, Supabase
 supabase/migrations    schema, RLS, private bucket
 scripts                hub-start.mjs (launcher), hub-restore.mjs, event-check.mjs (read-only deletion
-                       check), staff-add.mjs (plain Node, unit tested)
+                       check), staff-add.mjs (plain Node, unit tested), help-qr.mjs (the /help QR and A5 sign
+                       in public/help-qr)
 ops                    desktop-icon wrappers: start-hub / restore-backup / event-check (.bat/.command),
                        start-wall
 config/moderation.ts   AI review knobs, category codes and their staff Korean (D95)

@@ -169,13 +169,25 @@ function secretsCollide(secret: string, env: Env): boolean {
 export interface TelegramConfig {
   botToken: string;
   chatId: string;
+  /**
+   * Tests only (TELEGRAM_API_ROOT, ignored on a real deployment): a stand-in for Telegram, so a
+   * test run never calls the real one. Shared by review alerts and 문의 채팅 (lib/inquiry).
+   */
+  apiRoot?: string;
 }
 
 export type TelegramProblem =
   "not_configured" | "missing_token" | "missing_chat_id" | "bad_token" | "bad_chat_id";
 
-/** Both or nothing. Checked for shape only; whether Telegram accepts them is seen on sending. */
-export function parseTelegram(env: Env): {
+/**
+ * Both or nothing. Checked for shape only; whether Telegram accepts them is seen on sending.
+ * The one reading of these two values: 문의 채팅 (lib/inquiry/env.ts, D128) starts from it and
+ * adds its webhook secret, so the two features can never disagree about the bot or the chat.
+ */
+export function parseTelegram(
+  env: Env,
+  strict = true,
+): {
   telegram: TelegramConfig | null;
   telegramProblem: TelegramProblem | null;
 } {
@@ -187,7 +199,11 @@ export function parseTelegram(env: Env): {
   if (!chatId) return off("missing_chat_id");
   if (!/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(botToken)) return off("bad_token");
   if (!/^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{3,})$/.test(chatId)) return off("bad_chat_id");
-  return { telegram: { botToken, chatId }, telegramProblem: null };
+  const apiRoot = strict ? "" : (env.TELEGRAM_API_ROOT?.trim() ?? "");
+  return {
+    telegram: { botToken, chatId, ...(apiRoot ? { apiRoot } : {}) },
+    telegramProblem: null,
+  };
 }
 
 function positiveNumber(env: Env, key: string, fallback: number, problems: string[]): number {
@@ -440,7 +456,7 @@ export function parseServerConfig(env: Env): ServerConfig {
     hubOps,
     aiModeration: ai.config,
     aiModerationProblem: ai.problem,
-    ...parseTelegram(env),
+    ...parseTelegram(env, strict),
     aiModerationFallback: aiFallback.config,
     aiModerationFallbackProblem: aiFallback.problem,
   };
