@@ -22,6 +22,8 @@ import type { WallPhotoPhase } from "./states";
  * narrower than the widest photo a slot is sized for, so two strips may hang side by side in one
  * slot (`partner`), as one hung pair that enters and leaves together, up to `maxPhotos` on the
  * wall. Which photos are strips is the caller's (`pairable`); without it nothing pairs.
+ * When no rested strip is free, the partner may be one that has rested `partnerRestMs` (D126):
+ * the wall hangs as many as it can, and nothing goes up alone inside its cooldown.
  *
  * Priority (D125, lib/wall/priority.ts): with `fair` the hub has already put the photos in the
  * staff's priority. With `newest` (the cloud, which keeps no exposure log) the wall applies it
@@ -102,6 +104,11 @@ export interface StepInput {
    * Every slot still gets its own photo. Default `WALL_CONFIG.maxPhotos`.
    */
   maxPhotos?: number;
+  /**
+   * When no rested strip is free, a strip off the wall at least this long may still be a partner
+   * (the one off longest). Default `WALL_CONFIG.partnerRestMs`.
+   */
+  partnerRestMs?: number;
   /** `newest` ordering only: the staff priority (D125). Absent = the defaults. */
   priority?: WallPriority;
   /** `newest` ordering only: when each photo was taken, ms. Photos without one are not today. */
@@ -150,16 +157,15 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
     // every other empty slot can still get a photo of its own.
     const otherEmpty = slots.filter((s, i) => !s.photoId && i !== free).length;
     const pairs = input.pairable;
-    const partner =
-      next && pairs?.has(next) && hanging + 2 + otherEmpty <= max
-        ? pickNext({
-            ...input,
-            slots: [...slots, { photoId: next, phase: "ENTER", since: now }],
-            lastShown,
-            memory,
-            only: pairs,
-          })
-        : null;
+    let partner: string | null = null;
+    if (next && pairs?.has(next) && hanging + 2 + otherEmpty <= max) {
+      const withNext = [...slots, { photoId: next, phase: "ENTER" as const, since: now }];
+      partner =
+        pickNext({ ...input, slots: withNext, lastShown, memory, only: pairs }) ??
+        // As many as the wall can hang (D126): no rested strip is free, so the strip that has
+        // been off the wall longest pairs up, if it has been off `partnerRestMs`.
+        longestRested({ ...input, slots: withNext, lastShown, only: pairs });
+    }
     if (next) {
       const debut = [next, partner].some(
         (id) => !!id && !input.showNow?.has(id) && isDebut(id, input, lastShown),
@@ -297,6 +303,27 @@ function pickNext(
   });
   memory.seed = random.state();
   return pick?.id ?? null;
+}
+
+/** A strip still resting but off the wall `partnerRestMs`, the one off longest (D126). */
+function longestRested(
+  input: StepInput & {
+    slots: WallSlot[];
+    lastShown: Record<string, number>;
+    only: ReadonlySet<string>;
+  },
+) {
+  const { now, eligible, ready, slots, lastShown, only } = input;
+  const rest = input.partnerRestMs ?? WALL_CONFIG.partnerRestMs;
+  const onWall = new Set(slots.flatMap(slotPhotos));
+  let best: string | null = null;
+  for (const id of eligible) {
+    const at = lastShown[id];
+    if (!only.has(id) || !ready.has(id) || onWall.has(id) || at === undefined) continue;
+    if (now - at < rest) continue;
+    if (best === null || at < lastShown[best]!) best = id;
+  }
+  return best;
 }
 
 /** Where a photo is in its lifecycle right now; null when it is neither on the wall nor resting. */

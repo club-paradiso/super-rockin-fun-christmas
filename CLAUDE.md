@@ -536,7 +536,7 @@ looks:measure`). `/looks` is the comparison
   person's measurement, never a desktop number.
 - **The O of SHALOM holds the star** (D77) on screen (`components/brand.tsx`) and in every frame
   lockup SVG (`id="o-star"`, checked in `tests/unit/frames.test.ts`).
-- **Review alerts go to Telegram from the server** (D126, 2026-11-29, a user request, `lib/notify`):
+- **Review alerts go to Telegram from the server** (D127, 2026-11-29, a user request, `lib/notify`):
   `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (server-only; never in code, logs, tests or PRs; a
   wrong value turns alerts off with a `telegramProblem` on /admin, never a `ConfigError`). A photo
   waiting for a person (PENDING, consent, not QUEUED) is sent at once (the AI's `onHandedToPerson`,
@@ -577,8 +577,9 @@ looks:measure`). `/looks` is the comparison
   pair that enters, swings and leaves as one about the slot's clip, drawn by `stripPairBoxes`
   inside what any single photo of that slot may cover (`slotEnvelope`, so every theme and fit
   rule holds). A pair is taken only while the wall stays within `WALL_CONFIG.maxPhotos` (8) with
-  every other empty slot still getting a photo; a hidden photo leaves at once and its partner
-  stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). Changing rotation means keeping F1–F6
+  every other empty slot still getting a photo; when no rested strip is free, the partner may be
+  one resting at least `WALL_CONFIG.partnerRestMs` (D126), never the photo that leads the place; a
+  hidden photo leaves at once and its partner stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). Changing rotation means keeping F1–F6
   (`docs/ARCHITECTURE.md` 1.7) green in `tests/unit/rotation.test.ts`.
 
 ## The user's words
