@@ -582,7 +582,7 @@ looks:measure`). `/looks` is the comparison
   hidden photo leaves at once and its partner stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). Changing rotation means keeping F1–F6
   (`docs/ARCHITECTURE.md` 1.7) green in `tests/unit/rotation.test.ts`.
 
-- **문의 채팅 never says what the FAQ does not, and never acts on a photo** (D126, 2026-11-29, a
+- **문의 채팅 never says what the FAQ does not, and never acts on a photo** (D128, 2026-11-29, a
   user request with "사실을 지어내지 말 것" over all of it; `docs/HELP_CHAT.md`, `lib/inquiry`).
   `/help` is FAQ buttons first: a button shows its stored answer on the page, with no request and
   no model. The FAQ is data (seeded once from `config/inquiry-faq.ts`, then `/admin` → FAQ); an
@@ -604,6 +604,14 @@ looks:measure`). `/looks` is the comparison
   to the bot's alert in the one configured Telegram chat, or in `/admin` → 문의 (the same
   conversation); visitors read "STUDIO SHALOM 스태프", never a person's name; `/note` never
   reaches a visitor. `/api/telegram/webhook` refuses any call without Telegram's secret header.
+  The bot and the chat are the review alerts' (D127): `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
+  are read in one place, `parseTelegram` in `lib/server/env.ts`, and this feature adds only
+  `TELEGRAM_WEBHOOK_SECRET` (without it review alerts still work and the chat has no Telegram);
+  never read those two a second way. Because the chat is shared, only a reply to a 문의 alert
+  reaches a visitor: a reply to a colleague's message is ignored without a word, a reply to any
+  other message of the bot's (a photo-review alert) gets a "✗ 문의 알림이 아닌 메시지". A test run
+  never calls the real Telegram: both features send to `e2e/fake-telegram.mjs`
+  (`TELEGRAM_API_ROOT`, ignored on a real deployment).
   A visitor's screenshot is re-encoded, kept in the private bucket and shown to staff only:
   never sent to Telegram or to a model. Chat settings (`lib/inquiry/env.ts`) are never a
   `ConfigError`: a wrong value turns that part off and says why. Records go 30 days after the
@@ -627,7 +635,7 @@ app/p/[token]          phone download page + image and video routes (server read
 app/m/[token]          "내 사진으로 참여하기" phone page (D66): pick, turn/crop, consent, upload
 app/api/mobile         booth QR session + status (kiosk cookie), phone upload (QR token only)
 lib/mobile             upload QR token, server re-encoding (sharp), phone-side resize/crop
-app/help               문의 채팅 for guests (D126): FAQ buttons, typed questions, 상담사 연결 → components/help
+app/help               문의 채팅 for guests (D128): FAQ buttons, typed questions, 상담사 연결 → components/help
 app/api/help           the visitor's side: thread (state, question, staff, deletion details), attachment
 app/api/telegram       webhook: staff replies from the Telegram chat (secret header)
 lib/inquiry            문의 채팅 rules (service.ts), abuse + handoff words (filter.ts), staffed hours and

@@ -67,7 +67,13 @@ function setup(
     return r.state;
   };
   let updateId = 1;
-  const tg = (text: string | null, replyTo: number | null, chat = CHAT) =>
+  /** `repliedTo`: who wrote the message being answered, as Telegram reports it. */
+  const tg = (
+    text: string | null,
+    replyTo: number | null,
+    chat = CHAT,
+    repliedTo: "bot" | "person" = "bot",
+  ) =>
     service.handleTelegram(
       parseUpdate({
         update_id: updateId++,
@@ -76,7 +82,14 @@ function setup(
           chat: { id: Number(chat) },
           from: { is_bot: false, first_name: "선재" },
           ...(text === null ? { sticker: {} } : { text }),
-          ...(replyTo ? { reply_to_message: { message_id: replyTo } } : {}),
+          ...(replyTo
+            ? {
+                reply_to_message: {
+                  message_id: replyTo,
+                  from: { is_bot: repliedTo === "bot" },
+                },
+              }
+            : {}),
         },
       }),
     );
@@ -571,10 +584,22 @@ describe("staff answer from Telegram", () => {
     expect((await service.poll(token)).messages.at(-1)!.code).toBe("closed");
   });
 
+  it("staff answering each other in the chat is none of the bot's business", async () => {
+    const { service, tg, token, sent } = await waiting();
+    const before = sent.length;
+    const messages = (await service.poll(token)).messages.length;
+    // The chat is the review alerts' chat too: people reply to people there.
+    expect(await tg("제가 볼게요", 777, CHAT, "person")).toBe("ignored");
+    expect(await tg(null, 777, CHAT, "person")).toBe("ignored");
+    expect(sent.length).toBe(before);
+    expect((await service.poll(token)).messages.length).toBe(messages);
+  });
+
   it("delivery failures are said in the chat", async () => {
     const { tg, alert, sent } = await waiting();
+    // A reply to a message of the bot's that is no 문의 alert (a photo-review alert, D127).
     await tg("답", 999_999);
-    expect(sent.at(-1)!.text).toContain("✗ 전달 실패: 어느 상담인지 알 수 없어요");
+    expect(sent.at(-1)!.text).toContain("✗ 전달 실패: 문의 알림이 아닌 메시지예요");
     await tg(null, alert.id);
     expect(sent.at(-1)!.text).toContain("✗ 전달 실패: 글자만 보낼 수 있어요");
     await tg("/note", alert.id);

@@ -9,6 +9,11 @@ export interface StaffMessage {
   messageId: number;
   /** The message this one was sent as a reply to, or null for a plain message. */
   replyToMessageId: number | null;
+  /**
+   * True when that message was written by a person: staff answering each other in the chat, which
+   * is no business of ours. False for a bot's message, and when Telegram did not say.
+   */
+  replyToPerson: boolean;
   text: string;
   /** For the staff console only ("텔레그램 · 이름"). Never shown to a visitor. */
   fromName: string;
@@ -17,7 +22,14 @@ export interface StaffMessage {
 export type ParsedUpdate =
   | { kind: "message"; message: StaffMessage }
   /** A reply that carries no text (a photo, a sticker, a voice note). */
-  | { kind: "not_text"; updateId: number; chatId: string; messageId: number; isReply: boolean }
+  | {
+      kind: "not_text";
+      updateId: number;
+      chatId: string;
+      messageId: number;
+      isReply: boolean;
+      replyToPerson: boolean;
+    }
   | { kind: "ignore" };
 
 export function parseUpdate(body: unknown): ParsedUpdate {
@@ -30,7 +42,7 @@ export function parseUpdate(body: unknown): ParsedUpdate {
     chat?: { id?: unknown };
     from?: { is_bot?: unknown; first_name?: unknown };
     text?: unknown;
-    reply_to_message?: { message_id?: unknown };
+    reply_to_message?: { message_id?: unknown; from?: { is_bot?: unknown } };
     new_chat_members?: unknown;
     left_chat_member?: unknown;
   };
@@ -45,6 +57,7 @@ export function parseUpdate(body: unknown): ParsedUpdate {
   const chatId = String(m.chat.id);
   const replyTo =
     typeof m.reply_to_message?.message_id === "number" ? m.reply_to_message.message_id : null;
+  const replyToPerson = replyTo !== null && m.reply_to_message?.from?.is_bot === false;
   if (typeof m.text !== "string" || !m.text.trim())
     return {
       kind: "not_text",
@@ -52,6 +65,7 @@ export function parseUpdate(body: unknown): ParsedUpdate {
       chatId,
       messageId: m.message_id,
       isReply: replyTo !== null,
+      replyToPerson,
     };
   return {
     kind: "message",
@@ -60,6 +74,7 @@ export function parseUpdate(body: unknown): ParsedUpdate {
       chatId,
       messageId: m.message_id,
       replyToMessageId: replyTo,
+      replyToPerson,
       text: m.text.trim(),
       fromName: typeof m.from?.first_name === "string" ? m.from.first_name.slice(0, 40) : "",
     },

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { parseInquiryEnv } from "@/lib/inquiry/env";
+import { parseTelegram } from "@/lib/server/env";
 import { clip, createTelegramClient, TelegramError } from "@/lib/telegram/client";
 import { parseCommand, parseUpdate } from "@/lib/telegram/updates";
 
@@ -21,6 +22,20 @@ describe("문의 채팅 settings: a mistake turns one part off and says why; it 
       aiProblem: null,
       aiFallback: null,
       aiFallbackProblem: null,
+    });
+  });
+
+  it("the stand-in address is for tests: a real deployment never reads it", () => {
+    const env = { ...tg, TELEGRAM_API_ROOT: "http://127.0.0.1:3104" };
+    expect(parseInquiryEnv(env, true).telegram).not.toHaveProperty("apiRoot");
+    expect(parseTelegram(env, true).telegram).not.toHaveProperty("apiRoot");
+    expect(parseTelegram(env).telegram).not.toHaveProperty("apiRoot");
+    expect(parseInquiryEnv(env, false).telegram!.apiRoot).toBe("http://127.0.0.1:3104");
+    // The review alerts (D127) go to the same place: one bot, one chat, one stand-in.
+    expect(parseTelegram(env, false).telegram).toEqual({
+      botToken: TOKEN,
+      chatId: "-1001234567890",
+      apiRoot: "http://127.0.0.1:3104",
     });
   });
 
@@ -45,6 +60,14 @@ describe("문의 채팅 settings: a mistake turns one part off and says why; it 
       /24-256/,
     );
     expect(problem({ TELEGRAM_WEBHOOK_SECRET: "" }).telegram).toBeNull();
+    // The bot and the chat alone are the review alerts' setup (D127): the chat's Telegram is
+    // off and says which value it still needs.
+    expect(problem({ TELEGRAM_WEBHOOK_SECRET: "" }).telegramProblem).toBe(
+      "TELEGRAM_WEBHOOK_SECRET is missing",
+    );
+    expect(parseInquiryEnv({ TELEGRAM_WEBHOOK_SECRET: SECRET }, true).telegramProblem).toBe(
+      "TELEGRAM_BOT_TOKEN is missing",
+    );
     // A problem never repeats a value.
     expect(problem({ TELEGRAM_BOT_TOKEN: "leak-me-123" }).telegramProblem).not.toContain("leak-me");
   });
@@ -246,6 +269,7 @@ describe("reading an update", () => {
         chatId: "-100",
         messageId: 10,
         replyToMessageId: null,
+        replyToPerson: false,
         text: "안녕",
         fromName: "루카",
       },
@@ -257,8 +281,16 @@ describe("reading an update", () => {
       }),
     ).toMatchObject({
       kind: "message",
-      message: { replyToMessageId: 9 },
+      // Telegram did not say who wrote message 9: not known to be a person.
+      message: { replyToMessageId: 9, replyToPerson: false },
     });
+    const answering = (is_bot: boolean) =>
+      parseUpdate({
+        update_id: 2,
+        message: { ...base, text: "답", reply_to_message: { message_id: 9, from: { is_bot } } },
+      });
+    expect(answering(true)).toMatchObject({ message: { replyToPerson: false } });
+    expect(answering(false)).toMatchObject({ message: { replyToPerson: true } });
     expect(parseCommand("/note 메모 내용")).toEqual({ command: "note", rest: "메모 내용" });
     expect(parseCommand("/close")).toEqual({ command: "close", rest: "" });
     expect(parseCommand("/CLOSE@studio_shalom_bot")).toEqual({ command: "close", rest: "" });
@@ -282,6 +314,7 @@ describe("reading an update", () => {
       chatId: "-100",
       messageId: 10,
       isReply: true,
+      replyToPerson: false,
     });
     for (const body of [
       null,

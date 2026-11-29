@@ -37,7 +37,7 @@ Figma 틀을 고치면 같은 방법으로 두 장을 다시 내보내고, 글�
 화면 `8a-1`~`8a-3`. 코드: `WallStatusIcon` + `.wall-status`(`components/kiosk/kiosk-app.tsx`, `app/globals.css`),
 문구는 `lib/kiosk/copy.ts` 의 `delivery.reviewChecking`·`reviewApproved`·`reviewDelayed`. AI라는 말은 쓰지 않는다(D96).
 
-**문의 채팅 (2026-11-29, D126):** 파일 `ZbeBrS0o5012SNFrGZNyIU`(Figma 제목 「STUDIO SHALOM — 디자인 원본」)에 새 페이지
+**문의 채팅 (2026-11-29, D128):** 파일 `ZbeBrS0o5012SNFrGZNyIU`(Figma 제목 「STUDIO SHALOM — 디자인 원본」)에 새 페이지
 `문의 채팅`(`1097:2`)을 더했다. 다른 페이지는 건드리지 않았다. 화면: `1 · 모바일 첫 화면`(1104:15),
 `2 · AI 대화 중`(1104:76), `3 · 상담사 연결 대기 · 연결됨`(1105:143: 3a 대기 1105:144, 3b 연결됨 1105:184,
 3c 사진 삭제 요청 1105:226), `4 · 운영 시간 외`(1104:138), `5 · AI 장애`(1105:304),

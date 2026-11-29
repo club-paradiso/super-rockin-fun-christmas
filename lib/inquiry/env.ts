@@ -1,4 +1,8 @@
-import { isPrivateHost } from "@/lib/server/env";
+import {
+  isPrivateHost,
+  parseTelegram as parseServerTelegram,
+  type TelegramProblem,
+} from "@/lib/server/env";
 import type { MockBehaviour } from "./ai/providers";
 
 /**
@@ -9,6 +13,7 @@ import type { MockBehaviour } from "./ai/providers";
  *
  *   TELEGRAM_BOT_TOKEN        the bot's token from @BotFather            (secret)
  *   TELEGRAM_CHAT_ID          the staff chat that gets alerts and may answer
+ *                             (both are the review alerts' too, D127: one bot, one chat)
  *   TELEGRAM_WEBHOOK_SECRET   1-256 of A-Z a-z 0-9 _ -, at least 24      (secret)
  *
  *   HELP_AI_PROVIDER          cloudflare | openai-compatible | mock       (unset = FAQ + staff only)
@@ -59,30 +64,37 @@ function whole(env: Env, key: string, fallback: number, min: number, max: number
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
+/** The shared reading's codes (lib/server/env.ts), said the way this file says a problem. */
+const SHARED_PROBLEM: Record<TelegramProblem, string> = {
+  not_configured: "TELEGRAM_BOT_TOKEN is missing",
+  missing_token: "TELEGRAM_BOT_TOKEN is missing",
+  missing_chat_id: "TELEGRAM_CHAT_ID is missing",
+  bad_token: "TELEGRAM_BOT_TOKEN does not look like a bot token (digits, a colon, then letters)",
+  bad_chat_id: "TELEGRAM_CHAT_ID must be the chat's number (a group's starts with -)",
+};
+
+/**
+ * The bot and the chat are the review alerts' (D127): read once, by `parseServerTelegram`. This
+ * feature needs two things more: the webhook secret, because staff answer from the chat, and a
+ * chat given as a number, because an incoming message names its chat by number (a public
+ * "@name", which is enough to send to, cannot be compared with it).
+ */
 function parseTelegram(
   env: Env,
   strict: boolean,
 ): Pick<InquiryEnv, "telegram" | "telegramProblem"> {
-  const botToken = env.TELEGRAM_BOT_TOKEN?.trim() ?? "";
-  const chatId = env.TELEGRAM_CHAT_ID?.trim() ?? "";
   const webhookSecret = env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? "";
-  if (!botToken && !chatId && !webhookSecret) return { telegram: null, telegramProblem: null };
+  const shared = parseServerTelegram(env, strict);
+  if (shared.telegramProblem === "not_configured" && !webhookSecret)
+    return { telegram: null, telegramProblem: null };
   const off = (telegramProblem: string) => ({ telegram: null, telegramProblem });
-  if (!botToken) return off("TELEGRAM_BOT_TOKEN is missing");
-  if (!/^\d{5,20}:[A-Za-z0-9_-]{30,}$/.test(botToken))
-    return off("TELEGRAM_BOT_TOKEN does not look like a bot token (digits, a colon, then letters)");
-  if (!chatId) return off("TELEGRAM_CHAT_ID is missing");
-  if (!/^-?\d{1,20}$/.test(chatId))
-    return off("TELEGRAM_CHAT_ID must be the chat's number (a group's starts with -)");
+  if (!shared.telegram) return off(SHARED_PROBLEM[shared.telegramProblem ?? "not_configured"]);
+  if (!/^-?\d{1,20}$/.test(shared.telegram.chatId)) return off(SHARED_PROBLEM.bad_chat_id);
   if (!webhookSecret) return off("TELEGRAM_WEBHOOK_SECRET is missing");
   // Telegram's own rule for secret_token, plus a floor so it cannot be guessed.
   if (!/^[A-Za-z0-9_-]{24,256}$/.test(webhookSecret))
     return off("TELEGRAM_WEBHOOK_SECRET must be 24-256 characters of A-Z a-z 0-9 _ -");
-  const apiRoot = strict ? "" : (env.TELEGRAM_API_ROOT?.trim() ?? "");
-  return {
-    telegram: { botToken, chatId, webhookSecret, ...(apiRoot ? { apiRoot } : {}) },
-    telegramProblem: null,
-  };
+  return { telegram: { ...shared.telegram, webhookSecret }, telegramProblem: null };
 }
 
 function parseProvider(

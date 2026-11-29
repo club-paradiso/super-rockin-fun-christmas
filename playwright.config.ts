@@ -6,6 +6,7 @@ import {
   HUB_CLOUD_ENV,
   HUB_CLOUD_PORT,
   PORT,
+  TELEGRAM_FAKE,
   USE_SUPABASE,
 } from "./e2e/env";
 
@@ -37,6 +38,13 @@ export default defineConfig({
   ],
   // Started one after another: the first builds, the others reuse the build with their own env.
   webServer: [
+    // The stand-in Telegram (review alerts and 문의 채팅 send to it; see the file).
+    {
+      command: `node e2e/fake-telegram.mjs ${TELEGRAM_FAKE.port}`,
+      url: `http://127.0.0.1:${TELEGRAM_FAKE.port}/__fake/sent`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+    },
     {
       command: `rm -rf .data-e2e && npm run build && npx next start -p ${PORT} -H 127.0.0.1`,
       url: `http://127.0.0.1:${PORT}/kiosk/enroll`,

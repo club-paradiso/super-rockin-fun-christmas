@@ -683,6 +683,10 @@ export class InquiryService {
       });
     const HOW = "알림에 ‘답장’으로 보내 주세요. 그냥 보낸 메시지는 방문자에게 전달되지 않아요.";
 
+    // The chat is the review alerts' chat too (D127), and staff talk in it. A reply to a
+    // colleague's message is theirs: nothing is delivered and the bot stays out of it.
+    if (update.kind === "message" ? update.message.replyToPerson : update.replyToPerson)
+      return "ignored";
     if (update.kind === "not_text") {
       await answer(
         update.isReply ? "✗ 전달 실패: 글자만 보낼 수 있어요. 사진·스티커는 전달되지 않아요." : HOW,
@@ -698,8 +702,10 @@ export class InquiryService {
     const threadId = await this.store.threadForAlert(m.chatId, m.replyToMessageId);
     const thread = threadId ? await this.store.thread(threadId) : null;
     if (!thread) {
+      // A reply to something of the bot's that is not a 문의 alert: a photo-review alert, an old
+      // "✗". Say so plainly, so nobody thinks a visitor got it.
       await answer(
-        "✗ 전달 실패: 어느 상담인지 알 수 없어요. 🔔 알림 메시지에 답장해 주세요.",
+        "✗ 전달 실패: 문의 알림이 아닌 메시지예요. 방문자에게 답하려면 🔔 문의 알림에 답장해 주세요.",
         m.messageId,
       );
       return "handled";

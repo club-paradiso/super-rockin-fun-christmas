@@ -29,7 +29,7 @@ export const POST = staffRoute("admin_telegram_test", async (_request, { staff }
       photo: null,
       buttons: [],
     },
-    { timeoutMs: NOTIFY_CONFIG.timeoutMs },
+    { timeoutMs: NOTIFY_CONFIG.timeoutMs, apiBase: config.telegram.apiRoot },
   );
   const ms = Date.now() - started;
   logEvent("review_alert_test", {

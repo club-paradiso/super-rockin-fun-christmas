@@ -1,13 +1,17 @@
-import { createServer, type Server } from "node:http";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { ENROLL_SECRET, PORT, TELEGRAM_FAKE } from "./env";
 import { staffedNow } from "../lib/inquiry/hours";
 
 /**
  * 문의 채팅 in a real browser at phone size: FAQ buttons, typed questions, the handoff, a staff
- * answer arriving from "Telegram", the staff console, and FAQ editing. Telegram is a small server
- * this file starts (the app is pointed at it by TELEGRAM_API_ROOT, e2e/env.ts); its webhook calls
- * are made here the way Telegram makes them, with the secret header.
+ * answer arriving from "Telegram", the staff console, and FAQ editing. Telegram is the stand-in
+ * the Playwright config starts for the whole run (e2e/fake-telegram.mjs; the app is pointed at it
+ * by TELEGRAM_API_ROOT, e2e/env.ts); its webhook calls are made here the way Telegram makes them,
+ * with the secret header.
+ *
+ * The staff chat is shared: photo-review alerts (D127) from other specs land in the same
+ * stand-in, as they do in the real chat. So nothing here looks at "the last message": an answer
+ * of the bot's is found by the message it replies to, an alert by how it begins.
  */
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -15,61 +19,50 @@ test.describe.configure({ mode: "serial" });
 
 interface Sent {
   id: number;
+  method: string;
   text: string;
   replyTo: number | null;
 }
-const telegram = { sent: [] as Sent[], webhook: null as Record<string, unknown> | null };
-let server: Server;
-let nextMessageId = 7000;
+/** Everything the bot was asked to send in this run, oldest first. */
+async function sent(): Promise<Sent[]> {
+  const r = await fetch(`http://127.0.0.1:${TELEGRAM_FAKE.port}/__fake/sent`);
+  return ((await r.json()) as { sent: Sent[] }).sent;
+}
+/** The 문의 alerts ("🔔 상담 #N …"); photo-review alerts begin "[평화의 벽]". */
+const alerts = async () => (await sent()).filter((m) => m.text.startsWith("🔔"));
+const lastAlert = async () => (await alerts()).at(-1)!;
+/** What the bot answered to one staff message ("" until it has). */
+const answerTo = async (messageId: number) =>
+  (await sent()).find((m) => m.replyTo === messageId)?.text ?? "";
 let updateId = 31_000;
 
-test.beforeAll(async () => {
-  server = createServer((req, res) => {
-    let raw = "";
-    req.on("data", (c) => (raw += c));
-    req.on("end", () => {
-      const method = req.url?.split("/").pop() ?? "";
-      const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-      let result: unknown = true;
-      if (method === "sendMessage") {
-        const id = nextMessageId++;
-        const reply = body.reply_parameters as { message_id?: number } | undefined;
-        telegram.sent.push({ id, text: String(body.text), replyTo: reply?.message_id ?? null });
-        result = { message_id: id };
-      } else if (method === "setWebhook") telegram.webhook = body;
-      else if (method === "getWebhookInfo")
-        result = { url: telegram.webhook?.url ?? "", pending_update_count: 0 };
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ ok: true, result }));
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(TELEGRAM_FAKE.port, "127.0.0.1", resolve));
-});
-test.afterAll(() => new Promise((resolve) => server.close(resolve)));
-
-/** What Telegram would POST when a staff member writes in the staff chat. */
-function staffWrites(
+/**
+ * What Telegram would POST when a staff member writes in the staff chat. Answers with the HTTP
+ * status and that message's id (what the bot's answer will reply to).
+ */
+async function staffWrites(
   request: APIRequestContext,
   text: string,
   replyTo: number | null,
   secret: string | null = TELEGRAM_FAKE.webhookSecret,
 ) {
-  return request.post("/api/telegram/webhook", {
+  const messageId = ++updateId;
+  const response = await request.post("/api/telegram/webhook", {
     headers: secret === null ? {} : { "x-telegram-bot-api-secret-token": secret },
     data: {
-      update_id: updateId++,
+      update_id: messageId,
       message: {
-        message_id: updateId,
+        message_id: messageId,
         chat: { id: Number(TELEGRAM_FAKE.chatId) },
         from: { is_bot: false, first_name: "E2E스태프" },
         text,
-        ...(replyTo ? { reply_to_message: { message_id: replyTo } } : {}),
+        // An alert is the bot's own message, and Telegram says so.
+        ...(replyTo ? { reply_to_message: { message_id: replyTo, from: { is_bot: true } } } : {}),
       },
     },
   });
+  return { status: response.status(), messageId };
 }
-
-const lastAlert = () => telegram.sent.filter((m) => m.text.startsWith("🔔")).at(-1)!;
 
 async function openHelp(page: Page) {
   await page.goto("/help");
@@ -232,7 +225,7 @@ test("two questions the FAQ does not answer call a person; a Telegram reply show
     "자동 안내로 답하기 어려워요",
   );
   await expect(page.getByTestId("help-status")).not.toContainText("스태프를 부르고 있어요");
-  const before = telegram.sent.length;
+  const before = (await alerts()).length;
   await ask(page, "근처 맛집 추천해 주세요");
   await expect(page.getByTestId("help-status")).toContainText("스태프를 부르고 있어요");
   await expect(page.getByTestId("help-staff")).toBeDisabled();
@@ -240,8 +233,8 @@ test("two questions the FAQ does not answer call a person; a Telegram reply show
   await expect(page.getByTestId("help-staff")).toBeVisible();
 
   // The alert staff got: number, reason, summary, recent messages, the console link.
-  await expect.poll(() => telegram.sent.length).toBeGreaterThan(before);
-  const alert = lastAlert();
+  await expect.poll(async () => (await alerts()).length).toBe(before + 1);
+  const alert = await lastAlert();
   expect(alert.text).toMatch(/🔔 상담 #\d+ · 상담사 연결 요청/);
   expect(alert.text).toContain("사유: FAQ에 없는 질문 2회");
   expect(alert.text).toContain("방문자 질문 2개");
@@ -251,13 +244,16 @@ test("two questions the FAQ does not answer call a person; a Telegram reply show
 
   // A call that does not carry the secret changes nothing.
   for (const secret of [null, "wrong-secret-wrong-secret-wrong"])
-    expect((await staffWrites(request, "몰래 넣은 답", alert.id, secret)).status()).toBe(401);
+    expect((await staffWrites(request, "몰래 넣은 답", alert.id, secret)).status).toBe(401);
 
   // Staff reply to the alert. Time from Telegram's call to the words being on the visitor's screen.
   const t0 = Date.now();
-  expect(
-    (await staffWrites(request, "안녕하세요, 주차는 스태프가 안내해 드릴게요.", alert.id)).status(),
-  ).toBe(200);
+  const reply = await staffWrites(
+    request,
+    "안녕하세요, 주차는 스태프가 안내해 드릴게요.",
+    alert.id,
+  );
+  expect(reply.status).toBe(200);
   const staffBubble = page.getByTestId("help-log").locator('[data-role="staff"]');
   await expect(staffBubble).toContainText("주차는 스태프가 안내해 드릴게요.", { timeout: 10_000 });
   const delay = Date.now() - t0;
@@ -268,19 +264,19 @@ test("two questions the FAQ does not answer call a person; a Telegram reply show
   await expect(page.getByTestId("help-status")).toContainText("스태프와 연결됐어요");
   await expect(page.getByText("몰래 넣은 답")).toHaveCount(0);
   await expect(page.getByText("E2E스태프")).toHaveCount(0);
-  expect(telegram.sent.at(-1)!.text).toBe(`✓ #${number} 방문자에게 전달했어요.`);
+  expect(await answerTo(reply.messageId)).toBe(`✓ #${number} 방문자에게 전달했어요.`);
 
   // Not a reply: not delivered, and the bot says how to do it.
-  await staffWrites(request, "저녁 뭐 먹을까요", null);
-  await expect.poll(() => telegram.sent.at(-1)!.text).toContain("알림에 ‘답장’으로 보내 주세요");
+  const plain = await staffWrites(request, "저녁 뭐 먹을까요", null);
+  await expect.poll(() => answerTo(plain.messageId)).toContain("알림에 ‘답장’으로 보내 주세요");
   // /note: kept for staff only.
-  await staffWrites(request, "/note 주차 문의 반복됨, FAQ에 넣기", alert.id);
-  await expect.poll(() => telegram.sent.at(-1)!.text).toContain("메모를 저장했어요");
+  const note = await staffWrites(request, "/note 주차 문의 반복됨, FAQ에 넣기", alert.id);
+  await expect.poll(() => answerTo(note.messageId)).toContain("메모를 저장했어요");
   // What the visitor writes now goes to staff.
   await ask(page, "감사합니다, 어디로 가면 되나요?");
   await expect
-    .poll(() => telegram.sent.at(-1)!.text)
-    .toBe(`💬 #${number} 방문자: 감사합니다, 어디로 가면 되나요?`);
+    .poll(async () => (await sent()).map((m) => m.text))
+    .toContain(`💬 #${number} 방문자: 감사합니다, 어디로 가면 되나요?`);
   await page.waitForTimeout(3_000); // more than one poll
   await expect(page.getByText("저녁 뭐 먹을까요")).toHaveCount(0);
   await expect(page.getByText("FAQ에 넣기")).toHaveCount(0);
@@ -293,8 +289,8 @@ test("two questions the FAQ does not answer call a person; a Telegram reply show
   );
   await expect(page.getByTestId("help-new")).toBeVisible();
   await expect(page.getByTestId("help-staff")).toBeVisible();
-  await staffWrites(request, "늦은 답장", alert.id);
-  await expect.poll(() => telegram.sent.at(-1)!.text).toContain("전달 실패: 이미 끝난 상담이에요");
+  const late = await staffWrites(request, "늦은 답장", alert.id);
+  await expect.poll(() => answerTo(late.messageId)).toContain("전달 실패: 이미 끝난 상담이에요");
   await page.getByTestId("help-new").click();
   await expect(page.getByRole("heading", { name: "무엇을 도와드릴까요?" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("ss.help.token"))).toBeNull();
@@ -309,14 +305,12 @@ test("the button, a complaint and something broken each call a person", async ({
     await page.goto("/help");
     await page.evaluate(() => localStorage.removeItem("ss.help.token"));
     await openHelp(page);
-    const before = telegram.sent.filter((m) => m.text.startsWith("🔔")).length;
+    const before = (await alerts()).length;
     if (how === "button") await page.getByTestId("help-staff").click();
     else await ask(page, how);
     await expect(page.getByTestId("help-status")).toContainText("스태프를 부르고 있어요");
-    await expect
-      .poll(() => telegram.sent.filter((m) => m.text.startsWith("🔔")).length)
-      .toBe(before + 1);
-    expect(lastAlert().text).toContain(`사유: ${reason}`);
+    await expect.poll(async () => (await alerts()).length).toBe(before + 1);
+    expect((await lastAlert()).text).toContain(`사유: ${reason}`);
   }
 });
 
@@ -329,7 +323,7 @@ test("사진 삭제 요청 → staff console: details, screenshot, candidates; a
   await expect(page.getByTestId("help-log").locator('[data-code="handoff_delete"]')).toContainText(
     "요청이 접수됐어요",
   );
-  expect(lastAlert().text).toContain("사유: 사진 삭제 요청");
+  expect((await lastAlert()).text).toContain("사유: 사진 삭제 요청");
 
   const form = page.getByTestId("help-deletion");
   await expect(form).toBeVisible();
@@ -347,16 +341,17 @@ test("사진 삭제 요청 → staff console: details, screenshot, candidates; a
   const date = await page.getByTestId("help-deletion-date").inputValue();
   await page.getByTestId("help-deletion-submit").click();
   await expect(page.getByTestId("help-deletion-sent")).toBeVisible();
+  const deletions = async () => (await sent()).filter((m) => m.text.startsWith("🗑"));
   await expect
-    .poll(() => telegram.sent.find((m) => m.text.startsWith("🗑"))?.text ?? "")
+    .poll(async () => (await deletions()).at(-1)?.text ?? "")
     .toContain(`날짜: ${date} · 시간: 19시대`);
-  const info = telegram.sent.filter((m) => m.text.startsWith("🗑")).at(-1)!.text;
+  const info = (await deletions()).at(-1)!.text;
   expect(info).toContain("설명: 빨간 체크 틀, 세 명");
   expect(info).toContain("캡처 1장: 관리자 화면에서 확인");
   expect(info).toContain("삭제는 관리자 화면에서 사진을 확인한 뒤 직접 해 주세요.");
 
   // The link in the alert needs the ordinary staff login.
-  const link = lastAlert().text.match(/http\S+\/admin\/inquiries\?t=[0-9a-f-]+/)![0];
+  const link = (await lastAlert()).text.match(/http\S+\/admin\/inquiries\?t=[0-9a-f-]+/)![0];
   const anonymous = await browser.newContext();
   const anon = await anonymous.newPage();
   await anon.goto(link);
@@ -418,7 +413,9 @@ test("staff console: Telegram set-up buttons; an FAQ edit is on the visitor's pa
   await expect(setup.getByTestId("telegram-result")).toContainText("공개 https 주소가 없어");
   await setup.getByTestId("telegram-test").click();
   await expect(setup.getByTestId("telegram-result")).toContainText("테스트 알림을 보냈어요");
-  expect(telegram.sent.at(-1)!.text).toContain("문의 알림 테스트");
+  await expect
+    .poll(async () => (await sent()).some((m) => m.text.includes("문의 알림 테스트")))
+    .toBe(true);
 
   await staff.page.goto("/admin/faq");
   await staff.page.getByTestId("faq-edit-location").click();

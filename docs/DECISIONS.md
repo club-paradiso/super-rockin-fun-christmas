@@ -2182,7 +2182,7 @@ User: "템플릿을 고르면 바로 촬영들어갈 수 있게 기능 변경. �
 - **Touches.** The shortest way to the QR is five (cover · frame · options · finish · wall answer),
   six before.
 
-## D126 · 문의 채팅: FAQ first, a model that may only repeat the FAQ, people by Telegram (2026-11-29)
+## D128 · 문의 채팅: FAQ first, a model that may only repeat the FAQ, people by Telegram (2026-11-29)
 
 User request: a visitor help page (FAQ → a free open model → staff → Telegram replies), with
 "사실을 지어내지 말 것" as the rule over all of it. Guide: `docs/HELP_CHAT.md`.
@@ -2206,6 +2206,13 @@ User request: a visitor help page (FAQ → a free open model → staff → Teleg
   goes to the visitor as "STUDIO SHALOM 스태프" (no names), `/note` stays with staff, `/close`
   ends it. The webhook is refused without Telegram's secret header. The screenshot a visitor
   attaches is never sent to Telegram: staff open it in `/admin`.
+- **One bot, one chat, with the review alerts (D127).** Both landed the same day. The bot token
+  and the chat id are read once (`parseTelegram`, `lib/server/env.ts`); this feature adds the
+  webhook secret and needs the chat as a number. The two senders stay separate (`lib/notify`
+  sends a photo with link buttons and keeps only codes; `lib/telegram` sends text, replies and
+  registers the webhook). In the shared chat only a reply to a 문의 alert reaches a visitor; a
+  reply to a colleague is ignored, a reply to a review alert is answered with a "✗". This entry
+  was D126 on its branch and was renumbered when it met main.
 - **No identity.** No name, phone or account. A conversation is a random token kept after `#` in
   the address and in the phone's storage; the database has its hash.
 - **Its own store, not `StorageBackend`.** Like Remote Camera: `InquiryStore` with a memory and a
