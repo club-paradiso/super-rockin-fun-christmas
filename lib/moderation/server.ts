@@ -5,6 +5,7 @@ import { MODERATION_CONFIG } from "@/config/moderation";
 import { WALL_CONFIG } from "@/config/wall";
 import { getServerConfig, type AiProviderSettings } from "@/lib/server/env";
 import { logEvent } from "@/lib/server/log";
+import { getReviewAlerts, notifyReviewSoon } from "@/lib/notify/server";
 import { getBackend } from "@/lib/storage/server";
 import { prepareStoredPhotoShots } from "./image";
 import { createChatVisionProvider } from "./providers/chat-vision";
@@ -63,6 +64,8 @@ export function getAiReview(): AiReviewService {
     timeoutMs: ai?.timeoutMs ?? 8000,
     timeZone: WALL_CONFIG.timeZone,
     log: logEvent,
+    // Review alerts (lib/notify): the moment the AI hands a photo to a person.
+    onHandedToPerson: config.telegram ? (id) => getReviewAlerts().notify(id) : undefined,
   });
   return g.__ftlAiReview;
 }
@@ -94,6 +97,8 @@ export async function requestAiReview(photoId: string): Promise<boolean> {
   const service = getAiReview();
   const queued = await service.request(photoId);
   if (queued) background(() => service.processOne(photoId));
+  // No AI will look at it (manual mode, not configured, no attempts left): a person must, now.
+  else notifyReviewSoon(photoId);
   return queued;
 }
 

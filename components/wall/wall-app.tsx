@@ -19,10 +19,15 @@ import { ageWeight } from "@/lib/wall/rotation";
 import {
   emptySchedule,
   photosOnWall,
+  priorityPlan,
   slotPhotos,
   stepSchedule,
+  type PriorityContext,
   type WallSchedule,
 } from "@/lib/wall/scheduler";
+import { DEFAULT_WALL_ROTATION, type WallRotation } from "@/lib/wall/rotation-settings";
+import { dayKey } from "@/lib/wall/priority";
+import { loadWallMemory, saveWallMemory, updateSeen } from "@/lib/wall/memory";
 import { wallScreenState, type WallFeed } from "@/lib/wall/states";
 import { msUntilDaily, shouldReload } from "@/lib/wall/watchdog";
 import { Clip, WallScene } from "./wall-scene";
@@ -219,6 +224,27 @@ export function WallApp({
   const [now, setNow] = useState(() => Date.now());
   const [images, setImages] = useState<ReadonlyMap<string, string>>(new Map());
   const [schedule, setSchedule] = useState<WallSchedule>(() => emptySchedule(0));
+  // The wall's own record (priority ordering): what it put up, and when each photo first
+  // appeared in its feed. Kept in this browser so a reload does not repeat a photo or give a new
+  // one its guaranteed turns again; the page works the same without it.
+  const seenAt = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    const memory = loadWallMemory(Date.now());
+    // Not restored: the first feed decides (every photo already there counts from its capture).
+    seenAt.current = memory.restored ? memory.seen : null;
+    if (memory.history.length)
+      setSchedule((prev) => ({ ...prev, history: [...memory.history, ...(prev.history ?? [])] }));
+  }, []);
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (seenAt.current) saveWallMemory(latestSchedule.current.history ?? [], seenAt.current);
+    }, 10_000);
+    return () => clearInterval(id);
+  }, []);
+  const latestSchedule = useRef(schedule);
+  useEffect(() => {
+    latestSchedule.current = schedule;
+  }, [schedule]);
   // The scene decides how many photos hang at once; the next tick starts a fresh line if the
   // shape changed (lib/wall/scheduler.ts works on a fixed number of slots).
   useEffect(() => {
@@ -328,6 +354,52 @@ export function WallApp({
     [fresh, feed],
   );
 
+  // Priority ordering (lib/wall/priority.ts): the staff rules from the feed. A feed without them
+  // (an older server) keeps the last good ones; before any, the defaults.
+  const lastRotation = useRef<WallRotation>(DEFAULT_WALL_ROTATION);
+  const rotation = feed?.rotation ?? lastRotation.current;
+  useEffect(() => {
+    if (feed?.rotation) lastRotation.current = feed.rotation;
+  }, [feed]);
+  const priorityMode = feed?.ordering === "priority";
+  const priority = useMemo<PriorityContext | undefined>(
+    () =>
+      priorityMode && feed?.mode === "live"
+        ? {
+            photos: feed.photos,
+            settings: rotation,
+            seenAt: seenAt.current ?? undefined,
+            newWindowMs: WALL_CONFIG.debutWindowMs,
+            timeZone: WALL_CONFIG.timeZone,
+          }
+        : undefined,
+    [priorityMode, feed, rotation],
+  );
+  // Which images to have ready: in priority mode only what is on the wall, what staff or a debut
+  // ask for, and the next few of the plan (never every candidate: the feed may list a thousand).
+  const turnsTaken = schedule.history?.length ?? 0;
+  const today = dayKey(now, WALL_CONFIG.timeZone);
+  const onWallKey = photosOnWall(schedule).join(",");
+  const wantedKey = useMemo(() => {
+    if (!priority) return eligible.join(",");
+    const plan = priorityPlan(
+      { slots: [], history: schedule.history },
+      priority,
+      Date.now(),
+      allowed,
+      2 * slotsRef.current + 6,
+      new Set(),
+    );
+    const out = new Set<string>(onWallKey ? onWallKey.split(",") : []);
+    for (const id of eligible) if (showNow.has(id) || debut.has(id)) out.add(id);
+    for (const id of plan) out.add(id);
+    return [...out].filter((id) => allowed.has(id)).join(",");
+    // Re-plan when a turn is taken, the day changes, or the feed or rules change (not on every
+    // tick: `schedule` changes every second, its record only when a photo goes up).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priority, eligible, allowed, showNow, debut, turnsTaken, today, onWallKey]);
+  const wanted = useMemo(() => (wantedKey ? wantedKey.split(",") : []), [wantedKey]);
+
   // What is on screen right now, and what went up since the last report (read by the poller).
   const onWallRef = useRef<string[]>([]);
   const unreported = useRef<string[]>([]);
@@ -373,6 +445,8 @@ export function WallApp({
         const body = (await res.json()) as WallFeed;
         if (stopped) return;
         pace = body.audience === "public" ? WALL_CONFIG.publicPollMs : WALL_CONFIG.pollMs;
+        if (body.mode === "live" && body.photos.length)
+          seenAt.current = updateSeen(seenAt.current, body.photos, Date.now());
         setFeed(body);
         setOnline(true);
         setLastOkAt(Date.now());
@@ -455,8 +529,10 @@ export function WallApp({
       setImages((prev) => {
         let changed = false;
         const next = new Map(prev);
+        const keep = new Set(wanted);
+        for (const id of photosOnWall(latestSchedule.current)) keep.add(id);
         for (const [id, url] of prev) {
-          if (!allowed.has(id)) {
+          if (!allowed.has(id) || !keep.has(id)) {
             URL.revokeObjectURL(url);
             next.delete(id);
             changed = true;
@@ -464,7 +540,7 @@ export function WallApp({
         }
         return changed ? next : prev;
       });
-      for (const id of eligible) {
+      for (const id of wanted) {
         if (cancelled) return;
         if (images.has(id) || loading.current.has(id)) continue;
         loading.current.add(id);
@@ -495,7 +571,7 @@ export function WallApp({
     };
     // `images` is read only to skip work already done; reacting to it would loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eligible, allowed]);
+  }, [wanted, allowed]);
 
   // Scheduler tick.
   // Staff pace (D92). An older server that sends none keeps the built-in timing.
@@ -512,6 +588,7 @@ export function WallApp({
     debut,
     pairable,
     ordering: feed?.ordering ?? "fair",
+    priority,
   } as const;
   const latest = useRef({ ...pace, visibleMs, halfLifeMs, taken });
   useEffect(() => {
@@ -522,13 +599,18 @@ export function WallApp({
       const t = Date.now();
       setNow(t);
       setSchedule((prev) => {
-        const s = prev.slots.length === slotsRef.current ? prev : emptySchedule(slotsRef.current);
+        // A new shape starts a fresh line, keeping the record of turns.
+        const s =
+          prev.slots.length === slotsRef.current
+            ? prev
+            : { ...emptySchedule(slotsRef.current), history: prev.history };
         return stepSchedule(s, {
           now: t,
           eligible: latest.current.eligible,
           ready: new Set(latest.current.images.keys()),
           timings: { ...WALL_CONFIG, visibleMs: latest.current.visibleMs },
           ordering: latest.current.ordering,
+          priority: latest.current.priority,
           showNow: latest.current.showNow,
           debut: latest.current.debut,
           pairable: latest.current.pairable,

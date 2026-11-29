@@ -1,4 +1,6 @@
 import { WALL_CONFIG, type WallTimings } from "@/config/wall";
+import { dayKey, planWall, seededRandom, type PriorityPhoto, type ShowRecord } from "./priority";
+import type { WallRotation } from "./rotation-settings";
 import type { WallPhotoPhase } from "./states";
 
 /**
@@ -55,6 +57,52 @@ export interface WallSchedule {
   turns?: Record<string, number>;
   /** The `sharesKey` the turns were counted under. */
   sharesKey?: string | number;
+  /**
+   * Priority ordering only (lib/wall/priority.ts): every photo this wall put up, oldest first,
+   * at most `HISTORY_LIMIT`. Kept for eligible and ineligible photos alike (it is the turn
+   * count the today / earlier balance is measured on).
+   */
+  history?: ShowRecord[];
+}
+
+/** Turns the priority planner remembers. Enough for the ratio window and the repeat window. */
+export const HISTORY_LIMIT = 400;
+
+/** What the priority planner needs besides the schedule (the feed's photos and settings). */
+export interface PriorityContext {
+  photos: readonly PriorityPhoto[];
+  settings: WallRotation;
+  /** When each photo first became postable as far as this wall knows (ms). */
+  seenAt?: ReadonlyMap<string, number>;
+  newWindowMs: number;
+  timeZone: string;
+}
+
+/**
+ * The priority plan for this schedule: the next `count` photos, not counting what is on the wall.
+ * Seeded from the day and the number of turns taken, so it stays the same until a photo goes up.
+ */
+export function priorityPlan(
+  state: Pick<WallSchedule, "slots" | "history">,
+  ctx: PriorityContext,
+  now: number,
+  allowed: ReadonlySet<string>,
+  count: number,
+  exclude: ReadonlySet<string> = new Set(photosOnWall(state)),
+): string[] {
+  const history = state.history ?? [];
+  return planWall({
+    photos: ctx.photos.filter((p) => allowed.has(p.id)),
+    nowMs: now,
+    settings: ctx.settings,
+    history,
+    seenAt: ctx.seenAt,
+    newWindowMs: ctx.newWindowMs,
+    timeZone: ctx.timeZone,
+    random: seededRandom(`${dayKey(now, ctx.timeZone)}:${history.length}`),
+    count,
+    exclude,
+  }).map((p) => p.id);
 }
 
 export function emptySchedule(slotCount: number, now = 0): WallSchedule {
@@ -71,8 +119,14 @@ export interface StepInput {
   /** Ids whose image is loaded and can be shown without a blank frame. */
   ready: ReadonlySet<string>;
   timings: WallTimings;
-  /** `fair` (hub): follow `eligible` order. `newest` (cloud fallback): never-shown, then rested. */
-  ordering?: "fair" | "newest";
+  /**
+   * `priority` (2026-11-29): the three-tier plan of lib/wall/priority.ts, from `priority`.
+   * `fair` (hub, before): follow `eligible` order. `newest` (cloud fallback): never-shown, then
+   * rested.
+   */
+  ordering?: "fair" | "newest" | "priority";
+  /** `priority` ordering: the photos' data and the staff rules. Without it, `fair` is used. */
+  priority?: PriorityContext;
   /** Staff asked for these now. */
   showNow?: ReadonlySet<string>;
   /** Just approved, never shown (the feed's `debut`). Only those this wall has not shown count. */
@@ -109,6 +163,7 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
   if (input.weights && state.sharesKey === input.sharesKey)
     for (const [id, n] of Object.entries(state.turns ?? {})) if (allowed.has(id)) turns[id] = n;
 
+  const history = [...(state.history ?? [])];
   const empty = (): WallSlot => ({ photoId: null, phase: null, since: now });
   const slots = state.slots.map((given): WallSlot => {
     if (!given.photoId) return given;
@@ -137,7 +192,12 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
   const max = input.maxPhotos ?? WALL_CONFIG.maxPhotos;
   const hanging = photosOnWall({ slots }).length;
   if (free >= 0) {
-    const next = pickNext({ ...input, slots, lastShown, turns });
+    // Priority: the plan, given as the order the first usable photo is taken from.
+    const order =
+      input.ordering === "priority" && input.priority
+        ? priorityPlan({ slots, history }, input.priority, now, allowed, PLAN_AHEAD)
+        : undefined;
+    const next = pickNext({ ...input, slots, lastShown, turns, order });
     // A strip takes the next strip in line beside it, while the wall has room for one more and
     // every other empty slot can still get a photo of its own.
     const otherEmpty = slots.filter((s, i) => !s.photoId && i !== free).length;
@@ -150,6 +210,7 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
             lastShown,
             turns,
             only: pairs,
+            order,
           })
         : null;
     if (next) {
@@ -164,6 +225,8 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
         ...(partner ? { partner } : {}),
       };
     }
+    if (input.ordering === "priority")
+      for (const id of [next, partner]) if (id) history.push({ id, at: now });
     for (const id of [next, partner]) {
       if (!id || !input.weights) continue;
       // A photo new to the count starts level with the least-shown one, not at zero: it must
@@ -173,10 +236,15 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
       turns[id] = start + 1 / Math.max(input.weights.get(id) ?? 1, 1e-12);
     }
   }
-  return input.weights
+  const kept = history.length > HISTORY_LIMIT ? history.slice(-HISTORY_LIMIT) : history;
+  const base = input.weights
     ? { slots, lastShown, turns, sharesKey: input.sharesKey }
     : { slots, lastShown };
+  return kept.length ? { ...base, history: kept } : base;
 }
+
+/** How far ahead the priority plan looks when a slot is free (the wall takes the first usable). */
+const PLAN_AHEAD = 12;
 
 function withoutPartner(slot: WallSlot): WallSlot {
   const { partner: _gone, ...rest } = slot;
@@ -229,13 +297,15 @@ function pickNext(
     turns: Record<string, number>;
     /** Only these may be picked (a strip's partner). */
     only?: ReadonlySet<string>;
+    /** Priority ordering: the plan to take from instead of `eligible`. */
+    order?: readonly string[];
   },
 ) {
   const { now, eligible, ready, timings, slots, lastShown, turns, showNow = new Set() } = input;
   const onWall = new Set(slots.flatMap(slotPhotos));
-  const candidates = eligible.filter(
-    (id) => ready.has(id) && !onWall.has(id) && (!input.only || input.only.has(id)),
-  );
+  const usable = (id: string) =>
+    ready.has(id) && !onWall.has(id) && (!input.only || input.only.has(id));
+  const candidates = eligible.filter(usable);
   const resting = (id: string) =>
     lastShown[id] !== undefined && now - lastShown[id]! < timings.cooldownMs;
 
@@ -243,6 +313,13 @@ function pickNext(
   if (urgent) return urgent;
   const debut = candidates.find((id) => isDebut(id, input, lastShown));
   if (debut) return debut;
+  if (input.order) {
+    // The plan already applies the repeat window; the cooldown still keeps a photo that just
+    // left from swinging straight back while others are ready.
+    const allowedNow = new Set(eligible);
+    const planned = input.order.filter((id) => allowedNow.has(id) && usable(id));
+    return planned.find((id) => !resting(id)) ?? null;
+  }
   if (input.ordering === "fair") return candidates.find((id) => !resting(id)) ?? null;
 
   // Cloud fallback: never-shown photos first (newest first), then the one that has rested longest.

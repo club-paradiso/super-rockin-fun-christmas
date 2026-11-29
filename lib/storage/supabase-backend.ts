@@ -29,6 +29,9 @@ import type {
   PhotoTransition,
   RetentionRun,
   RetentionRunRepository,
+  ReviewAlertRepository,
+  ReviewAlertRow,
+  ReviewAlertStatusView,
   SettingsPatch,
   SettingsRepository,
   StaffMember,
@@ -41,6 +44,7 @@ import { AI_REVIEW_STATES, MODERATION_STATES } from "./types";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { normalizeLook } from "@/lib/wall/themes";
 import { normalizeCameraEngine } from "@/lib/camera-engine/settings";
+import { normalizeWallRotation } from "@/lib/wall/rotation-settings";
 import { parseCameraEngineStatus } from "@/lib/camera-engine/status";
 import type { VideoMime } from "@/lib/video/format";
 
@@ -138,6 +142,11 @@ const toCode = (r: Row): EnrollmentCodeRow => ({
   usedKioskId: (r.used_kiosk_id as string | null) ?? null,
 });
 
+function rotationFrom(raw: unknown) {
+  const { value, problem } = normalizeWallRotation(raw);
+  return { wallRotation: value, wallRotationProblem: problem };
+}
+
 const toSettings = (r: Row): EventSettings => ({
   pauseSubmissions: r.pause_submissions as boolean,
   pauseWall: r.pause_wall as boolean,
@@ -157,6 +166,8 @@ const toSettings = (r: Row): EventSettings => ({
   mobileUpload: r.mobile_upload === true,
   // Absent before the camera-engine migration, or null: the defaults (mode off).
   cameraEngine: normalizeCameraEngine(r.camera_engine),
+  // Absent before the wall-rotation migration, or null: the defaults.
+  ...rotationFrom(r.wall_rotation),
   updatedAt: iso(r.updated_at)!,
   updatedBy: (r.updated_by as string | null) ?? null,
 });
@@ -559,7 +570,7 @@ class SupabaseSettingsRepository implements SettingsRepository {
   async update(patch: SettingsPatch, staffUserId: string) {
     // Looks have their own audited function (its own migration), so the call below keeps the
     // signature that exists with or without that migration.
-    const { photoLooks, mobileUpload, cameraEngine, ...rest } = patch;
+    const { photoLooks, mobileUpload, cameraEngine, wallRotation, ...rest } = patch;
     let changed: Row[] | null = null;
     if (photoLooks !== undefined) {
       changed = await rpcRows(this.db, "ftl_settings_set_looks", {
@@ -578,6 +589,13 @@ class SupabaseSettingsRepository implements SettingsRepository {
     if (cameraEngine !== undefined) {
       changed = await rpcRows(this.db, "ftl_settings_set_camera_engine", {
         p_value: cameraEngine,
+        p_actor_id: staffUserId,
+      });
+    }
+    // The wall's priority rules too (migration 20261129090000).
+    if (wallRotation !== undefined) {
+      changed = await rpcRows(this.db, "ftl_settings_set_wall_rotation", {
+        p_value: wallRotation,
         p_actor_id: staffUserId,
       });
     }
@@ -655,6 +673,79 @@ class SupabaseAuditRepository implements AuditRepository {
     const { data, error } = await q.order("id", { ascending: false }).limit(f.limit);
     if (error) throw new SupabaseError("list audit", error);
     return (data as Row[]).map(toAudit);
+  }
+}
+
+const toReviewAlert = (r: Row): ReviewAlertRow => ({
+  photoId: r.photo_id as string,
+  sends: Number(r.sends ?? 0),
+  firstSentAt: iso(r.first_sent_at),
+  lastSentAt: iso(r.last_sent_at),
+  lastAttemptAt: iso(r.last_attempt_at)!,
+  lastErrorCode: (r.last_error_code as string | null) ?? null,
+  lastErrorAt: iso(r.last_error_at),
+});
+
+/**
+ * Review alerts (lib/notify, migration 20261129091000): `review_alerts`, written only through
+ * `ftl_review_alert_claim` (one sender per photo) and `ftl_review_alert_record`.
+ */
+class SupabaseReviewAlertRepository implements ReviewAlertRepository {
+  constructor(private readonly db: SupabaseClient) {}
+
+  async get(photoIds: string[]) {
+    if (!photoIds.length) return [];
+    const { data, error } = await this.db
+      .from("review_alerts")
+      .select("*")
+      .in("photo_id", photoIds);
+    if (error) throw new SupabaseError("get review alerts", error);
+    return (data as Row[]).map(toReviewAlert);
+  }
+  async claim(photoId: string, expectedAttemptAt: string | null, nowIso: string) {
+    const { data, error } = await this.db.rpc("ftl_review_alert_claim", {
+      p_photo_id: photoId,
+      p_expected: expectedAttemptAt,
+      p_now: nowIso,
+    });
+    if (error) throw new SupabaseError("claim review alert", error);
+    return data === true;
+  }
+  async record(
+    photoId: string,
+    result: { ok: true; atIso: string } | { ok: false; code: string; atIso: string },
+  ) {
+    const { error } = await this.db.rpc("ftl_review_alert_record", {
+      p_photo_id: photoId,
+      p_ok: result.ok,
+      p_code: result.ok ? null : result.code,
+      p_at: result.atIso,
+    });
+    if (error) throw new SupabaseError("record review alert", error);
+  }
+  async status(): Promise<ReviewAlertStatusView> {
+    const [ok, bad] = await Promise.all([
+      this.db
+        .from("review_alerts")
+        .select("last_sent_at")
+        .not("last_sent_at", "is", null)
+        .order("last_sent_at", { ascending: false })
+        .limit(1),
+      this.db
+        .from("review_alerts")
+        .select("last_error_at,last_error_code")
+        .not("last_error_at", "is", null)
+        .order("last_error_at", { ascending: false })
+        .limit(1),
+    ]);
+    if (ok.error) throw new SupabaseError("review alert status", ok.error);
+    if (bad.error) throw new SupabaseError("review alert status", bad.error);
+    const last = (bad.data as Row[])[0];
+    return {
+      lastSuccessAt: iso((ok.data as Row[])[0]?.last_sent_at),
+      lastFailureAt: iso(last?.last_error_at),
+      lastFailureCode: (last?.last_error_code as string | undefined) ?? null,
+    };
   }
 }
 
@@ -816,5 +907,6 @@ export function createSupabaseBackend(opts: {
     audit: new SupabaseAuditRepository(db),
     retentionRuns: new SupabaseRetentionRunRepository(db),
     wall: new SupabaseWallRepository(),
+    reviewAlerts: new SupabaseReviewAlertRepository(db),
   };
 }

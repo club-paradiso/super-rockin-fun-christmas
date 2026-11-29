@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { postJson } from "@/components/admin/api";
+import { nextAfterLogin } from "@/lib/staff-auth/next-path";
 
 /** Email → 6-digit code → session. No passwords, no self-registration. */
 export function LoginForm() {
@@ -35,7 +36,7 @@ export function LoginForm() {
     const res = await postJson("/api/admin/auth/verify", { email, code }, { redirectOn401: false });
     setBusy(false);
     if (res.ok) {
-      router.replace("/admin");
+      router.replace(nextAfterLogin());
       router.refresh();
       return;
     }

@@ -1974,6 +1974,28 @@ brass nail) and asked for it in code.
   the left post) / 3430 (the right post under the garland), winter sea 518 (the left post under
   the garland) / 3190 (the right post's wooden face).
 
+## D125 · The wall's order: new, today, earlier — a pure function on the wall (2026-11-29)
+
+User request: new photos first with N guaranteed turns, today's photos 70 %, earlier ones 30 %
+weighted to recent days, no repeat within K, all of it set from /admin. Found while checking: the
+live wall (Vercel + Supabase) never used the hub's fair order (D52: the cloud keeps no exposure
+log), it ran the old newest-first fallback. The rules therefore run where the record of what was
+shown is: on the wall, as `planWall` (lib/wall/priority.ts) over the feed's candidates, with the
+staff rules in the feed. The same on the hub and the cloud, for an enrolled display and the
+public address alike. The wall downloads only the images it plans next (the feed may list a
+thousand). "New" is "appeared in this wall's feed within the debut window", because rows do not
+record their approval time (D54). Fail closed: nothing outside the feed can be planned.
+
+## D126 · Review alerts to Telegram, from the server (2026-11-29)
+
+User request: the moment the AI hands a photo to a person, the staff chat gets it with a preview,
+the upload time and links, and again after a staff-set wait while nobody handles it; no open
+browser needed. Sent from the AI service's verdict and from requests that come all evening
+(booth heartbeat, wall poll, overview, cron), one sender per photo by a compare-and-set in the
+database. The preview leaving the server for Telegram is the user's decision; it is the staff
+thumbnail, no metadata, and only for photos the guest agreed to put on the wall. At most twelve
+reminders a photo; a backlog older than a day is not announced one by one.
+
 ## D124 · Tall strips hang two to a place, up to eight photos at once (2026-11-28)
 
 User: "세로로 길쭉한 템플릿은 맥시멈 8개까지 올릴 수 있도록 개선 필요함". Each place on the line

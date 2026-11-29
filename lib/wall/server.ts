@@ -3,12 +3,14 @@ import { WALL_CONFIG } from "@/config/wall";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
 import { wallOpen } from "./hours";
-import { debutIds, feedSize, rotationOrder } from "./rotation";
+import { debutIds } from "./rotation";
 import type { WallAudience, WallFeed } from "./states";
 import { activeThemeId, normalizeLook } from "./themes";
 
 /** Upper bound on eligible photos read per poll (the event expects ~5,000 in total). */
 const MAX_ELIGIBLE = 20_000;
+
+const PRIORITY_FEED_LIMIT = WALL_CONFIG.priorityFeedLimit;
 
 /**
  * The wall's view of the world. Emergency switches are applied here, on the server, so a paused
@@ -40,7 +42,8 @@ export async function wallFeed(
     audience,
     theme: activeThemeId(look, now.getTime()),
     pace,
-    ordering: "fair" as const,
+    ordering: "priority" as const,
+    rotation: settings.wallRotation,
     photos: [],
     showNow: [],
     debut: [],
@@ -51,17 +54,16 @@ export async function wallFeed(
   if (!hours.open) return { ...base, mode: "closed", opensAt: hours.opensAt };
   const publicOnly = audience === "public";
   // Public wall switched off: the address still shows the scene, with no photos.
-  if (publicOnly && !settings.wallPublic) return { ...base, mode: "live", ordering: "newest" };
+  if (publicOnly && !settings.wallPublic) return { ...base, mode: "live" };
 
   if (publicOnly) {
     const photos = (await getPhotoService().wallPhotos(MAX_ELIGIBLE, true)).slice(
       0,
-      WALL_CONFIG.feedLimit,
+      PRIORITY_FEED_LIMIT,
     );
     return {
       ...base,
       mode: "live",
-      ordering: "newest",
       photos,
       debut: debutIds(photos, null, now.getTime(), WALL_CONFIG.debutWindowMs),
     };
@@ -83,32 +85,18 @@ export async function wallFeed(
     return ids.map((id) => byId.get(id)!);
   };
 
-  if (!exposures) {
-    const photos = withOnWall(eligible.slice(0, WALL_CONFIG.feedLimit).map((p) => p.id));
-    return {
-      ...base,
-      mode: "live",
-      ordering: "newest",
-      photos,
-      showNow: [],
-      debut: debutIds(photos, null, now.getTime(), WALL_CONFIG.debutWindowMs),
-    };
-  }
+  // Show-now requests and the exposure log are the hub's (the cloud keeps neither, D52).
   const showNow = queue.map((r) => r.photoId).filter((id) => byId.has(id));
-  const exposureMap = new Map(exposures.map((e) => [e.photoId, e]));
-  const order = rotationOrder({
-    eligible,
-    exposures: exposureMap,
-    showNow,
-    halfLifeMs: pace.halfLifeMs,
-    nowMs: now.getTime(),
-    debutWindowMs: WALL_CONFIG.debutWindowMs,
-  });
-  const photos = withOnWall(order.slice(0, feedSize(slots)));
+  const exposureMap = exposures ? new Map(exposures.map((e) => [e.photoId, e])) : null;
+  // Candidates, newest first; a show-now photo is always among them.
+  const ids = eligible.slice(0, PRIORITY_FEED_LIMIT).map((p) => p.id);
+  const listed = new Set(ids);
+  for (const id of showNow) if (!listed.has(id)) ids.push(id);
+  const photos = withOnWall(ids);
+  void slots;
   return {
     ...base,
     mode: "live",
-    ordering: "fair",
     photos,
     showNow,
     debut: debutIds(photos, exposureMap, now.getTime(), WALL_CONFIG.debutWindowMs),

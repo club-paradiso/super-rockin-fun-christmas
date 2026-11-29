@@ -47,6 +47,14 @@ export const WALL_CONFIG = {
   /** Cloud fallback only (no exposure history): newest eligible photos the wall rotates through. */
   feedLimit: 60,
   /**
+   * Candidates sent to the wall for its priority pick (lib/wall/priority.ts, 2026-11-29): every
+   * photo of today and the most recent earlier ones, newest first. Ids, frames and times only
+   * (about 110 bytes each); the wall downloads the image of only the dozen it plans to show
+   * next. Older photos carry a weight of a few percent at the default half-life, so leaving them
+   * out changes little; raise it if the event outgrows it.
+   */
+  priorityFeedLimit: 1_000,
+  /**
    * After this long without a successful poll the wall drops every cached photo: it can no
    * longer learn that one was hidden or deleted, so it stops showing them.
    */

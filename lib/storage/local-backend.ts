@@ -3,6 +3,7 @@ import path from "node:path";
 import { defaultWallLook } from "@/config/wall-themes";
 import { normalizeCameraEngine } from "@/lib/camera-engine/settings";
 import { parseCameraEngineStatus } from "@/lib/camera-engine/status";
+import { normalizeWallRotation } from "@/lib/wall/rotation-settings";
 import { createMemoryBackend, type MemoryBackend } from "./memory-backend";
 import type {
   AiUsage,
@@ -13,6 +14,7 @@ import type {
   ObjectStorage,
   PhotoRow,
   RetentionRun,
+  ReviewAlertRow,
   StaffMember,
   StaffPin,
   StorageBackend,
@@ -45,6 +47,13 @@ interface DbFile {
   wallShowNow?: WallShowNow[];
   /** AI review usage by day (absent in files written before D95). */
   aiUsage?: AiUsage[];
+  /** Review alerts by photo (absent in files written before 2026-11-29). */
+  reviewAlerts?: ReviewAlertRow[];
+}
+
+function rotationFrom(raw: unknown) {
+  const { value, problem } = normalizeWallRotation(raw);
+  return { wallRotation: value, wallRotationProblem: problem };
 }
 
 /**
@@ -115,6 +124,9 @@ class FileDb {
         mobileUpload: db.settings.mobileUpload ?? false,
         // Files written before the camera engine: off. A damaged field reads as its default.
         cameraEngine: normalizeCameraEngine(db.settings.cameraEngine),
+        // Files written before 2026-11-29: the defaults. A damaged field reads as its default
+        // and staff are told (`wallRotationProblem`).
+        ...rotationFrom(db.settings.wallRotation),
       };
     for (const m of db.staff ?? []) this.mem.staff.rows.set(m.userId, m);
     for (const [id, pin] of Object.entries(db.staffPins ?? {})) this.mem.staff.pins.set(id, pin);
@@ -123,6 +135,7 @@ class FileDb {
     for (const e of db.wallExposures ?? []) this.mem.wall.exposureRows.set(e.photoId, e);
     for (const r of db.wallShowNow ?? []) this.mem.wall.showNow.set(r.photoId, r);
     for (const u of db.aiUsage ?? []) this.mem.aiReviews.usage.set(u.day, u);
+    for (const a of db.reviewAlerts ?? []) this.mem.reviewAlerts.rows.set(a.photoId, a);
   }
 
   private serialize(): string {
@@ -141,6 +154,10 @@ class FileDb {
       wallShowNow: [...m.wall.showNow.values()],
       // A month of days is plenty for the overview; older days are dropped on save.
       aiUsage: [...m.aiReviews.usage.values()].sort((a, b) => (a.day < b.day ? -1 : 1)).slice(-31),
+      // A photo's alerts are of no use once it was handled; the last few hundred are plenty.
+      reviewAlerts: [...m.reviewAlerts.rows.values()]
+        .sort((a, b) => (a.lastAttemptAt < b.lastAttemptAt ? -1 : 1))
+        .slice(-500),
     };
     return JSON.stringify(db);
   }
@@ -275,6 +292,7 @@ export function createLocalBackend(rootDir: string): StorageBackend {
     retentionRuns: wrap(db, m.retentionRuns, ["record"]),
     wall: wrap(db, m.wall, ["requestShowNow"], ["report"]),
     aiReviews: wrap(db, m.aiReviews, ["enqueue", "claim", "complete", "takeBudget"]),
+    reviewAlerts: wrap(db, m.reviewAlerts, ["claim", "record"]),
   };
 }
 

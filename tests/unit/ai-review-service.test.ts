@@ -1195,3 +1195,62 @@ describe("AI review: the fallback provider takes over when the primary cannot (D
     expect(status.primaryOffUntil).toBeNull();
   });
 });
+
+describe("AI review: a photo handed to a person raises the review alert (2026-11-29)", () => {
+  function hooked(provider: ModerationProvider) {
+    const w = world(provider);
+    const handed: string[] = [];
+    const ai = new AiReviewService(w.backend, {
+      provider,
+      prepare: async (data) => [{ data, mime: "image/jpeg" as const, width: 1, height: 1 }],
+      dailyLimit: 100,
+      timeoutMs: 50,
+      timeZone: "Asia/Seoul",
+      onHandedToPerson: async (id) => {
+        handed.push(id);
+      },
+    });
+    return { ...w, ai, handed };
+  }
+
+  it("flagged or unsure: the hook runs once, after the verdict is stored", async () => {
+    for (const answer of [UNSAFE, UNSURE]) {
+      const w = hooked(scripted(answer).provider);
+      const p = await w.shoot();
+      await w.ai.request(p.id);
+      await w.ai.processOne(p.id);
+      expect(w.handed).toEqual([p.id]);
+      expect((await w.row(p.id)).moderationStatus).toBe("PENDING");
+    }
+  });
+
+  it("approved: no alert", async () => {
+    const w = hooked(scripted(SAFE).provider);
+    const p = await w.shoot();
+    await w.ai.request(p.id);
+    await w.ai.processOne(p.id);
+    expect((await w.row(p.id)).moderationStatus).toBe("APPROVED");
+    expect(w.handed).toEqual([]);
+  });
+
+  it("a hook that throws never changes the verdict", async () => {
+    const w = world(scripted(UNSAFE).provider);
+    const ai = new AiReviewService(w.backend, {
+      provider: scripted(UNSAFE).provider,
+      prepare: async (data) => [{ data, mime: "image/jpeg" as const, width: 1, height: 1 }],
+      dailyLimit: 100,
+      timeoutMs: 50,
+      timeZone: "Asia/Seoul",
+      onHandedToPerson: async () => {
+        throw new Error("telegram down");
+      },
+    });
+    const p = await w.shoot();
+    await ai.request(p.id);
+    await ai.processOne(p.id);
+    expect(await w.row(p.id)).toMatchObject({
+      moderationStatus: "PENDING",
+      ai: { status: "UNSAFE" },
+    });
+  });
+});

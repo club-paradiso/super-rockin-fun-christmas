@@ -10,6 +10,7 @@ import {
 } from "@/lib/storage/local-backend";
 import { createMemoryBackend } from "@/lib/storage/memory-backend";
 import { aiReviewContract } from "../helpers/ai-contract";
+import { alertContract } from "../helpers/alert-contract";
 import { uuid } from "../helpers/images";
 
 const dirs: string[] = [];
@@ -83,4 +84,11 @@ describe("AI review on the local backend survives a restart", () => {
       }),
     ).toHaveLength(1);
   });
+});
+
+alertContract("memory", async () => ({ backend: createMemoryBackend(), staffId: uuid() }));
+alertContract("local files", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "ftl-alert-"));
+  dirs.push(dir);
+  return { backend: createLocalBackend(dir), staffId: uuid() };
 });

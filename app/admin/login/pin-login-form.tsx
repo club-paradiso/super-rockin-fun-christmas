@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { postJson } from "@/components/admin/api";
+import { nextAfterLogin } from "@/lib/staff-auth/next-path";
 
 const PIN_LENGTH = 6;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"] as const;
@@ -62,7 +63,7 @@ export function PinLoginForm({ staff }: { staff: { userId: string; displayName: 
     const res = await postJson("/api/admin/auth/pin", { userId, pin }, { redirectOn401: false });
     setBusy(false);
     if (res.ok) {
-      router.replace("/admin");
+      router.replace(nextAfterLogin());
       router.refresh();
       return;
     }
@@ -142,7 +143,7 @@ export function HubSetupForm() {
     );
     setBusy(false);
     if (res.ok) {
-      router.replace("/admin");
+      router.replace(nextAfterLogin());
       router.refresh();
       return;
     }

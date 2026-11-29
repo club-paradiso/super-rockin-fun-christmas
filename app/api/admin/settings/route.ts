@@ -9,6 +9,7 @@ import type { SettingsPatch, WallForce } from "@/lib/storage/types";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { cameraEngineProblem, normalizeCameraEngine } from "@/lib/camera-engine/settings";
 import { isValidHours } from "@/lib/wall/hours";
+import { wallRotationProblem, type WallRotation } from "@/lib/wall/rotation-settings";
 import {
   HALF_LIFE_MINUTES,
   ROTATE_MINUTES,
@@ -35,6 +36,8 @@ export const GET = staffRoute("admin_settings", async () =>
  * "wallPace": {"showSeconds","halfLifeMinutes"} (D92; stored inside the look),
  * "moderationMode": "manual" | "auto" (D95; "auto" is refused with 409 while no AI provider is
  * configured on this server, so the switch can never promise a check that is not there),
+ * "wallRotation": the whole wall priority setting (lib/wall/rotation-settings.ts: every field,
+ * in range, nothing else; the wall takes it up with its next feed, without a reload),
  * "cameraEngine": the whole camera-engine setting (lib/camera-engine/settings.ts: every field,
  * nothing else; a booth takes it up at its next guest). Audited.
  * pauseSubmissions stops NEW media-wall submissions only; photography and QR delivery continue.
@@ -83,6 +86,11 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
     if (problem) return jsonError(400, problem);
     patch.cameraEngine = normalizeCameraEngine(body.cameraEngine);
   }
+  if (body && "wallRotation" in body) {
+    const problem = wallRotationProblem(body.wallRotation);
+    if (problem) return jsonError(400, problem);
+    patch.wallRotation = { ...(body.wallRotation as WallRotation) };
+  }
   if (body && "wallLook" in body) {
     const problem = wallLookProblem(body.wallLook);
     if (problem) return jsonError(400, problem);
@@ -102,12 +110,17 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
   }
   if (!Object.keys(patch).length) return jsonError(400, "nothing to change");
   const settings = await getBackend().settings.update(patch, staff.userId);
-  const { wallHours, wallLook, cameraEngine, ...flags } = patch;
+  const { wallHours, wallLook, cameraEngine, wallRotation, ...flags } = patch;
   logEvent("settings_updated", {
     staffId: staff.userId,
     ...flags,
     // The mode only: the offsets are in the audit row.
     ...(cameraEngine && { cameraEngine: cameraEngine.mode }),
+    ...(wallRotation && {
+      wallRotation: Object.entries(wallRotation)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(","),
+    }),
     ...(wallLook && {
       wallTheme: wallLook.theme,
       wallRotate: wallLook.rotate

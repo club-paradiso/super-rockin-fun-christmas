@@ -1,3 +1,5 @@
+import type { WallRotation } from "./rotation-settings";
+
 /**
  * Media-wall state model. Shared by the wall renderer (components/wall), the feed endpoint and
  * the scheduler (lib/wall/scheduler.ts).
@@ -47,10 +49,15 @@ export interface WallFeed {
   /** The background on the wall right now (config/wall-themes.ts), in every mode (D85). */
   theme: string;
   /**
-   * `fair`: photos are in rotation order (lib/wall/rotation.ts); the wall takes the first usable
-   * one. `newest`: newest first, no server-side exposure history (cloud fallback, D52).
+   * `priority` (2026-11-29, every audience): `photos` are the candidates, newest first, and the
+   * wall picks with the three-tier rules of lib/wall/priority.ts from `rotation` and its own
+   * record of what it put up. `fair`: photos are in rotation order (lib/wall/rotation.ts); the
+   * wall takes the first usable one. `newest`: newest first, no server-side exposure history
+   * (cloud fallback, D52). The last two only come from an older server.
    */
-  ordering: "fair" | "newest";
+  ordering: "fair" | "newest" | "priority";
+  /** `priority` only: the staff rules (lib/wall/rotation-settings.ts). */
+  rotation?: WallRotation;
   photos: { id: string; frameId: string; createdAt: string }[];
   /** Staff asked for these now: the wall makes room for them at once. */
   showNow: string[];
