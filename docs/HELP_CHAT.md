@@ -1,26 +1,33 @@
-# 문의 채팅 (`/help`, D128)
+# 문의 채팅 (`/help`, D128 · 화면 구조 D129)
 
-방문자가 휴대폰으로 여는 문의 화면. FAQ 버튼 → 무료 오픈 모델의 1차 응대 → 상담사 연결 → 텔레그램 답장.
-스태프용 한 쪽 설명서는 `docs/HELP_STAFF_GUIDE.md`.
+방문자가 휴대폰으로 여는 문의 화면. 첫 화면에서 **자주 묻는 질문**과 **문의하기** 둘 중 하나를 고른다.
+문의하기는 챗봇(무료 오픈 모델, FAQ 범위만)이 먼저 답하고, 그래도 해결되지 않았을 때만 상담사 연결 →
+텔레그램 답장. 스태프용 한 쪽 설명서는 `docs/HELP_STAFF_GUIDE.md`.
+
+| 화면           | 주소                   | 하는 일                                                                       |
+| -------------- | ---------------------- | ----------------------------------------------------------------------------- |
+| 첫 화면        | `/help` (QR이 여는 곳) | 큰 버튼 두 개: 「자주 묻는 질문」, 「문의하기」. 질문 칸도 상담사 연결도 없다 |
+| 자주 묻는 질문 | `/help/faq`            | 누르면 저장된 답이 바로 펼쳐진다. 아래 막대에 「문의하기」                    |
+| 문의하기       | `/help/chat`           | 챗봇이 먼저 답한다. 답이 온 뒤에 「상담사 연결」이 나온다                     |
 
 상태 표기: **구현됨 / 검증됨 / 미검증 / 막힘** (`docs/STATUS.md` 와 같은 뜻).
 
 ## 1. 무엇이 어디에 있나
 
-| 것                    | 위치                                                                                                   |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| 방문자 화면           | `app/help/page.tsx`, `components/help/help-app.tsx`, `app/help/help.css`, 문구 `lib/inquiry/copy.ts`   |
-| 방문자 API            | `app/api/help/thread` (GET 상태, POST 질문·상담사 연결·삭제 정보), `app/api/help/attachment` (캡처)    |
-| 규칙 전부             | `lib/inquiry/service.ts` (라우트는 누가 묻는지만 확인)                                                 |
-| 욕설·도배·연결 키워드 | `lib/inquiry/filter.ts` (모델 없이 서버가 판정)                                                        |
-| 모델 프롬프트·검사    | `lib/inquiry/ai/prompt.ts`, `answer.ts`, 어댑터 `providers.ts`                                         |
-| 저장소                | `lib/inquiry/store.ts`(메모리: 개발·허브), `supabase-store.ts`(클라우드)                               |
-| 텔레그램              | `lib/telegram/client.ts`, `updates.ts`, 웹훅 `app/api/telegram/webhook`                                |
-| 관리자 화면           | `/admin/inquiries`(상담), `/admin/faq`(FAQ) · `components/admin/inquiry-console.tsx`, `faq-editor.tsx` |
-| 관리자 API            | `app/api/admin/inquiries/*`, `app/api/admin/faq`                                                       |
-| 설정값                | `config/inquiry.ts`, FAQ 초기값 `config/inquiry-faq.ts`, 환경변수 `lib/inquiry/env.ts`                 |
-| DB                    | `supabase/migrations/20261129090000_inquiry_chat.sql` (새 테이블 6개, 기존 테이블 변경 없음)           |
-| QR                    | `public/help-qr/` (`npm run help:qr`)                                                                  |
+| 것                    | 위치                                                                                                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 방문자 화면           | `app/help/{page,faq/page,chat/page}.tsx`, `components/help/` (`help-home`·`help-faq`·`help-chat`·`shared`), `app/help/help.css`, 문구 `lib/inquiry/copy.ts` |
+| 방문자 API            | `app/api/help/thread` (GET 상태, POST 질문·상담사 연결·삭제 정보), `app/api/help/attachment` (캡처)                                                         |
+| 규칙 전부             | `lib/inquiry/service.ts` (라우트는 누가 묻는지만 확인)                                                                                                      |
+| 욕설·도배·연결 키워드 | `lib/inquiry/filter.ts` (모델 없이 서버가 판정)                                                                                                             |
+| 모델 프롬프트·검사    | `lib/inquiry/ai/prompt.ts`, `answer.ts`, 어댑터 `providers.ts`                                                                                              |
+| 저장소                | `lib/inquiry/store.ts`(메모리: 개발·허브), `supabase-store.ts`(클라우드)                                                                                    |
+| 텔레그램              | `lib/telegram/client.ts`, `updates.ts`, 웹훅 `app/api/telegram/webhook`                                                                                     |
+| 관리자 화면           | `/admin/inquiries`(상담), `/admin/faq`(FAQ) · `components/admin/inquiry-console.tsx`, `faq-editor.tsx`                                                      |
+| 관리자 API            | `app/api/admin/inquiries/*`, `app/api/admin/faq`                                                                                                            |
+| 설정값                | `config/inquiry.ts`, FAQ 초기값 `config/inquiry-faq.ts`, 환경변수 `lib/inquiry/env.ts`                                                                      |
+| DB                    | `supabase/migrations/20261129090000_inquiry_chat.sql` (새 테이블 6개, 기존 테이블 변경 없음)                                                                |
+| QR                    | `public/help-qr/` (`npm run help:qr`)                                                                                                                       |
 
 문의 채팅은 **클라우드(Vercel + Supabase)에서 쓴다.** 방문자 휴대폰(이동통신)과 텔레그램 웹훅이 닿아야 하기
 때문이다. 허브(현장 노트북)에서도 화면은 열리지만 대화가 메모리에만 있고(재시작하면 사라짐) 텔레그램 웹훅이
@@ -28,18 +35,24 @@
 
 ## 2. 흐름
 
-1. **FAQ 버튼**: 누르면 저장된 답을 화면이 바로 보여 준다. 서버 요청도 모델 호출도 없다. 답이 빈 항목은
-   “스태프에게 문의해 주세요”.
-2. **직접 쓴 질문**: 욕설·광고 링크·도배 거절(저장 안 함) → 횟수 제한 → 저장 → **사람을 부르는 말**(사진 삭제,
+0. **첫 화면**(D129, 2026-11-29 사용자 결정): 버튼 두 개만 있다. 아무 것도 묻지 않고 아무 것도 저장하지
+   않는다. 이 휴대폰에 하던 문의가 있으면 「문의하기」 아래에 “하던 문의가 있어요 · 이어서 보기”가 뜬다.
+1. **FAQ 버튼**(`/help/faq`): 누르면 저장된 답을 화면이 바로 보여 준다. 서버 요청도 모델 호출도 없다. 답이
+   빈 항목은 “「문의하기」에서 물어봐 주세요”.
+2. **직접 쓴 질문**(`/help/chat`): 욕설·광고 링크·도배 거절(저장 안 함) → 횟수 제한 → 저장 → **사람을 부르는 말**(사진 삭제,
    개인정보, 고장·분실·부상, 불만)이면 모델을 부르지 않고 바로 연결 → 아니면 모델.
 3. **모델**은 네 가지만 할 수 있다: FAQ로 답, “FAQ에 없음”, 사람 요청, 인사. 서버가 답을 다시 검사한다
    (`ai/answer.ts`): 근거 FAQ id가 실제로 있어야 하고, 답 속 숫자는 그 FAQ에 있어야 하고, 링크·전화번호·
    이메일은 못 넣고, 문장의 70 % 이상이 그 FAQ의 표현이어야 한다. 하나라도 어기면 모델 문장은 버리고
    **FAQ 원문**을 보여 준다. 모델이 할 수 있는 최악은 다른 FAQ 항목을 보여 주는 것이다.
-4. **모델 장애**(시간 초과, 한도, 오류, 미설정): 방문자에게 “지금은 자동 답변이 어려워요”와 FAQ·상담사 연결.
-   관리자 화면에 빨간 상자로 뜬다. 조용히 실패하지 않는다.
-5. **상담사 연결 조건 5가지**: 「상담사 연결」 버튼 · FAQ 밖 질문 2회 연속 · 사진 삭제 요청 · 불만 ·
-   고장·분실·부상. 연결되면 텔레그램 알림(상담 번호, 사유, 요약, 최근 메시지, 관리자 링크).
+4. **모델 장애**(시간 초과, 한도, 오류, 미설정): 방문자에게 “지금은 자동 답변이 어려워요”와 바로 아래
+   「상담사 연결」. 관리자 화면에 빨간 상자로 뜬다. 조용히 실패하지 않는다.
+5. **상담사 연결은 챗봇 다음이다**(D129). 「상담사 연결」 버튼은 첫 화면에도 FAQ 화면에도 없고, 문의하기에서
+   **첫 질문에 챗봇이 답한 뒤**(답했든, “FAQ에 없음”이든, 장애든) 대화 아래에 나온다. 화면만 그런 것이 아니라
+   서버 규칙이다: 대화가 없는 상태의 연결 요청은 `ask_first`(409)로 거절하고 아무도 부르지 않는다
+   (`requestStaff`, 화면에는 `thread.canCallStaff`). 연결 조건 5가지는 그대로다: 버튼 · FAQ 밖 질문 2회 연속 ·
+   사진 삭제 요청 · 불만 · 고장·분실·부상. 뒤의 넷은 질문 자체가 조건이라 버튼을 누르지 않아도 연결된다.
+   연결되면 텔레그램 알림(상담 번호, 사유, 요약, 최근 메시지, 관리자 링크).
 6. **텔레그램 답장**: 알림에 답장 → 방문자 화면(1.5초마다 확인). `/note` 메모, `/close` 종료, 성공 `✓`,
    실패 `✗`. 답장이 아니면 전달하지 않고 안내. 설정된 스태프 방(`TELEGRAM_CHAT_ID`)의 메시지만 듣는다.
    이 방은 **사진 검수 알림(D127, `docs/REVIEW_ALERTS.md`)과 같은 방, 같은 봇**이다. 그래서 문의 알림에 한
@@ -181,15 +194,20 @@ FAQ는 데이터다. `config/inquiry-faq.ts` 는 저장소가 비어 있을 때 
 | 인쇄 `print`              | `CLAUDE.md` “No printing”                                                                                       |
 | 미디어월 게시 `wall`      | `lib/kiosk/copy.ts`(동의 질문·두 답·상태 줄), `lib/ops/moderation.ts`                                           |
 | 사진 내리기 `wall-remove` | `lib/kiosk/copy.ts`(봉사자에게 말하면 내려 줌), `app/p/[token]/page.tsx`, `/admin/photos`                       |
-| 휴대폰 사진 `phone-photo` | `lib/kiosk/copy.ts`(3단계), `config/mobile.ts`(15분, QR당 1장), `settings.mobileUpload` 기본 꺼짐               |
 | 촬영 영상 `video`         | `lib/kiosk/copy.ts`, `app/p/[token]/save-video.tsx`                                                             |
 | 언어 `language`           | `lib/kiosk/copy.ts`(한국어·English·中文), 부스 첫 화면                                                          |
-| 비용 `cost`               | **코드로 확인 불가 → 빈 답**                                                                                    |
-| 위치 `location`           | **코드로 확인 불가 → 빈 답**                                                                                    |
+| 비용 `cost`               | **주최 측 안내(2026-11-29)**: 비용 없음. 코드에 없음                                                            |
+| 위치 `location`           | **주최 측 안내(2026-11-29)**: 제주성안교회 지하 1층 식당 옆. 코드에 없음                                        |
 | 대화 보관 `chat-privacy`  | `config/inquiry.ts` `retentionDaysAfterEvent`                                                                   |
 
-**코드로 확인할 수 없어 비워 둔 것**(관리자 화면에서 채운다): 비용, 부스 위치. 그 밖에 FAQ에 넣지 않은 것:
-현장 스태프 위치, 교회 이름·주소, 주차, 사진 보관 기간의 정확한 날짜.
+**2026-11-29 주최 측 변경**: 비용과 부스 위치는 처음에 코드로 확인할 수 없어 비워 뒀다가 주최 측 안내로
+채웠다. 「내 사진으로 참여하기」는 **폐지**되어 FAQ 항목(`phone-photo`)을 지웠다. 이미 초기값이 들어간 DB는
+`supabase/migrations/20261129100000_inquiry_faq_facts.sql` 이 같은 글로 맞춘다(스태프가 고친 항목은 건드리지
+않음, `tests/unit/inquiry-faq-facts.test.ts` 가 두 곳의 글이 같은지 확인). 부스 코드의 그 기능 자체는 이
+작업에서 지우지 않았다: 관리자 스위치(`settings.mobileUpload`)가 기본 꺼짐이고, 꺼져 있으면 부스에 버튼이 없다.
+
+**지금 비어 있는 답은 없다.** FAQ에 넣지 않은 것: 현장 스태프 위치, 교회 주소(도로명), 주차, 사진 보관
+기간의 정확한 날짜.
 
 **코드·문서끼리 다른 값**(실제 실행 경로 기준으로 썼다):
 

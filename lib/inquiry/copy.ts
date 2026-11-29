@@ -10,20 +10,39 @@ import type { HandoffReason, InquiryLang, SystemCode } from "./types";
 export interface HelpCopy {
   langName: string;
   pageTitle: string;
-  heading: string;
-  lead: string;
+  /** The first screen (/help): two ways in, and nothing else. */
+  home: {
+    heading: string;
+    lead: string;
+    faqTitle: string;
+    faqSub: string;
+    askTitle: string;
+    askSub: string;
+    /** Under 문의하기 when this phone already has a conversation. */
+    askResume: string;
+  };
+  /** "‹ 처음으로" on the two inner screens. */
+  back: string;
   faqTitle: string;
-  faqMore: string;
-  faqLess: string;
+  faqLead: string;
+  /** The bar under the FAQ list: the way on when no entry helped. */
+  faqNotFound: string;
+  toAsk: string;
   /** Shown instead of an empty FAQ answer. */
   askStaff: string;
   related: string;
+  chatTitle: string;
+  /** What the chat says before the first question. */
+  chatIntro: string;
+  chatIntroFaq: string;
+  thinking: string;
+  /** Over 「상담사 연결」, which is offered only after the chatbot has answered (D129). */
+  unresolved: string;
   inputLabel: string;
   inputPlaceholder: string;
   send: string;
   sending: string;
   handoff: string;
-  handoffDone: string;
   offHours: string;
   privacy: string;
   you: string;
@@ -36,6 +55,7 @@ export interface HelpCopy {
   errors: {
     rate: string;
     network: string;
+    askFirst: string;
     closed: string;
     busy: string;
     image: string;
@@ -66,19 +86,33 @@ export const HELP_COPY: Record<InquiryLang, HelpCopy> = {
   ko: {
     langName: "한국어",
     pageTitle: "문의",
-    heading: "무엇을 도와드릴까요?",
-    lead: "궁금한 것을 누르거나, 아래에 적어 주세요.",
+    home: {
+      heading: "무엇을 도와드릴까요?",
+      lead: "아래 두 가지 중에서 골라 주세요.",
+      faqTitle: "자주 묻는 질문",
+      faqSub: "FAQ 확인 · 촬영, 사진 받기, 미디어월",
+      askTitle: "문의하기",
+      askSub: "궁금한 점을 적으면 바로 답해 드려요",
+      askResume: "하던 문의가 있어요 · 이어서 보기",
+    },
+    back: "처음으로",
     faqTitle: "자주 묻는 질문",
-    faqMore: "자주 묻는 질문 보기",
-    faqLess: "자주 묻는 질문 접기",
-    askStaff: "이 내용은 스태프에게 문의해 주세요. 아래 「상담사 연결」을 누르면 돼요.",
+    faqLead: "궁금한 것을 눌러 보세요.",
+    faqNotFound: "원하는 답이 없나요?",
+    toAsk: "문의하기",
+    askStaff: "이 내용은 아직 안내가 준비되지 않았어요. 「문의하기」에서 물어봐 주세요.",
     related: "관련 안내",
+    chatTitle: "문의하기",
+    chatIntro:
+      "안녕하세요. 궁금한 점을 아래에 적어 주세요.\n자주 묻는 질문에서 답을 찾아 바로 알려 드려요.",
+    chatIntroFaq: "자주 묻는 질문 먼저 보기",
+    thinking: "답을 찾고 있어요",
+    unresolved: "원하는 답을 못 찾으셨나요?",
     inputLabel: "질문 적기",
     inputPlaceholder: "질문을 적어 주세요",
     send: "보내기",
     sending: "보내는 중",
     handoff: "상담사 연결",
-    handoffDone: "상담사를 불렀어요",
     offHours: "지금은 운영 시간이 아니에요. 답변이 늦을 수 있어요.",
     privacy:
       "대화 내용은 상담 목적으로만 쓰고, 행사가 끝난 뒤 30일 안에 지워요. 이름·전화번호는 적지 마세요.",
@@ -97,11 +131,10 @@ export const HELP_COPY: Record<InquiryLang, HelpCopy> = {
         "요청이 접수됐어요. 스태프가 확인한 뒤 처리해요. 아래에 찍은 날짜와 시간을 알려 주세요.",
       checking: "확인 중이에요. 조금만 더 기다려 주세요.",
       closed: "상담이 끝났어요. 더 궁금한 점이 있으면 새 문의를 시작해 주세요.",
-      ai_down:
-        "지금은 자동 답변이 어려워요. 자주 묻는 질문을 눌러 보시거나 「상담사 연결」을 눌러 주세요.",
+      ai_down: "지금은 자동 답변이 어려워요. 아래 「상담사 연결」을 누르면 스태프가 답해 드려요.",
       out_of_scope:
-        "이 질문은 자동 안내로 답하기 어려워요. 스태프에게 물어보시려면 「상담사 연결」을 눌러 주세요.",
-      greeting: "안녕하세요. 궁금한 점을 적거나 자주 묻는 질문을 눌러 주세요.",
+        "이 질문은 자동 안내로 답하기 어려워요. 아래 「상담사 연결」을 누르면 스태프가 답해 드려요.",
+      greeting: "안녕하세요. 궁금한 점을 적어 주세요.",
       deletion_received: "알려 주신 내용을 스태프에게 전달했어요.",
     },
     blocked: {
@@ -114,6 +147,7 @@ export const HELP_COPY: Record<InquiryLang, HelpCopy> = {
     errors: {
       rate: "메시지를 너무 빨리 보내고 있어요. 잠시 뒤에 다시 보내 주세요.",
       network: "보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.",
+      askFirst: "먼저 궁금한 점을 적어 주세요.",
       closed: "끝난 상담이에요. 새 문의를 시작해 주세요.",
       busy: "지금은 문의가 많아요. 잠시 뒤에 다시 시도해 주세요.",
       image: "이 사진은 열 수 없어요. 다른 사진으로 해 주세요.",
@@ -147,19 +181,33 @@ export const HELP_COPY: Record<InquiryLang, HelpCopy> = {
   en: {
     langName: "English",
     pageTitle: "Help",
-    heading: "How can we help?",
-    lead: "Tap a question, or type yours below.",
+    home: {
+      heading: "How can we help?",
+      lead: "Please choose one of the two below.",
+      faqTitle: "Common questions",
+      faqSub: "FAQ · taking photos, getting them, the media wall",
+      askTitle: "Ask a question",
+      askSub: "Type your question and get an answer right away",
+      askResume: "You have a chat in progress · Continue",
+    },
+    back: "Home",
     faqTitle: "Common questions",
-    faqMore: "Show common questions",
-    faqLess: "Hide common questions",
-    askStaff: "Please ask our staff about this. Tap “Talk to staff” below.",
+    faqLead: "Tap a question to see the answer.",
+    faqNotFound: "Did not find your answer?",
+    toAsk: "Ask a question",
+    askStaff: "We do not have an answer for this yet. Please ask in “Ask a question”.",
     related: "Related",
+    chatTitle: "Ask a question",
+    chatIntro:
+      "Hello. Type your question below.\nWe look for the answer in the common questions and tell you right away.",
+    chatIntroFaq: "See the common questions first",
+    thinking: "Looking for the answer",
+    unresolved: "Did not get the answer you need?",
     inputLabel: "Type your question",
     inputPlaceholder: "Type your question",
     send: "Send",
     sending: "Sending",
     handoff: "Talk to staff",
-    handoffDone: "Staff have been called",
     offHours: "We are closed right now. Answers may be slow.",
     privacy:
       "This chat is used only to help you and is deleted within 30 days after the event ends. Please do not write your name or phone number.",
@@ -180,10 +228,10 @@ export const HELP_COPY: Record<InquiryLang, HelpCopy> = {
       checking: "We are checking. Please wait a little longer.",
       closed: "This chat has ended. If you have another question, please start a new one.",
       ai_down:
-        "Automatic answers are not available right now. Tap a common question, or tap “Talk to staff”.",
+        "Automatic answers are not available right now. Tap “Talk to staff” below and a staff member will answer.",
       out_of_scope:
-        "The automatic helper cannot answer this. To ask our staff, tap “Talk to staff”.",
-      greeting: "Hello. Type your question or tap a common question.",
+        "The automatic helper cannot answer this. Tap “Talk to staff” below and a staff member will answer.",
+      greeting: "Hello. Please type your question.",
       deletion_received: "We passed your details to our staff.",
     },
     blocked: {
@@ -196,6 +244,7 @@ export const HELP_COPY: Record<InquiryLang, HelpCopy> = {
     errors: {
       rate: "You are sending messages too quickly. Please try again in a moment.",
       network: "Could not send. Check your connection and tap again.",
+      askFirst: "Please type your question first.",
       closed: "This chat has ended. Please start a new one.",
       busy: "We are busy right now. Please try again in a moment.",
       image: "This picture cannot be opened. Please try another one.",

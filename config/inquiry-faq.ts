@@ -5,10 +5,15 @@ import type { InquiryLang } from "@/lib/inquiry/types";
  * the store once (lib/inquiry/service.ts `faqs`), and from then on staff edit it in /admin → FAQ.
  * Changing this file does not change a deployment that already has its FAQ.
  *
- * Every answer states only what the code, a config file or the organiser's brief says. The
- * source is written beside each entry. Where nothing says it (cost, where the booth stands) the
- * answer is EMPTY: the page then tells the visitor to ask staff, and staff can fill it in.
- * Never write an answer here from memory or from what "is usually the case".
+ * Every answer states only what the code, a config file or the organiser says. The source is
+ * written beside each entry. Where nothing says it the answer is left EMPTY: the page then tells
+ * the visitor to ask, and staff can fill it in. Never write an answer here from memory or from
+ * what "is usually the case". (Cost and where the booth stands were empty until the organiser
+ * gave them, 2026-11-29; 「내 사진으로 참여하기」 was abolished the same day and its entry removed.)
+ *
+ * A deployment seeded before a change here keeps its rows: change them in a data migration too
+ * (supabase/migrations/20261129100000_inquiry_faq_facts.sql;
+ * tests/unit/inquiry-faq-facts.test.ts holds the two together).
  */
 export interface SeedFaq {
   id: string;
@@ -84,8 +89,8 @@ export const SEED_FAQS: readonly SeedFaq[] = [
       en: "I missed the QR code / my link does not open",
     },
     answer: {
-      ko: "QR 화면은 잠시 뒤 처음 화면으로 돌아가요. QR을 못 찍으셨다면 스태프에게 말씀해 주세요. 이 화면에서는 「상담사 연결」을 누르고 찍은 날짜와 시간대를 알려 주세요.\n‘사진을 찾을 수 없어요’가 보이면 보관 기간이 지났거나 주소가 잘못된 거예요.",
-      en: "The QR screen goes back to the start after a short while. If you missed it, please tell a staff member, or tap “Talk to staff” here and tell us the day and time you took the photo.\nIf you see “사진을 찾을 수 없어요” (photo not found), the storage period has ended or the address is wrong.",
+      ko: "QR 화면은 잠시 뒤 처음 화면으로 돌아가요. QR을 못 찍으셨다면 스태프에게 말씀해 주세요. 이 문의 화면에서는 「문의하기」에 적어 주세요. 답으로 해결되지 않으면 「상담사 연결」을 누르고 찍은 날짜와 시간대를 알려 주세요.\n‘사진을 찾을 수 없어요’가 보이면 보관 기간이 지났거나 주소가 잘못된 거예요.",
+      en: "The QR screen goes back to the start after a short while. If you missed it, please tell a staff member. On this help page, open “Ask a question” and write it; if the answer does not solve it, tap “Talk to staff” and tell us the day and time you took the photo.\nIf you see “사진을 찾을 수 없어요” (photo not found), the storage period has ended or the address is wrong.",
     },
   },
   {
@@ -119,21 +124,8 @@ export const SEED_FAQS: readonly SeedFaq[] = [
       en: "I want my photo taken off the media wall",
     },
     answer: {
-      ko: "안내 봉사자나 부스 직원에게 말씀하시면 내려 드려요. 이 화면에서는 「상담사 연결」을 누르고 찍은 날짜와 시간대를 알려 주세요. 스태프가 확인한 뒤 처리해요.",
-      en: "Tell a volunteer or booth staff and we will take it down. Here, tap “Talk to staff” and tell us the day and time you took the photo. A staff member checks and handles it.",
-    },
-  },
-  {
-    id: "phone-photo",
-    source:
-      "lib/kiosk/copy.ts mobile steps; config/mobile.ts (15 min, one picture per QR); settings.mobileUpload is off by default.",
-    question: {
-      ko: "휴대폰에 있는 사진으로 참여할 수 있어요?",
-      en: "Can I join with a photo from my phone?",
-    },
-    answer: {
-      ko: "부스 첫 화면에 「내 사진으로 참여하기」 버튼이 보일 때만 할 수 있어요. 버튼이 없으면 지금은 받지 않는 거예요.\n1. 버튼을 누르면 나오는 QR을 휴대폰으로 찍고 틀을 골라요.\n2. 사진을 틀의 칸 수만큼, 들어갈 순서대로 골라요.\n3. 미디어월 공개 여부를 고르고 완성 사진을 저장해요.\nQR 하나로 사진 한 장, 15분 안에 써야 해요.",
-      en: "Only when the booth's first screen shows the “Share a photo from your phone” button. If the button is not there, it is not open right now.\n1. Tap it, scan the QR code with your phone and choose a frame.\n2. Choose as many photos as the frame holds, in order.\n3. Choose whether to show it on the media wall and save the finished picture.\nOne QR code makes one picture and must be used within 15 minutes.",
+      ko: "안내 봉사자나 부스 직원에게 말씀하시면 내려 드려요. 이 문의 화면에서는 「문의하기」에 사진을 내려 달라고 적어 주세요. 스태프에게 바로 연결되고, 찍은 날짜와 시간대를 알려 주시면 확인한 뒤 처리해요.",
+      en: "Tell a volunteer or booth staff and we will take it down. On this help page, open “Ask a question” and write that you want your photo taken down. You are connected to staff at once; tell us the day and time you took it, and a staff member checks and handles it.",
     },
   },
   {
@@ -156,15 +148,18 @@ export const SEED_FAQS: readonly SeedFaq[] = [
   },
   {
     id: "cost",
-    source: "NOT IN CODE. Left empty on purpose: staff fill it in /admin → FAQ.",
+    source: "Organiser, 2026-11-29: 「비용 없고」. Not in code.",
     question: { ko: "비용이 있어요?", en: "Does it cost anything?" },
-    answer: { ko: "", en: "" },
+    answer: { ko: "비용은 없어요. 무료예요.", en: "No. It is free." },
   },
   {
     id: "location",
-    source: "NOT IN CODE. Left empty on purpose: staff fill it in /admin → FAQ.",
+    source: "Organiser, 2026-11-29: 「위치는 제주성안교회 지하1층 식당 옆」. Not in code.",
     question: { ko: "부스는 어디에 있어요?", en: "Where is the booth?" },
-    answer: { ko: "", en: "" },
+    answer: {
+      ko: "제주성안교회 지하 1층, 식당 옆에 있어요.",
+      en: "On basement level 1 (B1) of Jeju Seongan Church, next to the dining hall.",
+    },
   },
   {
     id: "chat-privacy",

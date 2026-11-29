@@ -84,6 +84,8 @@ export type PostError =
   | { error: "rate" }
   | { error: "closed" }
   | { error: "unknown_thread" }
+  /** 상담사 연결 before any question: the chatbot goes first (D129). */
+  | { error: "ask_first" }
   | { error: "invalid" }
   | { error: "too_many" }
   | { error: "image" }
@@ -111,7 +113,14 @@ function toVisitorMessage(m: Message): VisitorMessage | null {
 }
 
 function toVisitorThread(t: Thread): VisitorThread {
-  return { number: t.number, status: t.status, reason: t.reason, deletionSent: !!t.deletion };
+  return {
+    number: t.number,
+    status: t.status,
+    reason: t.reason,
+    deletionSent: !!t.deletion,
+    // A conversation exists only once a question was sent, so the chatbot has had its turn.
+    canCallStaff: t.status === "open",
+  };
 }
 
 const oneLine = (text: string, max: number) => {
@@ -329,7 +338,13 @@ export class InquiryService {
     return { token, state: await this.state(thread, input.afterId ?? 0) };
   }
 
-  /** The 상담사 연결 button. Starts a conversation when there is none yet. */
+  /**
+   * The 상담사 연결 button. The chatbot goes first (D129, a user decision, 2026-11-29: "문의하기는
+   * 기본이 챗봇. 그래도 해결되지 않았을 때 상담사 연결"): the button only works inside a
+   * conversation, and a conversation only begins with a question (`post`), which the chatbot (or
+   * the words that always call a person) has then answered. With no conversation there is nothing
+   * to hand over, and no way to call staff without having asked: `ask_first`.
+   */
   async requestStaff(input: {
     token: string | null;
     lang: InquiryLang;
@@ -338,11 +353,10 @@ export class InquiryService {
     if (!INQUIRY_LANGS.includes(input.lang)) return { error: "invalid" };
     let thread = await this.threadFor(input.token);
     if (input.token && !thread) return { error: "unknown_thread" };
-    if (thread?.status === "closed") return { error: "closed" };
-    let token: string | null = null;
-    if (!thread) ({ token, thread } = await this.startThread(input.lang));
+    if (!thread) return { error: "ask_first" };
+    if (thread.status === "closed") return { error: "closed" };
     if (thread.status === "open") thread = await this.handoffThread(thread, "button");
-    return { token, state: await this.state(thread, input.afterId ?? 0) };
+    return { token: null, state: await this.state(thread, input.afterId ?? 0) };
   }
 
   /** The day, hour and a note about the photo a visitor wants removed. Staff do the removing. */

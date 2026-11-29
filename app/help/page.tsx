@@ -1,36 +1,18 @@
-import type { Metadata, Viewport } from "next";
-import { HelpApp } from "@/components/help/help-app";
+import { HelpHome } from "@/components/help/help-home";
 import { getInquiry } from "@/lib/inquiry/server";
 import { logEvent } from "@/lib/server/log";
-import type { VisitorState } from "@/lib/inquiry/service";
-import "./help.css";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "문의 · STUDIO SHALOM",
-  description: "STUDIO SHALOM 포토부스와 미디어월 문의",
-  robots: { index: false, follow: false },
-  // The conversation token is after "#" and is never sent anywhere; this keeps the address itself
-  // out of other sites' logs too.
-  referrer: "no-referrer",
-};
-
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  themeColor: "#ddbda1",
-};
-
 /**
- * 문의 채팅 (/help): the page guests open from the QR beside the booth and the wall. The FAQ is
- * read from the store on every request, so what staff change in /admin shows at the next load.
- * If the store cannot be read the page still opens and says so; it never shows a made-up FAQ.
+ * 문의, the first screen: the page guests open from the QR beside the booth and the wall. Two
+ * ways in (D129): 자주 묻는 질문 (/help/faq) and 문의하기 (/help/chat). The server only says
+ * whether staff are on now; if even that cannot be read the page still opens.
  */
 export default async function HelpPage() {
-  let initial: VisitorState | null = null;
+  let staffed = true;
   try {
-    initial = await getInquiry().poll(null);
+    staffed = (await getInquiry().poll(null)).staffed;
   } catch (err) {
     logEvent(
       "help_page_failed",
@@ -38,5 +20,5 @@ export default async function HelpPage() {
       "error",
     );
   }
-  return <HelpApp initial={initial} />;
+  return <HelpHome staffed={staffed} />;
 }
