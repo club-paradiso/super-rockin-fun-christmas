@@ -419,7 +419,15 @@ test.describe("the booth", () => {
   }) => {
     test.setTimeout(120_000);
     await page.goto("/kiosk?camera=mock&engine=auto&looks=0");
+    // The booth stands at 4° on its cover before the guest comes, as a real booth does. Since
+    // a frame tap starts the countdown (D122) the tilt is fixed a moment after the first touch,
+    // and while the picker draws, the page's timers (the test's sensor events) run late and
+    // bunched, so few readings count (`CAMERA_ENGINE.sensor`: 6, 80 ms apart, over 600 ms).
+    // Starting at once fixed "still settling" (no correction) on a slow runner: CI, and every
+    // time with the CPU slowed 6x. The same wait as the next guest's below.
+    await expect(page.locator("main.kiosk-root")).toHaveAttribute("data-camera-engine", "on");
     await standAt(page, 4, 0);
+    await page.waitForTimeout(2500);
     await startSession(page);
     await expect(page.getByTestId("camera-preview")).toHaveAttribute("data-engine", "on");
     const turn = await previewTurn(page);
