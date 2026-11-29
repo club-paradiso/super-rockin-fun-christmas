@@ -148,7 +148,7 @@ describe("scheduler with pairs", () => {
   });
 });
 
-describe("a resting strip may be a partner (D125)", () => {
+describe("a resting strip may be a partner (D126)", () => {
   // cooldown 20 s, partnerRestMs 10 s in these tests.
   const base = { timings: T, ordering: "fair" as const, partnerRestMs: 10_000 };
   const strips = ["a", "b", "c"];
@@ -229,7 +229,14 @@ describe("fairness with pairs (real WALL_CONFIG timings)", { timeout: 120_000 },
           exposures.set(id, { shownCount: (old?.shownCount ?? 0) + 1, lastShownAt: iso(now) });
         }
         unreported = [];
-        order = rotationOrder({ eligible: photos, exposures, showNow: [] }).slice(0, 40);
+        // One evening's photos (D125: today's photos take turns; earlier days' are a draw).
+        order = rotationOrder({
+          eligible: photos,
+          exposures,
+          showNow: [],
+          nowMs: Date.parse(iso(now)),
+          limit: 40,
+        }).slice(0, 40);
         // The feed keeps what is on screen (lib/wall/server.ts `withOnWall`).
         for (const id of prev) if (!order.includes(id)) order.push(id);
       }

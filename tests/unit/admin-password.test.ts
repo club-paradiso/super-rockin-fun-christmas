@@ -174,59 +174,115 @@ describe("POST /api/admin/auth/password", () => {
     await POST(post("/api/admin/settings", { pauseWall: false }, { cookie: admin }), noParams);
   });
 
-  it("wall pace (D92): saved, audited, strict, and kept when the background changes", async () => {
+  it("wall pace and priority (D92, D125): saved, audited, strict, each kept when another form saves", async () => {
     const admin = cookieOf(await login(PASSWORD), ADMIN_COOKIE);
     const { POST } = await import("@/app/api/admin/settings/route");
     const { getBackend } = await import("@/lib/storage/server");
     const { wallFeed } = await import("@/lib/wall/server");
+    const { DEFAULT_PRIORITY } = await import("@/lib/wall/priority");
     const send = (body: unknown) =>
       POST(post("/api/admin/settings", body, { cookie: admin }), noParams);
+    const priority = {
+      todayRatio: 85,
+      minTodayCount: 20,
+      newPhotoShows: 3,
+      noRepeatWindow: 12,
+      halfLifeDays: 1.5,
+    };
 
-    expect((await wallFeed()).pace).toEqual({ visibleMs: 14_000, halfLifeMs: 0 });
-    expect((await send({ wallPace: { showSeconds: 30, halfLifeMinutes: 60 } })).status).toBe(200);
+    expect((await wallFeed()).pace).toEqual({ visibleMs: 14_000 });
+    expect((await wallFeed()).priority).toEqual(DEFAULT_PRIORITY);
+    expect((await send({ wallPace: { showSeconds: 30 }, wallPriority: priority })).status).toBe(
+      200,
+    );
     expect((await getBackend().settings.get()).wallLook).toMatchObject({
       showSeconds: 30,
-      halfLifeMinutes: 60,
+      priority,
     });
-    expect((await wallFeed()).pace).toEqual({ visibleMs: 30_000, halfLifeMs: 3_600_000 });
-    // The anonymous audience is paced the same way.
-    expect((await wallFeed([], 5, "public")).pace).toEqual({
-      visibleMs: 30_000,
-      halfLifeMs: 3_600_000,
-    });
+    expect((await wallFeed()).pace).toEqual({ visibleMs: 30_000 });
+    expect((await wallFeed()).priority).toEqual(priority);
+    // The anonymous audience gets the same.
+    expect((await wallFeed([], 5, "public")).priority).toEqual(priority);
     const [last] = await getBackend().audit.list({ subjectType: "settings", limit: 1 });
     expect(last).toMatchObject({ actorId: SHARED_OPERATOR_ID, action: "update_settings" });
+    expect(JSON.parse(last!.toState!).wall_look).toMatchObject({ priority });
 
-    // Saving a background (a form that knows nothing about the pace) keeps the pace.
+    // Saving a background (a form that knows nothing about either) keeps both.
     const look = { theme: "bethlehem", rotate: false, rotateMinutes: 15, rotation: [] };
     expect((await send({ wallLook: look })).status).toBe(200);
     expect((await getBackend().settings.get()).wallLook).toMatchObject({
       theme: "bethlehem",
       showSeconds: 30,
-      halfLifeMinutes: 60,
+      priority,
     });
-    // And saving the pace keeps the background.
-    expect((await send({ wallPace: { showSeconds: 8, halfLifeMinutes: 0 } })).status).toBe(200);
+    // Saving the pace alone keeps the background and the priority.
+    expect((await send({ wallPace: { showSeconds: 8 } })).status).toBe(200);
     expect((await getBackend().settings.get()).wallLook).toMatchObject({
       theme: "bethlehem",
       showSeconds: 8,
-      halfLifeMinutes: 0,
+      priority,
     });
 
     for (const bad of [
-      { showSeconds: 4, halfLifeMinutes: 0 },
-      { showSeconds: 121, halfLifeMinutes: 0 },
-      { showSeconds: 14.5, halfLifeMinutes: 0 },
-      { showSeconds: "14", halfLifeMinutes: 0 },
-      { showSeconds: 14, halfLifeMinutes: -1 },
-      { showSeconds: 14, halfLifeMinutes: 1441 },
-      { showSeconds: 14 },
+      { showSeconds: 4 },
+      { showSeconds: 121 },
+      { showSeconds: 14.5 },
+      { showSeconds: "14" },
+      { showSeconds: 14, halfLifeMinutes: 60 },
+      {},
       null,
     ])
       expect((await send({ wallPace: bad })).status).toBe(400);
-    expect((await getBackend().settings.get()).wallLook).toMatchObject({ showSeconds: 8 });
+    for (const bad of [
+      { ...priority, todayRatio: 101 },
+      { ...priority, todayRatio: -1 },
+      { ...priority, todayRatio: 70.5 },
+      { ...priority, minTodayCount: 501 },
+      { ...priority, newPhotoShows: 11 },
+      { ...priority, noRepeatWindow: 2.5 },
+      { ...priority, halfLifeDays: 0.3 },
+      { ...priority, halfLifeDays: 31 },
+      { ...priority, extra: 1 },
+      { todayRatio: 70 },
+      "70",
+      null,
+    ])
+      expect((await send({ wallPriority: bad })).status).toBe(400);
+    expect((await getBackend().settings.get()).wallLook).toMatchObject({
+      showSeconds: 8,
+      priority,
+    });
 
+    // A stored field that cannot be read (a hand edit, a damaged file): the wall keeps the last
+    // value that worked in this server, else the default, and /admin is told which field.
     const { defaultWallLook } = await import("@/config/wall-themes");
+    const { resetLastGoodPriority } = await import("@/lib/wall/server");
+    expect((await wallFeed()).priority).toEqual(priority); // remembered as the last good one
+    const broken = { ...priority, todayRatio: "많이" } as unknown as typeof priority;
+    await getBackend().settings.update(
+      { wallLook: { ...defaultWallLook(), priority: broken } },
+      SHARED_OPERATOR_ID,
+    );
+    const { normalizeLook } = await import("@/lib/wall/themes");
+    const { DEFAULT_WALL_THEME, WALL_THEMES } = await import("@/config/wall-themes");
+    const read = normalizeLook(
+      (await getBackend().settings.get()).wallLook,
+      WALL_THEMES,
+      DEFAULT_WALL_THEME,
+    );
+    expect(read.priorityProblems).toEqual(["todayRatio"]);
+    expect((await wallFeed()).priority).toEqual(priority);
+    resetLastGoodPriority();
+    expect((await wallFeed()).priority).toEqual({ ...priority, todayRatio: 70 });
+    // Saving the settings again clears the fault.
+    expect((await send({ wallPriority: priority, wallPace: { showSeconds: 8 } })).status).toBe(200);
+    const fixed = normalizeLook(
+      (await getBackend().settings.get()).wallLook,
+      WALL_THEMES,
+      DEFAULT_WALL_THEME,
+    );
+    expect(fixed.priorityProblems).toBeUndefined();
+
     await send({ wallLook: look });
     await getBackend().settings.update({ wallLook: defaultWallLook() }, SHARED_OPERATOR_ID);
   });

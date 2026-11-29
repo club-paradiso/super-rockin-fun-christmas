@@ -264,11 +264,14 @@ looks:measure`). `/looks` is the comparison
   plan covers) of the screen (`fitChoices`, `tests/unit/wall-fit.test.ts`).
   Whether any of this works in Millumin is a person's check on that Mac, never claimed from a
   Chromium run.
-- **The wall's pace is a staff setting** (D92): `showSeconds` and `halfLifeMinutes` live inside the
-  audited `wallLook`, reach the wall as the feed's `pace`, and are changed with
-  `{"wallPace"}` (saving a background keeps them). The half-life only changes how often a photo
-  comes up (`ageWeight` in `lib/wall/rotation.ts`); it never removes one, and with it off the
-  order is exactly the fair order.
+- **The wall's pace and order are staff settings** (D92, D125): `showSeconds` and `priority`
+  (`lib/wall/priority.ts`: `todayRatio`, `minTodayCount`, `newPhotoShows`, `noRepeatWindow`,
+  `halfLifeDays`) live inside the audited `wallLook`, reach the wall as the feed's `pace` and
+  `priority`, and are changed with `{"wallPace"}` / `{"wallPriority"}` (each form keeps what it
+  does not send). The priority only changes which eligible photo comes up next; it never removes
+  one and can never keep a hidden or deleted photo up. A stored field that cannot be read falls
+  back to the last good value, else the default, and /admin shows it (`priorityProblems`, never
+  stored); never silently. D92's half-life in minutes is gone (D125).
 - **The phone page goes in the booth's order** (D103): frame first, then exactly as many photos
   as it holds in tap order, then the booth's yes/no wall question with equal weight. "No" sends
   nothing and both answers can save the framed picture on the phone. Never make the wall answer a
@@ -547,8 +550,11 @@ looks:measure`). `/looks` is the comparison
   page needs https and no microphone (`audio:false`). `REMOTE_CAMERA_DISABLED=1` turns every route
   into a 404. Route names must not contain "ai" or "review" (`tests/unit/ai-api.test.ts` guards that:
   hence `/link`, not `/pair`).
-- **Wall rotation is decided on the hub** by the pure `rotationOrder` (`lib/wall/rotation.ts`); the
-  wall only picks the first usable id. A photo just approved and never shown is a debut (D121,
+- **Wall rotation is decided on the hub** by the pure `rotationOrder` (`lib/wall/rotation.ts`,
+  show-now, debuts, then the staff priority of `lib/wall/priority.ts`); the wall only picks the
+  first usable id. Where the server keeps no exposure log (the cloud, `ordering: "newest"`) the
+  wall runs the same picker itself from its own memory (`stepSchedule`); the cloud feed sends
+  today's photos and a day-stable weighted sample of earlier ones (`cloudFeedPhotos`). A photo just approved and never shown is a debut (D121,
   2026-11-28, a user request: the guest sees it go up at once): taken within
   `WALL_CONFIG.debutWindowMs`, after show-now in the order, listed in the feed's `debut`, and the
   wall makes room for it (`debutYieldAfterMs`, never pushing out show-now or another debut). An
@@ -559,7 +565,7 @@ looks:measure`). `/looks` is the comparison
   inside what any single photo of that slot may cover (`slotEnvelope`, so every theme and fit
   rule holds). A pair is taken only while the wall stays within `WALL_CONFIG.maxPhotos` (8) with
   every other empty slot still getting a photo; when no rested strip is free, the partner may be
-  one resting at least `WALL_CONFIG.partnerRestMs` (D125), never the photo that leads the place; a
+  one resting at least `WALL_CONFIG.partnerRestMs` (D126), never the photo that leads the place; a
   hidden photo leaves at once and its partner stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). Changing rotation means keeping F1–F6
   (`docs/ARCHITECTURE.md` 1.7) green in `tests/unit/rotation.test.ts`.
 

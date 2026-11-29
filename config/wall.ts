@@ -28,7 +28,7 @@ export const WALL_CONFIG = {
    */
   maxPhotos: 8,
   /**
-   * A strip's partner may be one still resting (D125, 2026-11-29, a user request: "기술적으로 가능하게
+   * A strip's partner may be one still resting (D126, 2026-11-29, a user request: "기술적으로 가능하게
    * … 가급적이면 많이 보여주는게 좋으니깐"), once it has been off the wall this long, when no rested
    * strip is free. Only for the second strip of a pair: nothing goes up alone before its cooldown.
    */
@@ -50,8 +50,13 @@ export const WALL_CONFIG = {
    * flashes past. 바로 띄우기 (show-now) does not wait for it.
    */
   debutYieldAfterMs: 3_000,
-  /** Cloud fallback only (no exposure history): newest eligible photos the wall rotates through. */
-  feedLimit: 60,
+  /**
+   * Cloud only (no exposure log, D52): the wall picks for itself among what it is sent (D125,
+   * lib/wall/priority.ts), so it is sent today's newest this many photos …
+   */
+  cloudTodayLimit: 300,
+  /** … and a sample of this many from earlier days, weighted by age, the same all day. */
+  cloudPastLimit: 150,
   /**
    * After this long without a successful poll the wall drops every cached photo: it can no
    * longer learn that one was hidden or deleted, so it stops showing them.

@@ -541,12 +541,26 @@ for (const size of [
   });
 }
 
-test("staff set how long a photo stays up and the half-life in 설정 (D92)", async ({ browser }) => {
+test("staff set the wall's order and pace in 설정, with defaults and checks (D92, D125)", async ({
+  browser,
+}) => {
   test.setTimeout(90_000);
   const anon = await cleanWall(browser);
-  const pace = async () =>
-    ((await (await anon.request.get("/api/wall/feed")).json()) as { pace: unknown }).pace;
-  expect(await pace()).toEqual({ visibleMs: 14_000, halfLifeMs: 0 });
+  const feed = async () =>
+    (await (await anon.request.get("/api/wall/feed")).json()) as {
+      pace: unknown;
+      priority: unknown;
+      photos: { id: string }[];
+    };
+  const defaults = {
+    todayRatio: 70,
+    minTodayCount: 15,
+    newPhotoShows: 2,
+    noRepeatWindow: 10,
+    halfLifeDays: 3,
+  };
+  expect((await feed()).pace).toEqual({ visibleMs: 14_000 });
+  expect((await feed()).priority).toEqual(defaults);
 
   const staff = await (
     await browser.newContext({ viewport: { width: 820, height: 1180 } })
@@ -556,47 +570,61 @@ test("staff set how long a photo stays up and the half-life in 설정 (D92)", as
   await staff.getByRole("button", { name: "관리자 화면 열기" }).click();
   await expect(staff).toHaveURL(/\/admin$/);
   await staff.goto("/admin/settings");
-  const form = staff.getByTestId("wall-pace");
-  await expect(form.getByTestId("wall-show-seconds")).toHaveValue("14");
-  await expect(form.getByTestId("wall-half-life")).toHaveValue("0");
-  await expect(form.getByTestId("wall-half-life-note")).toContainText("꺼져 있어요");
-  await expect(form.getByTestId("wall-pace-save")).toBeDisabled();
+  const form = staff.getByTestId("wall-priority");
+  const field = (f: string) => form.getByTestId(`wall-priority-${f}`);
+  await expect(field("showSeconds")).toHaveValue("14");
+  await expect(field("todayRatio")).toHaveValue("70");
+  await expect(field("halfLifeDays")).toHaveValue("3");
+  await expect(form.getByTestId("wall-priority-save")).toBeDisabled();
+  await expect(form.getByTestId("wall-priority-problem")).toHaveCount(0);
 
-  await form.getByTestId("wall-show-seconds").selectOption("30");
-  await form.getByTestId("wall-half-life").selectOption("60");
-  // The note says in plain words what the choice does, before saving.
-  await expect(form.getByTestId("wall-half-life-note")).toContainText(
-    "1시간 된 사진은 새 사진의 절반, 2시간 된 사진은 4분의 1",
+  // Out of range or not on its step: said in words, and nothing can be saved.
+  await field("noRepeatWindow").fill("101");
+  await expect(form.getByTestId("wall-priority-noRepeatWindow-error")).toContainText(
+    "0부터 100까지",
   );
+  await expect(form.getByTestId("wall-priority-save")).toBeDisabled();
+  await field("noRepeatWindow").fill("12");
+  await field("halfLifeDays").fill("1.2");
+  await expect(form.getByTestId("wall-priority-halfLifeDays-error")).toContainText("0.5 단위");
+  await field("halfLifeDays").fill("1.5");
+  await field("todayRatio").fill("85");
+  await field("showSeconds").fill("30");
   if (process.env.SCREENSHOTS === "1")
     await form.screenshot({
-      path: "docs/screenshots/admin-820x1180-07-wall-pace.jpg",
+      path: "docs/screenshots/admin-820x1180-07-wall-priority.jpg",
       type: "jpeg",
       quality: 80,
     });
-  await form.getByTestId("wall-pace-save").click();
-  await expect(form.getByTestId("wall-pace-message")).toContainText("저장했어요");
-  expect(await pace()).toEqual({ visibleMs: 30_000, halfLifeMs: 3_600_000 });
+  await form.getByTestId("wall-priority-save").click();
+  await expect(form.getByTestId("wall-priority-message")).toContainText("저장했어요");
+  const saved = { ...defaults, todayRatio: 85, noRepeatWindow: 12, halfLifeDays: 1.5 };
+  expect((await feed()).pace).toEqual({ visibleMs: 30_000 });
+  expect((await feed()).priority).toEqual(saved);
   await staff.reload();
-  await expect(form.getByTestId("wall-show-seconds")).toHaveValue("30");
-  await expect(form.getByTestId("wall-half-life")).toHaveValue("60");
+  await expect(field("showSeconds")).toHaveValue("30");
+  await expect(field("todayRatio")).toHaveValue("85");
 
-  // Changing the background keeps the pace, and the photos on the wall are the same photos.
+  // Changing the background keeps the order and pace, and the photos on the wall are the same.
   const lookForm = staff.getByTestId("wall-look");
   await lookForm.locator('[data-theme="winter-sea"]').getByRole("radio").click();
   await lookForm.getByTestId("wall-look-save").click();
   await expect(lookForm.getByTestId("wall-look-message")).toContainText("저장했어요");
-  expect(await pace()).toEqual({ visibleMs: 30_000, halfLifeMs: 3_600_000 });
-  const feed = (await (await anon.request.get("/api/wall/feed")).json()) as {
-    photos: { id: string }[];
-  };
-  for (const id of publicIds) expect(feed.photos.map((p) => p.id)).toContain(id);
+  expect((await feed()).priority).toEqual(saved);
+  expect((await feed()).pace).toEqual({ visibleMs: 30_000 });
+  const ids = (await feed()).photos.map((p) => p.id);
+  for (const id of publicIds) expect(ids).toContain(id);
   await lookForm.getByTestId("wall-look-reset").click();
   await expect(lookForm.getByTestId("wall-look-message")).toContainText("저장했어요");
 
-  await form.getByTestId("wall-pace-reset").click();
-  await expect(form.getByTestId("wall-pace-message")).toContainText("저장했어요");
-  expect(await pace()).toEqual({ visibleMs: 14_000, halfLifeMs: 0 });
+  // The help says when to change what.
+  await form.getByTestId("wall-priority-help").locator("summary").click();
+  await expect(form.getByTestId("wall-priority-help")).toContainText("자정이 지나면");
+
+  await form.getByTestId("wall-priority-reset").click();
+  await expect(form.getByTestId("wall-priority-message")).toContainText("저장했어요");
+  expect((await feed()).pace).toEqual({ visibleMs: 14_000 });
+  expect((await feed()).priority).toEqual(defaults);
   await staff.context().close();
   await anon.context().close();
 });
