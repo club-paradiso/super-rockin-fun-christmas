@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { kioskCookieHeader } from "@/lib/kiosk-auth/server";
 import { sweepAiReviewSoon } from "@/lib/moderation/server";
+import { sweepReviewAlertsSoon } from "@/lib/notify/server";
 import { NO_STORE, jsonError, route } from "@/lib/server/http";
 import { isUuid } from "@/lib/server/validate";
 import { wallAudience, wallRateOk } from "@/lib/wall/audience";
@@ -31,6 +32,9 @@ export const GET = route("wall_feed", async (request: Request) => {
   // An enrolled display polls every few seconds for as long as the wall is up: a steady push for
   // photos waiting on the automatic check (D95). Never for the anonymous audience.
   if (who.audience === "display") sweepAiReviewSoon();
+  // Review alerts ride on any wall poll (throttled per instance; it reads, it never lets the
+  // caller decide anything): the venue wall may be the public address, and it polls all evening.
+  sweepReviewAlertsSoon();
   const headers: Record<string, string> = { ...NO_STORE };
   if (who.renewCookie) headers["set-cookie"] = kioskCookieHeader(request, who.renewCookie);
   const params = new URL(request.url).searchParams;

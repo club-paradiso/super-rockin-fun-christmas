@@ -80,6 +80,14 @@ export interface ServerConfig {
   aiModeration: AiModerationConfig | null;
   aiModerationProblem: string | null;
   /**
+   * Review alerts to a Telegram chat (lib/notify, 2026-11-29): TELEGRAM_BOT_TOKEN and
+   * TELEGRAM_CHAT_ID, server-only. Null = off; `telegramProblem` says why (shown on /admin as a
+   * code, never the values). A wrong value turns alerts off; it is never a ConfigError, because
+   * the booth and the wall work without them.
+   */
+  telegram: TelegramConfig | null;
+  telegramProblem: TelegramProblem | null;
+  /**
    * Fallback AI provider (D98), or null. Like the primary, a mistake here is never a ConfigError:
    * it turns only the fallback off and `aiModerationFallbackProblem` says why (shown on /admin).
    */
@@ -156,6 +164,30 @@ function secretsCollide(secret: string, env: Env): boolean {
   return [env.KIOSK_SESSION_SECRET, env.KIOSK_ENROLL_SECRET, env.CRON_SECRET].some(
     (other) => !!other && other.trim() === secret,
   );
+}
+
+export interface TelegramConfig {
+  botToken: string;
+  chatId: string;
+}
+
+export type TelegramProblem =
+  "not_configured" | "missing_token" | "missing_chat_id" | "bad_token" | "bad_chat_id";
+
+/** Both or nothing. Checked for shape only; whether Telegram accepts them is seen on sending. */
+export function parseTelegram(env: Env): {
+  telegram: TelegramConfig | null;
+  telegramProblem: TelegramProblem | null;
+} {
+  const botToken = env.TELEGRAM_BOT_TOKEN?.trim() ?? "";
+  const chatId = env.TELEGRAM_CHAT_ID?.trim() ?? "";
+  const off = (problem: TelegramProblem) => ({ telegram: null, telegramProblem: problem });
+  if (!botToken && !chatId) return off("not_configured");
+  if (!botToken) return off("missing_token");
+  if (!chatId) return off("missing_chat_id");
+  if (!/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(botToken)) return off("bad_token");
+  if (!/^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{3,})$/.test(chatId)) return off("bad_chat_id");
+  return { telegram: { botToken, chatId }, telegramProblem: null };
 }
 
 function positiveNumber(env: Env, key: string, fallback: number, problems: string[]): number {
@@ -408,6 +440,7 @@ export function parseServerConfig(env: Env): ServerConfig {
     hubOps,
     aiModeration: ai.config,
     aiModerationProblem: ai.problem,
+    ...parseTelegram(env),
     aiModerationFallback: aiFallback.config,
     aiModerationFallbackProblem: aiFallback.problem,
   };

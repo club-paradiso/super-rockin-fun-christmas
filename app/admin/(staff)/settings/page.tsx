@@ -4,6 +4,8 @@ import { EventClose } from "@/components/admin/event-close";
 import { PublicWallForm } from "@/components/admin/public-wall-form";
 import { WallLookForm } from "@/components/admin/wall-look-form";
 import { WallPriorityForm } from "@/components/admin/wall-priority-form";
+import { ReviewAlertStatus } from "@/components/admin/review-alert-status";
+import { reviewAlertOverview } from "@/lib/notify/server";
 import { WALL_CONFIG } from "@/config/wall";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { parseWallHosts } from "@/lib/wall/host";
@@ -23,12 +25,13 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   const me = await requireStaff();
   const backend = getBackend();
-  const [settings, staff, stats, onWall, onPublicWall] = await Promise.all([
+  const [settings, staff, stats, onWall, onPublicWall, alerts] = await Promise.all([
     backend.settings.get(),
     backend.staff.list(),
     backend.photos.stats(),
     backend.photos.listWallEligible(20_000),
     backend.photos.listWallEligible(20_000, true),
+    reviewAlertOverview(),
   ]);
   const look = normalizeLook(settings.wallLook, WALL_THEMES, DEFAULT_WALL_THEME);
   const wallHost = parseWallHosts(process.env.WALL_HOSTS)[0] ?? null;
@@ -66,6 +69,7 @@ export default async function SettingsPage() {
         priority={look.priority}
         problems={look.priorityProblems ?? []}
       />
+      <ReviewAlertStatus status={alerts} renotifyMinutes={settings.reviewAlertMinutes} editable />
       <PublicWallForm
         enabled={settings.wallPublic}
         wallUrl={wallHost ? `https://${wallHost}` : null}

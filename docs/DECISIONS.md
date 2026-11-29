@@ -1974,6 +1974,17 @@ brass nail) and asked for it in code.
   the left post) / 3430 (the right post under the garland), winter sea 518 (the left post under
   the garland) / 3190 (the right post's wooden face).
 
+## D127 · Review alerts to Telegram, from the server (2026-11-29)
+
+User request: the moment the AI hands a photo to a person, the staff chat gets it with a preview,
+the upload time and links, and again after a staff-set wait while nobody handles it; no open
+browser needed. Sent from the AI service's verdict and from requests that come all evening
+(booth heartbeat, wall poll, overview, cron), one sender per photo by a compare-and-set in the
+database. The preview leaving the server for Telegram is the user's decision; it is the staff
+thumbnail, no metadata, and only for photos the guest agreed to put on the wall. At most twelve
+reminders a photo; a backlog older than a day is not announced one by one. The wall order the
+same request asked for is D125 (PR #123); a parallel implementation in this PR was dropped for it.
+
 ## D126 · A resting strip may be a partner, so the wall reaches eight more often (2026-11-29)
 
 User: "항상 꽉 채워야하는건 아닌데, 기술적으로 가능하게 변경하고싶다 그거지. 가급적이면 많이

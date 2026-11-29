@@ -46,6 +46,12 @@ export interface AiReviewOptions {
   fallback?: FallbackOptions | null;
   /** The usage day rolls over at midnight here. */
   timeZone: string;
+  /**
+   * A photo the AI just handed to a person (flagged, unsure, failed or skipped): the review alert
+   * (lib/notify). Awaited, so it finishes inside the same background run; a failure is the
+   * alert's own business and never touches the verdict.
+   */
+  onHandedToPerson?: (photoId: string) => Promise<unknown>;
   now?: () => Date;
   log?: (event: string, fields: LogFields, level?: LogLevel) => void;
 }
@@ -292,6 +298,8 @@ export class AiReviewService {
           },
           outcome === "FAILED" ? "warn" : "info",
         );
+        if (result.applied && !result.approved && outcome !== "RETRY" && outcome !== "SAFE")
+          await this.opts.onHandedToPerson?.(photo.id).catch(() => undefined);
       } catch (err) {
         // The verdict could not be recorded. Nothing was approved; the lease runs out and the
         // photo is claimed again (a bounded number of times) or left for a person.

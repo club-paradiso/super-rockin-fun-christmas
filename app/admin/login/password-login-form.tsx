@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { postJson } from "@/components/admin/api";
+import { nextAfterLogin } from "@/lib/staff-auth/next-path";
 
 /**
  * Shared administrator login (D84): one field, one button. The password is the kiosk enrollment
@@ -26,7 +27,7 @@ export function PasswordLoginForm() {
     const res = await postJson("/api/admin/auth/password", { password }, { redirectOn401: false });
     if (res.ok) {
       setPassword("");
-      router.replace("/admin");
+      router.replace(nextAfterLogin());
       router.refresh();
       return;
     }

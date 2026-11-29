@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { REVIEW_ALERT_MINUTES } from "@/config/notify";
 import { NO_STORE, jsonError } from "@/lib/server/http";
 import { logEvent } from "@/lib/server/log";
 import { readJson, staffRoute } from "@/lib/server/staff-route";
@@ -38,6 +39,7 @@ export const GET = staffRoute("admin_settings", async () =>
  * look; the walls take it up at their next poll),
  * "moderationMode": "manual" | "auto" (D95; "auto" is refused with 409 while no AI provider is
  * configured on this server, so the switch can never promise a check that is not there),
+ * "reviewAlertMinutes": whole minutes 1–120 (「검수 재알림 대기 시간」, lib/notify),
  * "cameraEngine": the whole camera-engine setting (lib/camera-engine/settings.ts: every field,
  * nothing else; a booth takes it up at its next guest). Audited.
  * pauseSubmissions stops NEW media-wall submissions only; photography and QR delivery continue.
@@ -80,6 +82,20 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
             start: (body.wallHours as { start: string }).start,
             end: (body.wallHours as { end: string }).end,
           };
+  }
+  if (body && "reviewAlertMinutes" in body) {
+    const m = body.reviewAlertMinutes;
+    if (
+      typeof m !== "number" ||
+      !Number.isInteger(m) ||
+      m < REVIEW_ALERT_MINUTES.min ||
+      m > REVIEW_ALERT_MINUTES.max
+    )
+      return jsonError(
+        400,
+        `reviewAlertMinutes must be a whole number from ${REVIEW_ALERT_MINUTES.min} to ${REVIEW_ALERT_MINUTES.max}`,
+      );
+    patch.reviewAlertMinutes = m;
   }
   if (body && "cameraEngine" in body) {
     const problem = cameraEngineProblem(body.cameraEngine);
