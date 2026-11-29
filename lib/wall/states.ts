@@ -1,3 +1,5 @@
+import type { WallPriority } from "./priority";
+
 /**
  * Media-wall state model. Shared by the wall renderer (components/wall), the feed endpoint and
  * the scheduler (lib/wall/scheduler.ts).
@@ -59,8 +61,14 @@ export interface WallFeed {
    * them as soon as one it shows has been up a few seconds. Absent from an older server.
    */
   debut?: string[];
-  /** Staff pace settings (D92): how long a photo stays up, and the half-life (0 = off). */
-  pace: { visibleMs: number; halfLifeMs: number };
+  /** Staff pace setting (D92): how long a photo stays up. */
+  pace: { visibleMs: number };
+  /**
+   * Staff priority (D125, lib/wall/priority.ts). The hub has already applied it to a `fair`
+   * order; with `newest` the wall applies it itself. Absent from an older server: the wall keeps
+   * the last one it had, else the defaults.
+   */
+  priority?: WallPriority;
   /** `closed` only: when the wall opens again ("HH:MM"), if there are opening hours. */
   opensAt?: string | null;
 }

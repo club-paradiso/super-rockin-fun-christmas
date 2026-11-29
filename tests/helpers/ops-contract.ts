@@ -652,7 +652,13 @@ export function opsContract(name: string, make: () => Promise<OpsFixture>) {
         rotateMinutes: 20,
         rotation: ["bethlehem", "winter-sea"],
         showSeconds: 30,
-        halfLifeMinutes: 60,
+        priority: {
+          todayRatio: 85,
+          minTodayCount: 20,
+          newPhotoShows: 3,
+          noRepeatWindow: 12,
+          halfLifeDays: 1.5,
+        },
       };
       const s = await backend.settings.update({ wallPublic: true, wallLook: look }, staffId);
       expect(s).toMatchObject({ wallPublic: true, wallLook: look });

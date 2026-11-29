@@ -22,6 +22,7 @@ import {
 } from "@/lib/wall/layout";
 import { readFileSync } from "node:fs";
 import { slotEnvelope, wordmarkBox } from "@/lib/wall/fit";
+import { DEFAULT_PRIORITY } from "@/lib/wall/priority";
 import {
   ROTATE_MINUTES,
   WALL_LOGO,
@@ -29,6 +30,7 @@ import {
   clipReach,
   fitTheme,
   normalizeLook,
+  storableLook,
   type WallTheme,
 } from "@/lib/wall/themes";
 
@@ -343,7 +345,7 @@ describe("wall theme registry", () => {
       rotateMinutes: ROTATE_MINUTES.default,
       rotation: [],
       showSeconds: 14,
-      halfLifeMinutes: 0,
+      priority: DEFAULT_PRIORITY,
     });
   });
 
@@ -389,28 +391,41 @@ describe("wall look (staff setting)", () => {
       rotateMinutes: ROTATE_MINUTES.min,
       rotation: ["bethlehem", "winter-sea"],
       showSeconds: 14,
-      halfLifeMinutes: 0,
+      priority: DEFAULT_PRIORITY,
     });
   });
 
   it("pace (D92): keeps whole values in range, clamps the rest, defaults what is missing", () => {
-    expect(norm({ showSeconds: 30, halfLifeMinutes: 60 })).toMatchObject({
-      showSeconds: 30,
-      halfLifeMinutes: 60,
-    });
-    expect(norm({ showSeconds: 1, halfLifeMinutes: -5 })).toMatchObject({
-      showSeconds: 5,
-      halfLifeMinutes: 0,
-    });
-    expect(norm({ showSeconds: 9999, halfLifeMinutes: 99_999 })).toMatchObject({
-      showSeconds: 120,
-      halfLifeMinutes: 1440,
-    });
-    // A look stored before the pace existed, or with rubbish in it.
-    expect(norm({ theme: "bethlehem", showSeconds: "long", halfLifeMinutes: null })).toMatchObject({
-      showSeconds: 14,
-      halfLifeMinutes: 0,
-    });
+    expect(norm({ showSeconds: 30 })).toMatchObject({ showSeconds: 30 });
+    expect(norm({ showSeconds: 1 })).toMatchObject({ showSeconds: 5 });
+    expect(norm({ showSeconds: 9999 })).toMatchObject({ showSeconds: 120 });
+    expect(norm({ theme: "bethlehem", showSeconds: "long" })).toMatchObject({ showSeconds: 14 });
+  });
+
+  it("priority (D125): stored values kept; missing = defaults, quietly; unreadable = reported", () => {
+    const good = {
+      todayRatio: 85,
+      minTodayCount: 20,
+      newPhotoShows: 3,
+      noRepeatWindow: 12,
+      halfLifeDays: 1.5,
+    };
+    expect(norm({ priority: good })).toMatchObject({ priority: good });
+    expect(norm({ priority: good }).priorityProblems).toBeUndefined();
+    // A look stored before D125 has no priority at all: the defaults, and no fault.
+    const old = norm({ theme: "bethlehem", halfLifeMinutes: 60 });
+    expect(old.priority).toEqual(DEFAULT_PRIORITY);
+    expect(old.priorityProblems).toBeUndefined();
+    expect(old).not.toHaveProperty("halfLifeMinutes");
+    // Rubbish in a field: that field falls back to its default and is listed.
+    const bad = norm({ priority: { ...good, todayRatio: 140, halfLifeDays: "3" } });
+    expect(bad.priority).toEqual({ ...good, todayRatio: 70, halfLifeDays: 3 });
+    expect(bad.priorityProblems).toEqual(["todayRatio", "halfLifeDays"]);
+    // Read again (the admin page normalises the stored look once more): the problems stay.
+    expect(norm(bad).priorityProblems).toEqual(["todayRatio", "halfLifeDays"]);
+    // And they are never written back.
+    expect(storableLook(bad)).not.toHaveProperty("priorityProblems");
+    expect(norm({ priority: "fast" }).priorityProblems).toHaveLength(5);
     expect(norm({ theme: "bethlehem", rotateMinutes: 9999 }).rotateMinutes).toBe(
       ROTATE_MINUTES.max,
     );

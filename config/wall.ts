@@ -44,8 +44,13 @@ export const WALL_CONFIG = {
    * flashes past. 바로 띄우기 (show-now) does not wait for it.
    */
   debutYieldAfterMs: 3_000,
-  /** Cloud fallback only (no exposure history): newest eligible photos the wall rotates through. */
-  feedLimit: 60,
+  /**
+   * Cloud only (no exposure log, D52): the wall picks for itself among what it is sent (D125,
+   * lib/wall/priority.ts), so it is sent today's newest this many photos …
+   */
+  cloudTodayLimit: 300,
+  /** … and a sample of this many from earlier days, weighted by age, the same all day. */
+  cloudPastLimit: 150,
   /**
    * After this long without a successful poll the wall drops every cached photo: it can no
    * longer learn that one was hidden or deleted, so it stops showing them.

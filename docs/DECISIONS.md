@@ -1974,6 +1974,60 @@ brass nail) and asked for it in code.
   the left post) / 3430 (the right post under the garland), winter sea 518 (the left post under
   the garland) / 3190 (the right post's wooden face).
 
+## D125 · Which photo goes up next: new, today, earlier — staff settings (2026-11-29)
+
+User request (2026-11-29): three-tier priority for the media wall, settings changeable remotely
+from /admin with no extra work at the venue (the wall is set up by older staff), tested with
+seeded randomness. Replaces D92's half-life in minutes; D92's "how long a photo stays up" stays.
+
+- **One pure picker, two places.** `lib/wall/priority.ts` (`pickNextPhoto`, `priorityOrder`):
+  input the photos, the time, the settings, the history of what went up and a random function;
+  output the next photo and its tier. The hub runs it in `rotationOrder` (after show-now and
+  debuts, D121) to build the feed order. The cloud keeps no exposure log (D52), so there the wall
+  runs the same function itself in `stepSchedule` (`ordering: "newest"`), from its own memory
+  (`WallSchedule.memory`). The venue iMac opens the cloud wall address, so the second place is
+  the one that runs at the event.
+- **Tiers.** (1) New: shown fewer than `newPhotoShows` (2) times goes next, fewest showings first,
+  then published first. On the hub "shown" is the exposure log; on the cloud it is the wall's own
+  memory, so there a photo counts as new only within `debutWindowMs` (30 min) of arriving: a
+  photo already there when the wall starts counts from when it was taken, one that arrives later
+  from when it arrived. (2) Today, by the Asia/Seoul calendar day of the capture (fixed +09:00,
+  no DST since 1988; `seoulDay`): `todayRatio` (70 %) of the other picks, round robin (never
+  shown, then shown longest ago), so every photo of the evening gets its turns. Below
+  `minTodayCount` (15) photos from today, today's share is `ratio × count / minimum` and earlier
+  photos fill the rest. (3) Earlier days: a weighted draw, weight `2^(−age / halfLifeDays)`
+  (3 days; 0 = equal), never zero.
+- **No repeat.** A photo among the last `noRepeatWindow` (10) picks is not picked again. The
+  window is at most N − 1 photos; if that still leaves nothing free (the rest on screen or
+  resting) it shrinks one step at a time. The tier draw happens before the window, so a shrinking
+  window changes the photo, not the share. The wall's 60 s cooldown still applies on top.
+- **Seeded.** The hub seeds from the exposure count and the day, so the order is the same from
+  one poll to the next until something goes up. The cloud wall seeds once per page load.
+- **The cloud feed.** It sent the newest 60 photos; a wall that picks for itself needs today's
+  photos and the earlier ones. It now sends today's newest 300 (`cloudTodayLimit`) and a sample
+  of 150 earlier ones (`cloudPastLimit`), drawn with the same age weights by weighted sampling
+  (`ln(u) / weight`, u from the photo id and the day), so the sample is the same all day (no photo
+  drops out mid-show) and changes at midnight.
+- **Settings are data.** Stored in the audited `wallLook` JSON (`priority`), no migration:
+  `POST /api/admin/settings {"wallPriority": {...}}`, strict (every field, range, step).
+  /admin → 설정 「미디어월 사진 순서」 has the six numbers (with the photo's time on screen), a
+  range check in words, 「기본값으로 되돌리기」 and a help section. Saving a background or the pace
+  keeps the priority, and saving the priority keeps them. The walls take it up at their next
+  poll (2 s display, 5 s public), with no reload.
+- **When a setting cannot be read.** A look stored before D125 has none: the defaults, and that
+  is not a fault. A stored field that is there but unreadable falls back to the last value that
+  worked in that server process, else its default, and /admin shows a red box naming it
+  (`priorityProblems`, read side only, never stored). On the wall, a feed without a priority or
+  with an unreadable one keeps the last one it had, else the defaults, and says so on the console.
+  The emergency switches are not part of this: if the settings cannot be read at all the feed
+  fails and the wall stops showing photos after its grace (fail closed, as before).
+- **Never by a setting.** A hidden or deleted photo is not in the feed and leaves the screen on
+  the next step; nothing in the priority can keep one.
+- **What changed in the tests.** F1–F6 (`tests/unit/rotation.test.ts`) pass unchanged with the
+  priority in the order (the simulated photos are all one evening's: round robin). F4 "even
+  counts" holds within today's photos only: earlier days' photos are a weighted draw by design.
+  The D92 half-life tests went with the half-life.
+
 ## D124 · Tall strips hang two to a place, up to eight photos at once (2026-11-28)
 
 User: "세로로 길쭉한 템플릿은 맥시멈 8개까지 올릴 수 있도록 개선 필요함". Each place on the line

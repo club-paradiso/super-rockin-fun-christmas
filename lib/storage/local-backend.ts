@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { defaultWallLook } from "@/config/wall-themes";
+import { DEFAULT_WALL_THEME, WALL_THEMES, defaultWallLook } from "@/config/wall-themes";
+import { normalizeLook } from "@/lib/wall/themes";
 import { normalizeCameraEngine } from "@/lib/camera-engine/settings";
 import { parseCameraEngineStatus } from "@/lib/camera-engine/status";
 import { createMemoryBackend, type MemoryBackend } from "./memory-backend";
@@ -106,7 +107,13 @@ class FileDb {
         wallForce: db.settings.wallForce ?? "auto",
         // Files written before D85/D86: the default background, and a wall that is not public.
         wallPublic: db.settings.wallPublic ?? false,
-        wallLook: db.settings.wallLook ?? defaultWallLook(),
+        // Read through the same rule as the database's (a look from before D125 gets the default
+        // priority; an unreadable field is reported to /admin, lib/wall/themes.ts).
+        wallLook: normalizeLook(
+          db.settings.wallLook ?? defaultWallLook(),
+          WALL_THEMES,
+          DEFAULT_WALL_THEME,
+        ),
         // Files written before D95: the default since 2026-11-25 (auto). A stored answer stays.
         moderationMode: db.settings.moderationMode ?? "auto",
         // Files written before looks: on, the default since 2026-11-25. A stored answer stays.

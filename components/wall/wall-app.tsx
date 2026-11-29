@@ -15,7 +15,7 @@ import {
   wallLayout,
   type Rect,
 } from "@/lib/wall/layout";
-import { ageWeight } from "@/lib/wall/rotation";
+import { PRIORITY_FIELDS, resolvePriority, type WallPriority } from "@/lib/wall/priority";
 import {
   emptySchedule,
   photosOnWall,
@@ -500,7 +500,20 @@ export function WallApp({
   // Scheduler tick.
   // Staff pace (D92). An older server that sends none keeps the built-in timing.
   const visibleMs = feed?.pace?.visibleMs ?? WALL_CONFIG.visibleMs;
-  const halfLifeMs = feed?.pace?.halfLifeMs ?? 0;
+  // Staff priority (D125): what the feed says; a missing or unreadable one keeps the last that
+  // worked, else the defaults, and says so on the console (never silently).
+  const lastPriority = useRef<WallPriority | null>(null);
+  const priority = useMemo(() => {
+    const resolved = resolvePriority(feed?.priority, lastPriority.current);
+    if (resolved.problems.length || (feed && !feed.priority))
+      console.warn(
+        "[wall] priority",
+        feed?.priority ? resolved.problems : "missing",
+        resolved.source,
+      );
+    if (!resolved.problems.length && feed?.priority) lastPriority.current = resolved.value;
+    return resolved.value;
+  }, [feed]);
   const taken = useMemo(
     () => new Map((feed?.photos ?? []).map((p) => [p.id, Date.parse(p.createdAt)])),
     [feed],
@@ -513,11 +526,14 @@ export function WallApp({
     pairable,
     ordering: feed?.ordering ?? "fair",
   } as const;
-  const latest = useRef({ ...pace, visibleMs, halfLifeMs, taken });
+  const latest = useRef({ ...pace, visibleMs, priority, taken });
   useEffect(() => {
-    latest.current = { ...pace, visibleMs, halfLifeMs, taken };
+    latest.current = { ...pace, visibleMs, priority, taken };
   });
+  // One seed per page load: two walls on the cloud do not show the same photos in step.
+  const seedRef = useRef(0);
   useEffect(() => {
+    seedRef.current = (Date.now() ^ Math.floor(Math.random() * 2 ** 31)) >>> 0;
     const id = setInterval(() => {
       const t = Date.now();
       setNow(t);
@@ -532,15 +548,9 @@ export function WallApp({
           showNow: latest.current.showNow,
           debut: latest.current.debut,
           pairable: latest.current.pairable,
-          sharesKey: latest.current.halfLifeMs,
-          weights: latest.current.halfLifeMs
-            ? new Map(
-                [...latest.current.taken].map(([id, at]) => [
-                  id,
-                  ageWeight(at, t, latest.current.halfLifeMs),
-                ]),
-              )
-            : undefined,
+          priority: latest.current.priority,
+          createdAt: latest.current.taken,
+          seed: seedRef.current,
         });
       });
     }, WALL_CONFIG.tickMs);
@@ -606,6 +616,8 @@ export function WallApp({
       data-fit-scale={plan ? plan.scale.toFixed(4) : ""}
       data-fit-coverage={plan ? plan.coverage.toFixed(4) : ""}
       data-wall-embed={embed ? "1" : undefined}
+      data-wall-show-ms={visibleMs}
+      data-wall-priority={PRIORITY_FIELDS.map((f) => priority[f]).join("/")}
       style={{ background: theme.fallbackColor }}
       className={`wall-stage relative h-dvh w-full overflow-hidden ${showFullscreenButton ? "cursor-default" : "cursor-none"}`}
       onDoubleClick={embed ? undefined : () => enterWallFullscreen()}
