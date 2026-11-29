@@ -835,13 +835,13 @@ describe("보관: deleted 30 days after the event, screenshots included", () => 
     state(await service.attach({ token, data: new Uint8Array([0xff, 0xd8]) }));
     expect(objects.size).toBe(1);
 
-    setNow("2026-12-22T09:00:00+09:00");
+    setNow("2026-12-26T09:00:00+09:00");
     expect(await service.purge()).toEqual({ threads: 0, attachments: 0, failed: 0 });
-    setNow("2027-01-20T23:00:00+09:00");
+    setNow("2027-01-24T23:00:00+09:00");
     expect(await service.purge()).toEqual({ threads: 0, attachments: 0, failed: 0 });
     expect((await service.poll(token)).thread).not.toBeNull();
 
-    setNow("2027-01-21T00:05:00+09:00");
+    setNow("2027-01-25T00:05:00+09:00");
     expect(await service.purge()).toEqual({ threads: 1, attachments: 1, failed: 0 });
     expect(objects.size).toBe(0);
     expect((await service.poll(token)).thread).toBeNull();

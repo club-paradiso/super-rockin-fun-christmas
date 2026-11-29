@@ -122,16 +122,17 @@ describe("staffed hours and retention dates (Asia/Seoul)", () => {
     expect(staffedNow(kst("2026-11-30T17:59:00"))).toBe(false);
     expect(staffedNow(kst("2026-11-29T19:00:00"))).toBe(false); // Sunday
     expect(staffedNow(kst("2026-11-27T19:00:00"))).toBe(false); // before the event
-    expect(staffedNow(kst("2026-12-21T19:00:00"))).toBe(true); // last day, a Monday
-    expect(staffedNow(kst("2026-12-22T19:00:00"))).toBe(false);
+    expect(staffedNow(kst("2026-12-21T19:00:00"))).toBe(true); // a Monday inside the event
+    expect(staffedNow(kst("2026-12-25T19:00:00"))).toBe(true); // last day, a Friday
+    expect(staffedNow(kst("2026-12-26T19:00:00"))).toBe(false);
   });
 
   it("nothing is deleted until 30 days after the event; then 30 days after the last message", () => {
-    expect(eventEnd().toISOString()).toBe("2026-12-21T15:00:00.000Z");
+    expect(eventEnd().toISOString()).toBe("2026-12-25T15:00:00.000Z");
     expect(purgeBefore(kst("2026-12-25T12:00:00"))).toBeNull();
-    expect(purgeBefore(kst("2027-01-20T23:59:59"))).toBeNull();
-    // 2027-01-21 00:00 KST: everything from the event is at least 30 days old.
-    expect(purgeBefore(kst("2027-01-21T00:00:00"))?.toISOString()).toBe(eventEnd().toISOString());
+    expect(purgeBefore(kst("2027-01-24T23:59:59"))).toBeNull();
+    // 2027-01-25 00:00 KST: everything from the event is at least 30 days old.
+    expect(purgeBefore(kst("2027-01-25T00:00:00"))?.toISOString()).toBe(eventEnd().toISOString());
     expect(purgeBefore(kst("2027-02-10T00:00:00"))?.toISOString()).toBe("2027-01-10T15:00:00.000Z");
   });
 

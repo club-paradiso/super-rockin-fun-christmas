@@ -2,7 +2,7 @@
  * 문의 채팅 (/help) knobs. Change here, not inside components or routes.
  *
  * The event dates and the staffed hours below are the organiser's own numbers (the brief of
- * 2026-11-29: CHRISTMAS VILLAGE 2026, 2026-11-28 to 2026-12-21, booth and wall 18:00 to 21:00
+ * 2026-11-29: CHRISTMAS VILLAGE 2026, 2026-11-28 to 2026-12-25 (end moved from 12-21 by the organiser on 2026-11-29), booth and wall 18:00 to 21:00
  * every day but Sunday, Asia/Seoul). Nothing else in this repository states them: the wall's
  * opening hours are a staff setting with no default (lib/wall/hours.ts). They decide two things
  * only: the "답변이 늦을 수 있어요" line outside staffed hours, and when chat records are deleted.
@@ -13,7 +13,7 @@ export const INQUIRY_CONFIG = {
   event: {
     /** First and last day, as calendar days in `timeZone`. */
     start: "2026-11-28",
-    end: "2026-12-21",
+    end: "2026-12-25",
   },
   /** When staff are at the booth and answer quickly. Outside it the page says answers are slow. */
   staffed: {

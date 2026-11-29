@@ -602,7 +602,8 @@ looks:measure`). `/looks` is the comparison
   in 문의하기: never write one from memory. A fact that changes after a database was seeded goes
   in the seed AND a data migration over unedited rows (`updated_by = 'seed'`), held together by
   `tests/unit/inquiry-faq-facts.test.ts` (2026-11-29: no cost, the booth is on B1 of 제주성안교회
-  beside the dining hall, and 「내 사진으로 참여하기」 was abolished: no FAQ entry names it). A typed question goes, in this order, through
+  beside the dining hall, 「내 사진으로 참여하기」 was abolished: no FAQ entry names it, and the event
+  runs to 12-25, not 12-21, `config/inquiry.ts` and migration `20261129120000`). A typed question goes, in this order, through
   `lib/inquiry/service.ts`: abuse/spam refused and not stored (`filter.ts`), per-conversation
   limits, the words that always call a person (photo removal, personal data, complaint, broken ·
   lost · hurt: decided on the server before any model is asked), then the model. The model's
