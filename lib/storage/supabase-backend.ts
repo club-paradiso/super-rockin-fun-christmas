@@ -44,7 +44,7 @@ import { AI_REVIEW_STATES, MODERATION_STATES } from "./types";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { normalizeLook } from "@/lib/wall/themes";
 import { normalizeCameraEngine } from "@/lib/camera-engine/settings";
-import { normalizeWallRotation } from "@/lib/wall/rotation-settings";
+import { readReviewAlertMinutes } from "@/config/notify";
 import { parseCameraEngineStatus } from "@/lib/camera-engine/status";
 import type { VideoMime } from "@/lib/video/format";
 
@@ -142,11 +142,6 @@ const toCode = (r: Row): EnrollmentCodeRow => ({
   usedKioskId: (r.used_kiosk_id as string | null) ?? null,
 });
 
-function rotationFrom(raw: unknown) {
-  const { value, problem } = normalizeWallRotation(raw);
-  return { wallRotation: value, wallRotationProblem: problem };
-}
-
 const toSettings = (r: Row): EventSettings => ({
   pauseSubmissions: r.pause_submissions as boolean,
   pauseWall: r.pause_wall as boolean,
@@ -166,8 +161,8 @@ const toSettings = (r: Row): EventSettings => ({
   mobileUpload: r.mobile_upload === true,
   // Absent before the camera-engine migration, or null: the defaults (mode off).
   cameraEngine: normalizeCameraEngine(r.camera_engine),
-  // Absent before the wall-rotation migration, or null: the defaults.
-  ...rotationFrom(r.wall_rotation),
+  // Absent before the review-alerts migration: the default.
+  reviewAlertMinutes: readReviewAlertMinutes(r.review_alert_minutes),
   updatedAt: iso(r.updated_at)!,
   updatedBy: (r.updated_by as string | null) ?? null,
 });
@@ -570,7 +565,7 @@ class SupabaseSettingsRepository implements SettingsRepository {
   async update(patch: SettingsPatch, staffUserId: string) {
     // Looks have their own audited function (its own migration), so the call below keeps the
     // signature that exists with or without that migration.
-    const { photoLooks, mobileUpload, cameraEngine, wallRotation, ...rest } = patch;
+    const { photoLooks, mobileUpload, cameraEngine, reviewAlertMinutes, ...rest } = patch;
     let changed: Row[] | null = null;
     if (photoLooks !== undefined) {
       changed = await rpcRows(this.db, "ftl_settings_set_looks", {
@@ -592,10 +587,10 @@ class SupabaseSettingsRepository implements SettingsRepository {
         p_actor_id: staffUserId,
       });
     }
-    // The wall's priority rules too (migration 20261129090000).
-    if (wallRotation !== undefined) {
-      changed = await rpcRows(this.db, "ftl_settings_set_wall_rotation", {
-        p_value: wallRotation,
+    // The review-alert wait too (migration 20261129091000).
+    if (reviewAlertMinutes !== undefined) {
+      changed = await rpcRows(this.db, "ftl_settings_set_review_alert_minutes", {
+        p_minutes: reviewAlertMinutes,
         p_actor_id: staffUserId,
       });
     }

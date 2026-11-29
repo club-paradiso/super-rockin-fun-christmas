@@ -405,106 +405,6 @@ test("a photo just approved goes up at once, even on a full wall (D121)", async 
   await page.close();
 });
 
-test("a photo hidden while it is on the wall leaves at once, and never comes back (2026-11-29)", async () => {
-  test.setTimeout(120_000);
-  const page = await wallCtx.newPage();
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto("/wall?canvas=1920x1080");
-  const first = page.getByTestId("wall-photo").first();
-  await expect(first).toBeVisible({ timeout: 30_000 });
-  const id = (await first.getAttribute("data-photo-id"))!;
-  const res = await staff.request.post(`/api/admin/photos/${id}/moderate`, {
-    data: { action: "hide" },
-    headers: { origin: ORIGIN },
-  });
-  expect(res.status(), await res.text()).toBe(200);
-  const hiddenAt = Date.now();
-  const photo = page.locator(`[data-testid="wall-photo"][data-photo-id="${id}"]`);
-  await expect(photo).toHaveCount(0, { timeout: 8_000 });
-  console.log(`hidden → off the wall: ${Date.now() - hiddenAt} ms`);
-  // Watch long enough for the slot to turn over: it never returns.
-  for (let i = 0; i < 10; i++) {
-    await page.waitForTimeout(1_000);
-    expect(await photo.count()).toBe(0);
-  }
-  // Put it back for the tests after this one.
-  const back = await staff.request.post(`/api/admin/photos/${id}/moderate`, {
-    data: { action: "unhide" },
-    headers: { origin: ORIGIN },
-  });
-  expect(back.status(), await back.text()).toBe(200);
-  await page.close();
-});
-
-test("a change to 미디어월 송출 순서 reaches a running wall without a reload (2026-11-29)", async () => {
-  test.setTimeout(120_000);
-  const page = await wallCtx.newPage();
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto("/wall?canvas=1920x1080");
-  await expect(page.getByTestId("wall-photo").first()).toBeVisible({ timeout: 30_000 });
-  let reloaded = false;
-  page.on("framenavigated", (f) => {
-    if (f === page.mainFrame()) reloaded = true;
-  });
-  const set = (showSeconds: number, todayRatio: number) =>
-    staff.request.post("/api/admin/settings", {
-      data: {
-        wallRotation: {
-          todayRatio,
-          minTodayCount: 15,
-          newPhotoGuaranteedShows: 2,
-          noRepeatWindow: 10,
-          recencyHalfLifeDays: 3,
-          renotifyMinutes: 5,
-        },
-        wallPace: { showSeconds, halfLifeMinutes: 0 },
-      },
-      headers: { origin: ORIGIN },
-    });
-  expect((await set(5, 40)).status()).toBe(200);
-  // The wall's own copy of the rules, read from the page (the feed it last took).
-  await expect
-    .poll(
-      async () => {
-        const feed = await page.request.get("/api/wall/feed");
-        const body = (await feed.json()) as { rotation: { todayRatio: number } };
-        return body.rotation.todayRatio;
-      },
-      { timeout: 10_000 },
-    )
-    .toBe(40);
-  // A photo that goes up now stays about 5 s (plus its entrance and exit), not the default 14 s.
-  const before = new Set(
-    await page
-      .getByTestId("wall-photo")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("data-photo-id"))),
-  );
-  let fresh: string | null = null;
-  await expect
-    .poll(
-      async () => {
-        const ids = await page
-          .getByTestId("wall-photo")
-          .evaluateAll((els) => els.map((e) => e.getAttribute("data-photo-id")));
-        fresh = ids.find((x) => x && !before.has(x)) ?? null;
-        return fresh;
-      },
-      { timeout: 40_000, intervals: [250] },
-    )
-    .not.toBeNull();
-  const upAt = Date.now();
-  await expect(page.locator(`[data-testid="wall-photo"][data-photo-id="${fresh}"]`)).toHaveCount(
-    0,
-    { timeout: 12_000 },
-  );
-  const stayed = Date.now() - upAt;
-  console.log(`after the change a photo stayed ${stayed} ms (5 s setting, default 14 s)`);
-  expect(stayed).toBeLessThan(12_000);
-  expect(reloaded).toBe(false);
-  expect((await set(14, 70)).status()).toBe(200);
-  await page.close();
-});
-
 test("tall strips hang two to a place, at most eight at once (2026-11-28)", async () => {
   test.setTimeout(120_000);
   const page = await wallCtx.newPage();
@@ -536,5 +436,85 @@ test("tall strips hang two to a place, at most eight at once (2026-11-28)", asyn
   }
   if (process.env.PAIR_SHOT)
     await page.screenshot({ path: process.env.PAIR_SHOT, type: "jpeg", quality: 85 });
+  await page.close();
+});
+
+test("D125: new photo up at once, hidden it leaves at once, and staff settings reach the open wall without a reload", async () => {
+  test.setTimeout(240_000);
+  const page = await wallCtx.newPage();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/wall?canvas=1920x1080");
+  await expect(page.getByTestId("wall-photo").first()).toBeVisible({ timeout: 30_000 });
+  // A mark on this page load: a reload would wipe it.
+  await page.evaluate(() => ((window as unknown as { __sameLoad: number }).__sameLoad = 1));
+  const wall = page.getByTestId("wall");
+  await expect(wall).toHaveAttribute("data-wall-priority", "70/15/2/10/3");
+  await expect(wall).toHaveAttribute("data-wall-show-ms", "14000");
+
+  // 1) Published → on the wall at once.
+  const sessionId = randomUUID();
+  const up = await kiosk.request.post("/api/photos", {
+    data: await syntheticStrip(77),
+    headers: {
+      "content-type": "image/jpeg",
+      "x-session-id": sessionId,
+      "x-frame-id": "navy-strip",
+      origin: ORIGIN,
+    },
+  });
+  expect(up.status()).toBe(201);
+  const consent = await kiosk.request.post("/api/photos/consent", {
+    data: { sessionId, consent: true },
+    headers: { origin: ORIGIN },
+  });
+  expect(consent.status()).toBe(200);
+  await approve(staff.request, sessionId);
+  const approvedAt = Date.now();
+  const id = await photoIdForSession(sessionId);
+  const photo = page.locator(`[data-testid="wall-photo"][data-photo-id="${id}"]`);
+  await expect(photo).toBeVisible({ timeout: 15_000 });
+  console.log(`D125 approved → on the wall: ${Date.now() - approvedAt} ms`);
+
+  // 2) Hidden while on screen → off the wall within a poll (2 s) and a step.
+  const hide = await staff.request.post(`/api/admin/photos/${id}/moderate`, {
+    data: { action: "hide" },
+    headers: { origin: ORIGIN },
+  });
+  expect(hide.status(), await hide.text()).toBe(200);
+  const hiddenAt = Date.now();
+  await expect(photo).toHaveCount(0, { timeout: 5_000 });
+  console.log(`D125 hidden → off the wall: ${Date.now() - hiddenAt} ms`);
+
+  // 3) Staff change the order and the pace in /admin → 설정; the open wall follows.
+  await staff.goto("/admin/settings");
+  const form = staff.getByTestId("wall-priority");
+  await expect(form.getByTestId("wall-priority-todayRatio")).toHaveValue("70");
+  await form.getByTestId("wall-priority-todayRatio").fill("150");
+  await expect(form.getByTestId("wall-priority-todayRatio-error")).toContainText("0부터 100까지");
+  await expect(form.getByTestId("wall-priority-save")).toBeDisabled();
+  await form.getByTestId("wall-priority-todayRatio").fill("85");
+  await form.getByTestId("wall-priority-showSeconds").fill("8");
+  await form.getByTestId("wall-priority-save").click();
+  await expect(form.getByTestId("wall-priority-message")).toContainText("저장했어요");
+  await expect(wall).toHaveAttribute("data-wall-priority", "85/15/2/10/3", { timeout: 10_000 });
+  await expect(wall).toHaveAttribute("data-wall-show-ms", "8000");
+  // A photo that goes up now stays the new time: ENTER → EXIT in about 8 s, not 14.
+  const fresh = page.locator('[data-testid="wall-photo"][data-phase="ENTER"]').first();
+  const timed = await fresh.getAttribute("data-photo-id", { timeout: 30_000 });
+  const t0 = Date.now();
+  await expect(
+    page.locator(`[data-testid="wall-photo"][data-photo-id="${timed}"]`),
+  ).toHaveAttribute("data-phase", "EXIT", { timeout: 20_000 });
+  const stayed = Date.now() - t0;
+  console.log(`D125 a photo went up after the change and stayed ${stayed} ms`);
+  expect(stayed).toBeLessThan(13_000);
+  expect(await page.evaluate(() => (window as unknown as { __sameLoad?: number }).__sameLoad)).toBe(
+    1,
+  );
+
+  await form.getByTestId("wall-priority-reset").click();
+  await expect(form.getByTestId("wall-priority-message")).toContainText("저장했어요");
+  await expect(wall).toHaveAttribute("data-wall-priority", "70/15/2/10/3", { timeout: 10_000 });
+  await expect(wall).toHaveAttribute("data-wall-show-ms", "14000");
   await page.close();
 });

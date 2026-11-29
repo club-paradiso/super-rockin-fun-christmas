@@ -44,7 +44,7 @@ import type {
 } from "./types";
 import { defaultWallLook } from "@/config/wall-themes";
 import { defaultCameraEngine } from "@/lib/camera-engine/settings";
-import { DEFAULT_WALL_ROTATION } from "@/lib/wall/rotation-settings";
+import { REVIEW_ALERT_MINUTES } from "@/config/notify";
 import { isPublicWallEligible, isWallEligible } from "@/lib/ops/moderation";
 import { AI_REVIEW_STATES, MODERATION_STATES } from "./types";
 
@@ -675,8 +675,8 @@ export class MemorySettingsRepository implements SettingsRepository {
     // Off until it has been checked on the real tablet (docs/CAMERA_ENGINE.md).
     cameraEngine: defaultCameraEngine(),
     // The wall's priority rules (2026-11-29): the defaults until staff change them.
-    wallRotation: { ...DEFAULT_WALL_ROTATION },
-    wallRotationProblem: null,
+    // Review alerts (lib/notify): again after five minutes until staff change it.
+    reviewAlertMinutes: REVIEW_ALERT_MINUTES.default,
     updatedAt: now(),
     updatedBy: null,
   };
@@ -689,7 +689,6 @@ export class MemorySettingsRepository implements SettingsRepository {
     return {
       ...this.value,
       cameraEngine: { ...this.value.cameraEngine },
-      wallRotation: { ...this.value.wallRotation },
     };
   }
   async update(patch: SettingsPatch, staffUserId: string) {
@@ -707,7 +706,7 @@ export class MemorySettingsRepository implements SettingsRepository {
         photo_looks: s.photoLooks,
         mobile_upload: s.mobileUpload,
         camera_engine: s.cameraEngine,
-        wall_rotation: s.wallRotation,
+        review_alert_minutes: s.reviewAlertMinutes,
       });
     this.value = {
       pauseSubmissions: patch.pauseSubmissions ?? before.pauseSubmissions,
@@ -726,9 +725,7 @@ export class MemorySettingsRepository implements SettingsRepository {
       photoLooks: patch.photoLooks ?? before.photoLooks,
       mobileUpload: patch.mobileUpload ?? before.mobileUpload,
       cameraEngine: patch.cameraEngine ? { ...patch.cameraEngine } : before.cameraEngine,
-      wallRotation: patch.wallRotation ? { ...patch.wallRotation } : before.wallRotation,
-      // A value staff save is valid (checked on the way in): no stored problem any more.
-      wallRotationProblem: patch.wallRotation ? null : before.wallRotationProblem,
+      reviewAlertMinutes: patch.reviewAlertMinutes ?? before.reviewAlertMinutes,
       updatedAt: now(),
       updatedBy: staffUserId,
     };

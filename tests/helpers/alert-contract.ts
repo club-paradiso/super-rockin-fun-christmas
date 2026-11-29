@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WALL_ROTATION } from "@/lib/wall/rotation-settings";
+import { REVIEW_ALERT_MINUTES } from "@/config/notify";
 import { PhotoService } from "@/lib/storage/photo-service";
 import type { StorageBackend } from "@/lib/storage/types";
 import { JPEG, uuid } from "./images";
 
 /**
- * The 2026-11-29 storage on every backend: the wall's priority rules (audited, kept) and the
+ * The 2026-11-29 storage on every backend: the review-alert wait (audited, kept) and the
  * review-alert record (one sender per photo, success and failure, status). Memory and local files
  * in the unit run; the real Supabase adapter (PostgREST + the SQL functions) in the CI run.
  */
@@ -13,19 +13,21 @@ export function alertContract(
   name: string,
   make: () => Promise<{ backend: StorageBackend; staffId: string }>,
 ) {
-  describe(`wall rules + review alerts (${name})`, () => {
-    it("the rules default, are stored, audited and read back", async () => {
+  describe(`review alerts (${name})`, () => {
+    it("the alert wait defaults to 5 minutes, is stored, audited and read back", async () => {
       const { backend, staffId } = await make();
-      const before = await backend.settings.get();
-      expect(before.wallRotationProblem).toBeNull();
-      const next = { ...DEFAULT_WALL_ROTATION, todayRatio: 55, noRepeatWindow: 3 };
-      expect((await backend.settings.update({ wallRotation: next }, staffId)).wallRotation).toEqual(
-        next,
-      );
-      expect((await backend.settings.get()).wallRotation).toEqual(next);
+      expect((await backend.settings.get()).reviewAlertMinutes).toBe(REVIEW_ALERT_MINUTES.default);
+      expect(
+        (await backend.settings.update({ reviewAlertMinutes: 12 }, staffId)).reviewAlertMinutes,
+      ).toBe(12);
+      expect((await backend.settings.get()).reviewAlertMinutes).toBe(12);
       const [last] = await backend.audit.list({ subjectType: "settings", limit: 1 });
       expect(last).toMatchObject({ action: "update_settings", actorId: staffId });
-      await backend.settings.update({ wallRotation: DEFAULT_WALL_ROTATION }, staffId);
+      // Another setting leaves it alone.
+      expect(
+        (await backend.settings.update({ pauseWall: false }, staffId)).reviewAlertMinutes,
+      ).toBe(12);
+      await backend.settings.update({ reviewAlertMinutes: REVIEW_ALERT_MINUTES.default }, staffId);
     });
 
     it("one sender per photo; sends and failures are recorded; status reports the latest", async () => {

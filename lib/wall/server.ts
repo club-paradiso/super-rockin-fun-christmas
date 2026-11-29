@@ -3,14 +3,13 @@ import { WALL_CONFIG } from "@/config/wall";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
 import { wallOpen } from "./hours";
-import { debutIds } from "./rotation";
+import type { WallPriority } from "./priority";
+import { cloudFeedPhotos, debutIds, feedSize, rotationOrder } from "./rotation";
 import type { WallAudience, WallFeed } from "./states";
-import { activeThemeId, normalizeLook } from "./themes";
+import { activeThemeId, normalizeLook, type WallLook } from "./themes";
 
 /** Upper bound on eligible photos read per poll (the event expects ~5,000 in total). */
 const MAX_ELIGIBLE = 20_000;
-
-const PRIORITY_FEED_LIMIT = WALL_CONFIG.priorityFeedLimit;
 
 /**
  * The wall's view of the world. Emergency switches are applied here, on the server, so a paused
@@ -37,13 +36,14 @@ export async function wallFeed(
   const settings = await backend.settings.get();
   const now = new Date();
   const look = normalizeLook(settings.wallLook, WALL_THEMES, DEFAULT_WALL_THEME);
-  const pace = { visibleMs: look.showSeconds * 1000, halfLifeMs: look.halfLifeMinutes * 60_000 };
+  const pace = { visibleMs: look.showSeconds * 1000 };
+  const priority = appliedPriority(look);
   const base = {
     audience,
     theme: activeThemeId(look, now.getTime()),
     pace,
-    ordering: "priority" as const,
-    rotation: settings.wallRotation,
+    priority,
+    ordering: "fair" as const,
     photos: [],
     showNow: [],
     debut: [],
@@ -54,16 +54,18 @@ export async function wallFeed(
   if (!hours.open) return { ...base, mode: "closed", opensAt: hours.opensAt };
   const publicOnly = audience === "public";
   // Public wall switched off: the address still shows the scene, with no photos.
-  if (publicOnly && !settings.wallPublic) return { ...base, mode: "live" };
+  if (publicOnly && !settings.wallPublic) return { ...base, mode: "live", ordering: "newest" };
 
   if (publicOnly) {
-    const photos = (await getPhotoService().wallPhotos(MAX_ELIGIBLE, true)).slice(
-      0,
-      PRIORITY_FEED_LIMIT,
+    const photos = cloudFeedPhotos(
+      await getPhotoService().wallPhotos(MAX_ELIGIBLE, true),
+      now.getTime(),
+      priority,
     );
     return {
       ...base,
       mode: "live",
+      ordering: "newest",
       photos,
       debut: debutIds(photos, null, now.getTime(), WALL_CONFIG.debutWindowMs),
     };
@@ -85,22 +87,60 @@ export async function wallFeed(
     return ids.map((id) => byId.get(id)!);
   };
 
-  // Show-now requests and the exposure log are the hub's (the cloud keeps neither, D52).
+  if (!exposures) {
+    const photos = withOnWall(cloudFeedPhotos(eligible, now.getTime(), priority).map((p) => p.id));
+    return {
+      ...base,
+      mode: "live",
+      ordering: "newest",
+      photos,
+      showNow: [],
+      debut: debutIds(photos, null, now.getTime(), WALL_CONFIG.debutWindowMs),
+    };
+  }
   const showNow = queue.map((r) => r.photoId).filter((id) => byId.has(id));
-  const exposureMap = exposures ? new Map(exposures.map((e) => [e.photoId, e])) : null;
-  // Candidates, newest first; a show-now photo is always among them.
-  const ids = eligible.slice(0, PRIORITY_FEED_LIMIT).map((p) => p.id);
-  const listed = new Set(ids);
-  for (const id of showNow) if (!listed.has(id)) ids.push(id);
-  const photos = withOnWall(ids);
-  void slots;
+  const exposureMap = new Map(exposures.map((e) => [e.photoId, e]));
+  const order = rotationOrder({
+    eligible,
+    exposures: exposureMap,
+    showNow,
+    nowMs: now.getTime(),
+    debutWindowMs: WALL_CONFIG.debutWindowMs,
+    priority,
+    limit: feedSize(slots),
+  });
+  const photos = withOnWall(order.slice(0, feedSize(slots)));
   return {
     ...base,
     mode: "live",
+    ordering: "fair",
     photos,
     showNow,
     debut: debutIds(photos, exposureMap, now.getTime(), WALL_CONFIG.debutWindowMs),
   };
+}
+
+/**
+ * The last priority that was read without a fault, in this server process. A stored field that
+ * cannot be read takes its value from here before falling back to the default (D125); /admin
+ * shows the fault either way (`priorityProblems`).
+ */
+let lastGoodPriority: WallPriority | null = null;
+
+export function appliedPriority(look: WallLook): WallPriority {
+  const problems = look.priorityProblems ?? [];
+  if (!problems.length) {
+    lastGoodPriority = { ...look.priority };
+    return look.priority;
+  }
+  const value = { ...look.priority };
+  if (lastGoodPriority) for (const f of problems) value[f] = lastGoodPriority[f];
+  return value;
+}
+
+/** Tests only: forget the last good priority. */
+export function resetLastGoodPriority() {
+  lastGoodPriority = null;
 }
 
 /** Image bytes for the wall, or null when the wall is not live or the photo is not eligible. */

@@ -1,7 +1,6 @@
 import type { CameraEngineSettings } from "@/lib/camera-engine/settings";
 import type { CameraEngineStatus } from "@/lib/camera-engine/status";
 import type { VideoMime } from "@/lib/video/format";
-import type { WallRotation } from "@/lib/wall/rotation-settings";
 import type { WallLook } from "@/lib/wall/themes";
 
 /**
@@ -373,12 +372,11 @@ export interface EventSettings {
    */
   cameraEngine: CameraEngineSettings;
   /**
-   * The wall's priority rules and the review-alert pace (lib/wall/rotation-settings.ts,
-   * 2026-11-29). Read leniently: a damaged stored value reads as the defaults.
+   * Review alerts (lib/notify, 2026-11-29): a photo still waiting for a person is announced to
+   * the staff chat again after this many minutes (`REVIEW_ALERT_MINUTES`). Read leniently: a
+   * stored value out of range reads as the default.
    */
-  wallRotation: WallRotation;
-  /** Set when the stored `wallRotation` was damaged and defaults are in use. Never written. */
-  wallRotationProblem: string | null;
+  reviewAlertMinutes: number;
   updatedAt: string;
   updatedBy: string | null;
 }
@@ -397,7 +395,7 @@ export type SettingsPatch = Partial<
     | "photoLooks"
     | "mobileUpload"
     | "cameraEngine"
-    | "wallRotation"
+    | "reviewAlertMinutes"
   >
 >;
 

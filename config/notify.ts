@@ -1,3 +1,20 @@
+/**
+ * The staff setting 「검수 재알림 대기 시간」 (settings.reviewAlertMinutes): minutes before a photo
+ * still waiting for a person is announced again.
+ */
+export const REVIEW_ALERT_MINUTES = { min: 1, max: 120, default: 5 } as const;
+
+/** A stored value read leniently: anything that is not a whole number in range is the default. */
+export function readReviewAlertMinutes(raw: unknown): number {
+  const n = typeof raw === "string" ? Number(raw) : raw;
+  return typeof n === "number" &&
+    Number.isInteger(n) &&
+    n >= REVIEW_ALERT_MINUTES.min &&
+    n <= REVIEW_ALERT_MINUTES.max
+    ? n
+    : REVIEW_ALERT_MINUTES.default;
+}
+
 /** Review alerts (lib/notify). Change here, not inside the code. Staff set the reminder pace. */
 export const NOTIFY_CONFIG = {
   /** One Telegram request may take this long. */

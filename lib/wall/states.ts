@@ -1,4 +1,4 @@
-import type { WallRotation } from "./rotation-settings";
+import type { WallPriority } from "./priority";
 
 /**
  * Media-wall state model. Shared by the wall renderer (components/wall), the feed endpoint and
@@ -49,15 +49,10 @@ export interface WallFeed {
   /** The background on the wall right now (config/wall-themes.ts), in every mode (D85). */
   theme: string;
   /**
-   * `priority` (2026-11-29, every audience): `photos` are the candidates, newest first, and the
-   * wall picks with the three-tier rules of lib/wall/priority.ts from `rotation` and its own
-   * record of what it put up. `fair`: photos are in rotation order (lib/wall/rotation.ts); the
-   * wall takes the first usable one. `newest`: newest first, no server-side exposure history
-   * (cloud fallback, D52). The last two only come from an older server.
+   * `fair`: photos are in rotation order (lib/wall/rotation.ts); the wall takes the first usable
+   * one. `newest`: newest first, no server-side exposure history (cloud fallback, D52).
    */
-  ordering: "fair" | "newest" | "priority";
-  /** `priority` only: the staff rules (lib/wall/rotation-settings.ts). */
-  rotation?: WallRotation;
+  ordering: "fair" | "newest";
   photos: { id: string; frameId: string; createdAt: string }[];
   /** Staff asked for these now: the wall makes room for them at once. */
   showNow: string[];
@@ -66,8 +61,14 @@ export interface WallFeed {
    * them as soon as one it shows has been up a few seconds. Absent from an older server.
    */
   debut?: string[];
-  /** Staff pace settings (D92): how long a photo stays up, and the half-life (0 = off). */
-  pace: { visibleMs: number; halfLifeMs: number };
+  /** Staff pace setting (D92): how long a photo stays up. */
+  pace: { visibleMs: number };
+  /**
+   * Staff priority (D125, lib/wall/priority.ts). The hub has already applied it to a `fair`
+   * order; with `newest` the wall applies it itself. Absent from an older server: the wall keeps
+   * the last one it had, else the defaults.
+   */
+  priority?: WallPriority;
   /** `closed` only: when the wall opens again ("HH:MM"), if there are opening hours. */
   opensAt?: string | null;
 }

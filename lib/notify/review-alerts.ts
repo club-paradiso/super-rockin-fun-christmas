@@ -212,7 +212,7 @@ export class ReviewAlertService {
     if (firstOnly) return false;
     if (existing.sends > NOTIFY_CONFIG.maxReminders) return false;
     const settings = await this.backend.settings.get();
-    const every = settings.wallRotation.renotifyMinutes * 60_000;
+    const every = settings.reviewAlertMinutes * 60_000;
     return !!existing.lastSentAt && t - Date.parse(existing.lastSentAt) >= every;
   }
 

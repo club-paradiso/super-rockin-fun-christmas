@@ -97,24 +97,24 @@ beforeAll(async () => {
   for (let i = 0; i < feedSize(WALL_CONFIG.slots) + 4; i++) approved.push(await approvedPhoto());
 }, 60_000);
 
-describe("priority feed on the hub (2026-11-29)", () => {
-  it("lists every eligible photo newest first, with the staff rules, and nothing private", async () => {
+describe("fair feed on the hub", () => {
+  it("is ordered, capped at the feed size, and starts with the oldest never-shown photo", async () => {
     const f = await feed();
     expect(f.mode).toBe("live");
-    expect(f.ordering).toBe("priority");
-    expect(f.rotation).toMatchObject({ todayRatio: 70, newPhotoGuaranteedShows: 2 });
-    expect(f.photos.length).toBeLessThanOrEqual(WALL_CONFIG.priorityFeedLimit);
-    expect(f.photos.map((p) => p.id)).toEqual([...approved].reverse());
+    expect(f.ordering).toBe("fair");
+    expect(f.photos).toHaveLength(feedSize(WALL_CONFIG.slots));
+    expect(f.photos.map((p) => p.id)).toEqual(approved.slice(0, f.photos.length));
     expect(JSON.stringify(f)).not.toMatch(/objectPath|tokenHash|kioskId|\.jpg/);
   });
 
-  it("a reported photo stays a candidate (the wall decides the order), and stays listed on screen", async () => {
+  it("a reported photo moves to the back, but stays listed while it is on screen", async () => {
     const first = approved[0]!;
     expect((await report([first], [first])).status).toBe(200);
     const moved = await feed();
-    expect(moved.photos.map((p) => p.id)).toContain(first);
+    expect(moved.photos.map((p) => p.id)).not.toContain(first);
+    expect(moved.photos[0]!.id).toBe(approved[1]);
     const kept = await feed([first]);
-    expect(kept.photos.map((p) => p.id)).toContain(first);
+    expect(kept.photos.at(-1)!.id).toBe(first);
   });
 
   it("on-screen ids that are not eligible are never echoed back", async () => {

@@ -264,10 +264,14 @@ looks:measure`). `/looks` is the comparison
   plan covers) of the screen (`fitChoices`, `tests/unit/wall-fit.test.ts`).
   Whether any of this works in Millumin is a person's check on that Mac, never claimed from a
   Chromium run.
-- **The wall's pace is a staff setting** (D92): `showSeconds` and `halfLifeMinutes` live inside the
-  audited `wallLook`, reach the wall as the feed's `pace`, and are changed with
-  `{"wallPace"}` (saving a background keeps them). Since the priority order (D125) the D92
-  half-life no longer orders anything (the form keeps it as stored); `recencyHalfLifeDays` does.
+- **The wall's pace and order are staff settings** (D92, D125): `showSeconds` and `priority`
+  (`lib/wall/priority.ts`: `todayRatio`, `minTodayCount`, `newPhotoShows`, `noRepeatWindow`,
+  `halfLifeDays`) live inside the audited `wallLook`, reach the wall as the feed's `pace` and
+  `priority`, and are changed with `{"wallPace"}` / `{"wallPriority"}` (each form keeps what it
+  does not send). The priority only changes which eligible photo comes up next; it never removes
+  one and can never keep a hidden or deleted photo up. A stored field that cannot be read falls
+  back to the last good value, else the default, and /admin shows it (`priorityProblems`, never
+  stored); never silently. D92's half-life in minutes is gone (D125).
 - **The phone page goes in the booth's order** (D103): frame first, then exactly as many photos
   as it holds in tap order, then the booth's yes/no wall question with equal weight. "No" sends
   nothing and both answers can save the framed picture on the phone. Never make the wall answer a
@@ -532,6 +536,19 @@ looks:measure`). `/looks` is the comparison
   person's measurement, never a desktop number.
 - **The O of SHALOM holds the star** (D77) on screen (`components/brand.tsx`) and in every frame
   lockup SVG (`id="o-star"`, checked in `tests/unit/frames.test.ts`).
+- **Review alerts go to Telegram from the server** (D126, 2026-11-29, a user request, `lib/notify`):
+  `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (server-only; never in code, logs, tests or PRs; a
+  wrong value turns alerts off with a `telegramProblem` on /admin, never a `ConfigError`). A photo
+  waiting for a person (PENDING, consent, not QUEUED) is sent at once (the AI's `onHandedToPerson`,
+  or `requestAiReview` when no AI will look) and again every `settings.reviewAlertMinutes`
+  (audited through `ftl_settings_set_review_alert_minutes`, migration `20261129091000`) while
+  nobody handles it (`sweepReviewAlertsSoon` on heartbeats, wall polls, the overview and the AI
+  cron; at most `NOTIFY_CONFIG.maxReminders`). The staff preview JPEG goes to Telegram with the
+  time, the AI's codes in Korean and links to `/admin/review/<id>` (login required, `safeNextPath`
+  brings the person back; opening it changes nothing). `ReviewAlertRepository.claim` gives one
+  sender per photo; failures are codes (`http_401`, `timeout`, …), stored and shown on /admin,
+  never Telegram's text and never silent. Sending can never change a photo. Route names keep
+  clear of "ai" and "review" (`/api/admin/telegram/test`).
 - **Remote Camera is a camera provider, not a second booth** (D100, `docs/REMOTE_CAMERA.md`).
   `RemoteCamera` is one more `CameraProvider`, chosen only by `?camera=remote` or
   `NEXT_PUBLIC_CAMERA_MODE=remote`; the state machine, countdown, compositing, consent and
@@ -546,35 +563,11 @@ looks:measure`). `/looks` is the comparison
   page needs https and no microphone (`audio:false`). `REMOTE_CAMERA_DISABLED=1` turns every route
   into a 404. Route names must not contain "ai" or "review" (`tests/unit/ai-api.test.ts` guards that:
   hence `/link`, not `/pair`).
-- **The wall's order is three tiers, a pure function, on the wall** (D125, 2026-11-29, a user
-  request): `planWall` in `lib/wall/priority.ts` (photos, time, staff rules, the wall's own turn
-  record, a seeded random source → the next photos). New (posted within `debutWindowMs`, fewer
-  than `newPhotoGuaranteedShows` turns) first; then today's photos (Asia/Seoul day, switching at
-  midnight) about `todayRatio` %, scaled down below `minTodayCount`; then earlier photos weighted
-  by `recencyHalfLifeDays`; never within the last `noRepeatWindow` turns (shrinks when there are
-  few photos). The rules are `settings.wallRotation` (`lib/wall/rotation-settings.ts`, audited
-  through `ftl_settings_set_wall_rotation`, migration `20261129090000`; strict on the way in,
-  lenient with a `wallRotationProblem` shown to staff on the way out), sent with every feed
-  (`ordering: "priority"`, `rotation`); the wall keeps the last good rules when a feed lacks them.
-  The feed sends candidates' ids, frames and times (`WALL_CONFIG.priorityFeedLimit`), and the wall
-  downloads only the images it plans to show next (never every candidate). Its turn record lives
-  in the schedule (`history`) and, as a convenience, in `localStorage` (`lib/wall/memory.ts`).
-  **Fail closed, with no setting that can widen it**: only feed photos (approved, consented, not
-  hidden or deleted) are ever planned, and a photo that leaves the feed leaves the screen on the
-  next tick. Keep `tests/unit/wall-priority.test.ts` green. `rotationOrder`
-  (`lib/wall/rotation.ts`) is the earlier hub order, kept for its F1–F6 tests and the debut list.
-- **Review alerts go to Telegram from the server** (2026-11-29, a user request, `lib/notify`):
-  `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (server-only; never in code, logs, tests or PRs; a
-  wrong value turns alerts off with a `telegramProblem` on /admin, never a `ConfigError`). A photo
-  waiting for a person (PENDING, consent, not QUEUED) is sent at once (the AI's `onHandedToPerson`,
-  or `requestAiReview` when no AI will look) and again every `renotifyMinutes` while nobody
-  handles it (`sweepReviewAlertsSoon` on heartbeats, wall polls, the overview and the AI cron;
-  at most `NOTIFY_CONFIG.maxReminders`). The staff preview JPEG goes to Telegram with the time,
-  the AI's codes in Korean and links to `/admin/review/<id>` (login required; opening it changes
-  nothing). `ReviewAlertRepository.claim` gives one sender per photo; failures are codes
-  (`http_401`, `timeout`, …), stored and shown on /admin, never Telegram's text and never silent.
-  Sending can never change a photo. Route names keep clear of "ai" and "review"
-  (`/api/admin/telegram/test`). A photo just approved and never shown is a debut (D121,
+- **Wall rotation is decided on the hub** by the pure `rotationOrder` (`lib/wall/rotation.ts`,
+  show-now, debuts, then the staff priority of `lib/wall/priority.ts`); the wall only picks the
+  first usable id. Where the server keeps no exposure log (the cloud, `ordering: "newest"`) the
+  wall runs the same picker itself from its own memory (`stepSchedule`); the cloud feed sends
+  today's photos and a day-stable weighted sample of earlier ones (`cloudFeedPhotos`). A photo just approved and never shown is a debut (D121,
   2026-11-28, a user request: the guest sees it go up at once): taken within
   `WALL_CONFIG.debutWindowMs`, after show-now in the order, listed in the feed's `debut`, and the
   wall makes room for it (`debutYieldAfterMs`, never pushing out show-now or another debut). An

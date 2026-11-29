@@ -1,283 +1,378 @@
-import type { WallRotation } from "./rotation-settings";
+/**
+ * Which photo the media wall shows next (D125, 2026-11-29, a user request): three tiers, staff
+ * settings, a seeded random draw. Pure: no clock, no storage, no React. The hub runs it to build
+ * the feed order (lib/wall/rotation.ts); the wall runs it itself where the server keeps no
+ * exposure log (the cloud, `ordering: "newest"`, lib/wall/scheduler.ts).
+ *
+ *   1. New: a published photo shown fewer than `newPhotoShows` times goes next, fewest showings
+ *      first, then the one published first.
+ *   2. Today (Asia/Seoul calendar day of the photo): `todayRatio` % of the other picks. While
+ *      fewer than `minTodayCount` photos are from today, today's share shrinks in proportion
+ *      and the photos from earlier days fill the rest. Within today: never shown first, then the
+ *      one shown longest ago (round robin, so every photo of the day gets its turns).
+ *   3. Earlier days: the rest, a weighted draw in which a photo `halfLifeDays` older comes up
+ *      half as often (0 = all equal). Never zero: an old photo still comes up.
+ *
+ * Across all tiers a photo among the last `noRepeatWindow` picks is not picked again. With fewer
+ * photos than that the window shrinks to fit (all photos − 1), and if that still leaves nothing
+ * it shrinks one step at a time until something can go up.
+ *
+ * What this function never decides: whether a photo may be shown. A hidden or deleted photo is
+ * simply not in `photos` (the server never sends it, the scheduler drops it from the screen on
+ * the next step), and no setting here can change that.
+ */
+
+/** Staff settings (stored inside the audited `wallLook`, changed in /admin → 설정). */
+export interface WallPriority {
+  /** Share of today's photos among the picks that are not new, in whole percent (0–100). */
+  todayRatio: number;
+  /** Below this many photos from today, today's share shrinks and earlier photos fill in. */
+  minTodayCount: number;
+  /** A newly published photo is shown at least this many times before the shares apply. */
+  newPhotoShows: number;
+  /** A photo among the last this many picks is not picked again. */
+  noRepeatWindow: number;
+  /** Earlier days' photos: one this many days older comes up half as often. 0 = all equal. */
+  halfLifeDays: number;
+}
+
+export type WallPriorityField = keyof WallPriority;
+
+/** Range and default of every setting. The defaults are the user's (D125). */
+export const PRIORITY_LIMITS: Record<
+  WallPriorityField,
+  { min: number; max: number; default: number; step: number }
+> = {
+  todayRatio: { min: 0, max: 100, default: 70, step: 1 },
+  minTodayCount: { min: 0, max: 500, default: 15, step: 1 },
+  newPhotoShows: { min: 0, max: 10, default: 2, step: 1 },
+  noRepeatWindow: { min: 0, max: 100, default: 10, step: 1 },
+  halfLifeDays: { min: 0, max: 30, default: 3, step: 0.5 },
+};
+
+export const PRIORITY_FIELDS = Object.keys(PRIORITY_LIMITS) as WallPriorityField[];
+
+export const DEFAULT_PRIORITY: WallPriority = Object.fromEntries(
+  PRIORITY_FIELDS.map((f) => [f, PRIORITY_LIMITS[f].default]),
+) as unknown as WallPriority;
+
+function fieldOk(field: WallPriorityField, v: unknown): v is number {
+  const r = PRIORITY_LIMITS[field];
+  if (typeof v !== "number" || !Number.isFinite(v) || v < r.min || v > r.max) return false;
+  const steps = v / r.step;
+  return Math.abs(steps - Math.round(steps)) < 1e-9;
+}
+
+/** Strict check for the admin API: every field present, a number in range, on its step. */
+export function priorityProblem(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return "wallPriority must be an object";
+  const r = raw as Record<string, unknown>;
+  for (const key of Object.keys(r))
+    if (!(PRIORITY_FIELDS as string[]).includes(key)) return `wallPriority.${key} is not a setting`;
+  for (const f of PRIORITY_FIELDS) {
+    const l = PRIORITY_LIMITS[f];
+    if (!fieldOk(f, r[f]))
+      return `wallPriority.${f} must be a number from ${l.min} to ${l.max} in steps of ${l.step}`;
+  }
+  return null;
+}
+
+export interface ResolvedPriority {
+  value: WallPriority;
+  /**
+   * Fields that were stored but could not be read. Each fell back to `lastGood` when there is
+   * one, else to its default. Empty when everything stored was usable (or nothing was stored:
+   * a look saved before D125 simply uses the defaults, which is not a fault).
+   */
+  problems: WallPriorityField[];
+  /** Where the value came from: what was stored, the last good value, or the defaults. */
+  source: "saved" | "last-good" | "default";
+}
 
 /**
- * Which photo goes up next on the media wall: three tiers, as a pure function (a user decision,
- * 2026-11-29). No clock, no storage, no randomness of its own: the caller passes the time, the
- * wall's own record of what it put up, the staff settings and a seeded random source, so every
- * answer can be replayed in a test.
- *
- *   1. New: a photo that became postable within `newWindowMs` and has been up fewer than
- *      `newPhotoGuaranteedShows` times goes first (fewest shows, then the one posted first).
- *   2. Today (the event's own calendar day, `timeZone`, switching at midnight): about
- *      `todayRatio` % of the turns, least shown first. With fewer than `minTodayCount` photos
- *      today the share shrinks in proportion, and the rest goes to earlier photos.
- *   3. Earlier days: the remaining turns, drawn at random with a weight that halves every
- *      `recencyHalfLifeDays`, so recent days come up more often.
- *
- * A photo shown among the last `noRepeatWindow` turns does not come back; with too few photos
- * for that, the window shrinks to what the photos allow, and if nothing is left the photo that
- * has waited longest goes up (the wall is never left empty for a rule).
- *
- * Fail closed: only `photos` can ever be picked. The caller passes exactly the photos the server
- * says may be on the wall now (approved, consented, not hidden or deleted); there is no setting
- * that widens it.
+ * Anything stored (or sent to the wall) → settings the picker can use, field by field. A field
+ * that cannot be read takes the last value that worked, else the default, and is reported:
+ * never silently.
  */
+export function resolvePriority(raw: unknown, lastGood?: WallPriority | null): ResolvedPriority {
+  if (raw === undefined || raw === null)
+    return lastGood
+      ? { value: { ...lastGood }, problems: [], source: "last-good" }
+      : { value: { ...DEFAULT_PRIORITY }, problems: [], source: "default" };
+  const r = (typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const value = {} as WallPriority;
+  const problems: WallPriorityField[] = [];
+  for (const f of PRIORITY_FIELDS) {
+    if (fieldOk(f, r[f])) value[f] = r[f];
+    else {
+      problems.push(f);
+      value[f] = lastGood?.[f] ?? PRIORITY_LIMITS[f].default;
+    }
+  }
+  const source = !problems.length ? "saved" : lastGood ? "last-good" : "default";
+  return { value, problems, source };
+}
+
+// ── time ────────────────────────────────────────────────────────────────────────────────────
+
+const SEOUL_OFFSET_MS = 9 * 3_600_000;
+export const DAY_MS = 86_400_000;
+
+/**
+ * The Asia/Seoul calendar day of an instant, as a day number. Korea has had no daylight saving
+ * since 1988, so the day always turns at 00:00 +09:00: a photo is "today" until midnight and
+ * "earlier" from the first second after it.
+ */
+export function seoulDay(ms: number): number {
+  return Math.floor((ms + SEOUL_OFFSET_MS) / DAY_MS);
+}
+
+// ── random ──────────────────────────────────────────────────────────────────────────────────
+
+/** A small seeded generator (mulberry32). `state()` lets a caller keep it in pure state. */
+export function seededRandom(seed: number): { next: () => number; state: () => number } {
+  let a = seed >>> 0;
+  return {
+    next() {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    },
+    state: () => a,
+  };
+}
+
+/** A seed from numbers (FNV-1a over their decimal text). Same numbers, same seed. */
+export function seedFrom(...parts: number[]): number {
+  let h = 0x811c9dc5;
+  for (const ch of parts.join("|")) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+// ── the pick ────────────────────────────────────────────────────────────────────────────────
+
 export interface PriorityPhoto {
   id: string;
-  /** When it was taken (ISO). Decides its day and its age. */
-  createdAt: string;
+  /** Capture time, ms. Decides "today" and the earlier photos' weight. */
+  createdAt: number;
+  /** When it became showable, ms, if known (the wall's own memory). Defaults to `createdAt`. */
+  publishedAt?: number;
 }
 
-/** One turn on the wall: this photo went up at this time. */
-export interface ShowRecord {
-  id: string;
-  at: number;
+/** Read-only lookup by photo id (a `Map` is one; the hub passes a view of its exposure log). */
+export interface Lookup {
+  get(id: string): number | undefined;
 }
 
-export interface PlanInput {
-  /** The only photos that may be picked. */
+export interface PriorityHistory {
+  /** Ids picked so far, oldest first (only the last `noRepeatWindow` matter). */
+  recent: readonly string[];
+  /** Showings so far. */
+  shown: Lookup;
+  /** When each was last shown, ms. */
+  lastShownAt: Lookup;
+}
+
+export type PriorityTier = "new" | "today" | "past";
+
+export interface PickInput {
+  /** Every photo the wall may show right now. */
   photos: readonly PriorityPhoto[];
   nowMs: number;
-  settings: WallRotation;
-  /** What went up, oldest first. */
-  history: readonly ShowRecord[];
-  /**
-   * When each photo became postable as far as the caller knows (ms). A photo missing here counts
-   * from its `createdAt`.
-   */
-  seenAt?: ReadonlyMap<string, number>;
-  /** How long a just-posted photo counts as new. 0 = nothing is new. */
-  newWindowMs: number;
-  /** The event's time zone: "today" is its calendar day. */
-  timeZone: string;
-  /** A random number in [0, 1). Seed it (`seededRandom`) to make the answer reproducible. */
+  settings: WallPriority;
+  history: PriorityHistory;
+  /** Returns [0, 1). Seeded in tests and on the hub, so a run can be replayed. */
   random: () => number;
-  /** How many picks to plan ahead (distinct photos, in order). */
-  count: number;
-  /** Not to be picked now (already on the wall). */
-  exclude?: ReadonlySet<string>;
+  /** Photos that cannot go up this moment (on screen, resting, image not loaded). */
+  unavailable?: ReadonlySet<string>;
+  /**
+   * A photo counts as new only within this long of being published. Absent = no limit (the
+   * hub, whose exposure log survives restarts). The wall's own memory starts again with every
+   * page load, so there it is bounded.
+   */
+  newWindowMs?: number;
 }
 
-export type PickReason = "new" | "today" | "past" | "relaxed";
-
-export interface PlannedPick {
+export interface Pick {
   id: string;
-  reason: PickReason;
+  tier: PriorityTier;
+  /** The no-repeat window had to shrink to leave something to pick. */
+  relaxed: boolean;
 }
 
-/** How many past turns decide the today / earlier balance. */
-export const RATIO_WINDOW = 60;
-
-const MS_PER_DAY = 86_400_000;
-
-const dayFormatters = new Map<string, Intl.DateTimeFormat>();
-/** The wall plans every second over the same photos: their days are remembered (bounded). */
-const dayCache = new Map<string, string>();
-/** "YYYY-MM-DD" of `ms` in `timeZone`. */
-export function dayKey(ms: number, timeZone: string): string {
-  const cacheKey = `${timeZone}|${ms}`;
-  const hit = dayCache.get(cacheKey);
-  if (hit) return hit;
-  if (dayCache.size > 20_000) dayCache.clear();
-  const day = formatDay(ms, timeZone);
-  dayCache.set(cacheKey, day);
-  return day;
+/** Today's share of the picks that are not new, after the `minTodayCount` shortfall rule. */
+export function todayShare(settings: WallPriority, todayCount: number): number {
+  const ratio = settings.todayRatio / 100;
+  if (settings.minTodayCount <= 0 || todayCount >= settings.minTodayCount) return ratio;
+  return (ratio * todayCount) / settings.minTodayCount;
 }
 
-function formatDay(ms: number, timeZone: string): string {
-  let f = dayFormatters.get(timeZone);
-  if (!f) {
-    f = new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-    dayFormatters.set(timeZone, f);
-  }
-  return f.format(ms);
-}
-
-/** Weight of an earlier photo: 1 when just taken, halved every `halfLifeDays`. Never 0. */
-export function recencyWeight(createdAtMs: number, nowMs: number, halfLifeDays: number): number {
-  if (!(halfLifeDays > 0) || !Number.isFinite(createdAtMs)) return 1;
-  const halves = Math.min(60, Math.max(0, nowMs - createdAtMs) / (halfLifeDays * MS_PER_DAY));
+/** An earlier photo's weight: 1, halved every `halfLifeDays` of age. Never 0. */
+export function pastWeight(createdAt: number, nowMs: number, halfLifeDays: number): number {
+  if (!halfLifeDays || halfLifeDays <= 0 || !Number.isFinite(createdAt)) return 1;
+  const halves = Math.min(60, Math.max(0, nowMs - createdAt) / (halfLifeDays * DAY_MS));
   return 2 ** -halves;
 }
 
-/**
- * The share of turns that should go to today's photos right now (0–1): the staff ratio, scaled
- * down while today has fewer than `minTodayCount` photos; all of it with no earlier photos, none
- * with no photos today.
- */
-export function todayShare(todayCount: number, pastCount: number, s: WallRotation): number {
-  if (todayCount <= 0) return 0;
-  if (pastCount <= 0) return 1;
-  const fill = s.minTodayCount > 0 ? Math.min(1, todayCount / s.minTodayCount) : 1;
-  return (s.todayRatio / 100) * fill;
+export function pickNextPhoto(input: PickInput): Pick | null {
+  return priorityOrder(input, 1)[0] ?? null;
 }
 
-/** The next `count` photos in order. Empty when there is nothing to show. */
-export function planWall(input: PlanInput): PlannedPick[] {
-  const { photos, nowMs, settings, timeZone, random } = input;
-  const exclude = input.exclude ?? new Set<string>();
-  const today = dayKey(nowMs, timeZone);
-  const byId = new Map<string, { created: number; isToday: boolean }>();
+/**
+ * The next `length` picks, as if each went up in turn at `nowMs`: the feed order the hub sends
+ * (the wall takes the first one it can use), or with `length` 1 the wall's own next photo. No id
+ * appears twice. Each tier is sorted once, so a long order over thousands of photos stays cheap.
+ */
+export function priorityOrder(input: PickInput, length: number): Pick[] {
+  const { photos, nowMs, settings, history, random } = input;
+  const unavailable = input.unavailable ?? new Set<string>();
+  if (!photos.length || length <= 0) return [];
+  const today = seoulDay(nowMs);
+  const isToday = (p: PriorityPhoto) => seoulDay(p.createdAt) === today;
+  const shown = (id: string) => history.shown.get(id) ?? 0;
+  const published = (p: PriorityPhoto) => p.publishedAt ?? p.createdAt;
+
+  // Each photo's sort keys are read once (the hub's lookups parse times), then compared.
+  interface Keyed {
+    p: PriorityPhoto;
+    shown: number;
+    /** New: when published. Today: when last shown (−∞ = never). */
+    at: number;
+  }
+  const fresh: Keyed[] = [];
+  const todays: Keyed[] = [];
+  const earlier: PriorityPhoto[] = [];
+  let todayCount = 0;
   for (const p of photos) {
-    if (byId.has(p.id)) continue;
-    const created = Date.parse(p.createdAt);
-    byId.set(p.id, {
-      created,
-      isToday: Number.isFinite(created) && dayKey(created, timeZone) === today,
-    });
+    const t = isToday(p);
+    if (t) todayCount++;
+    if (unavailable.has(p.id)) continue;
+    const n = shown(p.id);
+    if (
+      n < settings.newPhotoShows &&
+      (input.newWindowMs === undefined || nowMs - published(p) <= input.newWindowMs)
+    )
+      fresh.push({ p, shown: n, at: published(p) });
+    else if (t) todays.push({ p, shown: n, at: history.lastShownAt.get(p.id) ?? -Infinity });
+    else earlier.push(p);
   }
-  const ids = [...byId.keys()];
-  if (!ids.length) return [];
-
-  // The record, extended as we plan: each planned pick is a turn too.
-  const history: ShowRecord[] = [...input.history];
-  const shows = new Map<string, number>();
-  const lastAt = new Map<string, number>();
-  for (const h of history) {
-    shows.set(h.id, (shows.get(h.id) ?? 0) + 1);
-    lastAt.set(h.id, Math.max(lastAt.get(h.id) ?? -Infinity, h.at));
+  // Only the front of each list can ever be picked: at most `length` picks are taken and at
+  // most the window is held back, so the first free photo is always among the first
+  // `length + window + 1`. Keep just those (one comparison for most photos), not a full sort.
+  const keep = Math.min(photos.length, length + settings.noRepeatWindow + 1);
+  // New: fewest showings, then published first. Today: never shown, then shown longest ago.
+  const byKeys = (a: Keyed, b: Keyed, first: "shown" | "at") =>
+    (first === "shown" ? a.shown - b.shown || a.at - b.at : a.at - b.at || a.shown - b.shown) ||
+    a.p.createdAt - b.p.createdAt ||
+    cmp(a.p.id, b.p.id);
+  const freshFront = smallest(fresh, keep, (a, b) => byKeys(a, b, "shown")).map((k) => k.p);
+  const todaysFront = smallest(todays, keep, (a, b) => byKeys(a, b, "at")).map((k) => k.p);
+  // Earlier: a weighted draw over a stable order (the same seed gives the same photo however
+  // the list arrived). Cumulative weights for a binary search.
+  earlier.sort((a, b) => a.createdAt - b.createdAt || cmp(a.id, b.id));
+  const cumulative: number[] = [];
+  let total = 0;
+  for (const p of earlier) {
+    total += pastWeight(p.createdAt, nowMs, settings.halfLifeDays);
+    cumulative.push(total);
   }
-  // Today's balance: the last turns taken today, by the photo's tier now. A photo no longer on
-  // the list does not count either way.
-  let todayTurns = 0;
-  let allTurns = 0;
-  const todayRecent = history.filter((h) => byId.has(h.id) && dayKey(h.at, timeZone) === today);
-  for (const h of todayRecent.slice(-RATIO_WINDOW)) {
-    allTurns++;
-    if (byId.get(h.id)!.isToday) todayTurns++;
-  }
 
-  const todayCount = ids.filter((id) => byId.get(id)!.isToday).length;
-  const share = todayShare(todayCount, ids.length - todayCount, settings);
-  // Fewer photos than the window: the window shrinks so the wall still turns over.
-  const windowSize = Math.max(0, Math.min(settings.noRepeatWindow, ids.length - 1));
-  const recentIds = () => {
-    const out = new Set<string>();
-    for (let i = history.length - 1; i >= 0 && out.size < windowSize; i--) out.add(history[i]!.id);
-    return out;
-  };
-  const isNew = (id: string) => {
-    if (input.newWindowMs <= 0 || settings.newPhotoGuaranteedShows <= 0) return false;
-    if ((shows.get(id) ?? 0) >= settings.newPhotoGuaranteedShows) return false;
-    const seen = input.seenAt?.get(id) ?? byId.get(id)!.created;
-    return Number.isFinite(seen) && nowMs - seen <= input.newWindowMs && seen <= nowMs + 60_000;
-  };
+  // The window can never cover every photo: with N photos at most N − 1 are held back.
+  const full = Math.min(settings.noRepeatWindow, Math.max(0, photos.length - 1));
+  const recent = [...history.recent];
+  const taken = new Set<string>();
+  const share = todayShare(settings, todayCount);
+  const picks: Pick[] = [];
 
-  const out: PlannedPick[] = [];
-  const planned = new Set<string>();
-  const want = Math.max(0, Math.floor(input.count));
-  while (out.length < want) {
-    const blocked = recentIds();
-    const open = ids.filter((id) => !exclude.has(id) && !planned.has(id));
-    if (!open.length) break;
-    const free = open.filter((id) => !blocked.has(id));
-    let pick: PlannedPick | null = null;
-
-    const fresh = free.filter(isNew);
-    if (fresh.length) {
-      fresh.sort(
-        (a, b) =>
-          (shows.get(a) ?? 0) - (shows.get(b) ?? 0) ||
-          (input.seenAt?.get(a) ?? byId.get(a)!.created) -
-            (input.seenAt?.get(b) ?? byId.get(b)!.created) ||
-          (a < b ? -1 : 1),
-      );
-      pick = { id: fresh[0]!, reason: "new" };
+  const firstFree = (list: PriorityPhoto[], held: ReadonlySet<string>) =>
+    list.find((p) => !taken.has(p.id) && !held.has(p.id));
+  const drawEarlier = (held: ReadonlySet<string>) => {
+    if (!earlier.length) return undefined;
+    // Rejection first (cheap while few are held back), then the exact draw over what is free.
+    for (let tries = 0; tries < 24; tries++) {
+      const p = earlier[searchCumulative(cumulative, random() * total)]!;
+      if (!taken.has(p.id) && !held.has(p.id)) return p;
     }
-    if (!pick) {
-      const todayFree = free.filter((id) => byId.get(id)!.isToday);
-      const pastFree = free.filter((id) => !byId.get(id)!.isToday);
-      // Go to today when that brings the balance closer to the share.
-      const wantToday = (todayTurns + 0.5) / (allTurns + 1) < share;
-      const order: ("today" | "past")[] = wantToday ? ["today", "past"] : ["past", "today"];
-      for (const tier of order) {
-        if (tier === "today" && todayFree.length) {
-          pick = { id: leastShown(todayFree, shows, lastAt, random), reason: "today" };
-          break;
-        }
-        if (tier === "past" && pastFree.length) {
-          pick = { id: weightedPast(pastFree, byId, nowMs, settings, random), reason: "past" };
-          break;
-        }
+    const free = earlier.filter((p) => !taken.has(p.id) && !held.has(p.id));
+    if (!free.length) return undefined;
+    const weights = free.map((p) => pastWeight(p.createdAt, nowMs, settings.halfLifeDays));
+    let r = random() * weights.reduce((s, w) => s + w, 0);
+    for (let i = 0; i < free.length; i++) {
+      r -= weights[i]!;
+      if (r < 0) return free[i]!;
+    }
+    return free[free.length - 1]!;
+  };
+
+  while (picks.length < length) {
+    // One draw per pick, before the window is applied: a shrinking window changes which photo
+    // comes up, never the share.
+    const draw = random();
+    let pick: Pick | null = null;
+    for (let k = full; k >= 0 && !pick; k--) {
+      const held = new Set(k > 0 ? recent.slice(-k) : []);
+      const relaxed = k < full;
+      const n = firstFree(freshFront, held);
+      if (n) {
+        pick = { id: n.id, tier: "new", relaxed };
+        break;
       }
+      const t = firstFree(todaysFront, held);
+      const wantToday = draw < share;
+      if (t && (wantToday || !earlier.length)) {
+        pick = { id: t.id, tier: "today", relaxed };
+        break;
+      }
+      const e = drawEarlier(held);
+      if (e) pick = { id: e.id, tier: "past", relaxed };
+      else if (t) pick = { id: t.id, tier: "today", relaxed };
     }
-    // Everything left is inside the repeat window: the one that has waited longest.
-    if (!pick) pick = { id: leastShown(open, new Map(), lastAt, random), reason: "relaxed" };
+    if (!pick) break;
+    picks.push(pick);
+    taken.add(pick.id);
+    recent.push(pick.id);
+  }
+  return picks;
+}
 
-    out.push(pick);
-    planned.add(pick.id);
-    history.push({ id: pick.id, at: nowMs });
-    shows.set(pick.id, (shows.get(pick.id) ?? 0) + 1);
-    lastAt.set(pick.id, nowMs);
-    allTurns++;
-    if (byId.get(pick.id)!.isToday) todayTurns++;
+/**
+ * The `m` smallest items by `compare`, in order. Same result as `sort().slice(0, m)` (the
+ * comparator is a total order), at one comparison per item that does not make the cut.
+ */
+function smallest<T>(items: readonly T[], m: number, compare: (a: T, b: T) => number): T[] {
+  if (m >= items.length) return [...items].sort(compare);
+  const out: T[] = [];
+  for (const item of items) {
+    if (out.length === m && compare(item, out[m - 1]!) >= 0) continue;
+    let lo = 0;
+    let hi = out.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (compare(out[mid]!, item) <= 0) lo = mid + 1;
+      else hi = mid;
+    }
+    out.splice(lo, 0, item);
+    if (out.length > m) out.pop();
   }
   return out;
 }
 
-/** The single next photo, or null when there is nothing to show. */
-export function nextWallPhoto(input: Omit<PlanInput, "count">): PlannedPick | null {
-  return planWall({ ...input, count: 1 })[0] ?? null;
+/** First index whose cumulative weight is above `x`. */
+function searchCumulative(cumulative: number[], x: number) {
+  let lo = 0;
+  let hi = cumulative.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cumulative[mid]! > x) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
 }
 
-/** Fewest shows first, then the one that went up longest ago (never = first), then at random. */
-function leastShown(
-  ids: string[],
-  shows: ReadonlyMap<string, number>,
-  lastAt: ReadonlyMap<string, number>,
-  random: () => number,
-): string {
-  let best: string[] = [];
-  let bestKey: [number, number] | null = null;
-  for (const id of ids) {
-    const key: [number, number] = [shows.get(id) ?? 0, lastAt.get(id) ?? -Infinity];
-    const cmp = bestKey ? key[0] - bestKey[0] || key[1] - bestKey[1] : -1;
-    if (cmp < 0) {
-      best = [id];
-      bestKey = key;
-    } else if (cmp === 0) best.push(id);
-  }
-  best.sort();
-  return best[Math.min(best.length - 1, Math.floor(random() * best.length))]!;
-}
-
-function weightedPast(
-  ids: string[],
-  byId: ReadonlyMap<string, { created: number }>,
-  nowMs: number,
-  s: WallRotation,
-  random: () => number,
-): string {
-  const sorted = [...ids].sort();
-  const weights = sorted.map((id) =>
-    recencyWeight(byId.get(id)!.created, nowMs, s.recencyHalfLifeDays),
-  );
-  const total = weights.reduce((a, b) => a + b, 0);
-  let r = random() * total;
-  for (let i = 0; i < sorted.length; i++) {
-    r -= weights[i]!;
-    if (r < 0) return sorted[i]!;
-  }
-  return sorted[sorted.length - 1]!;
-}
-
-/** A small, fast, reproducible random source (mulberry32) seeded from a string. */
-export function seededRandom(seed: string): () => number {
-  let h = 1779033703 ^ seed.length;
-  for (let i = 0; i < seed.length; i++) {
-    h = Math.imul(h ^ seed.charCodeAt(i), 3432918353);
-    h = (h << 13) | (h >>> 19);
-  }
-  let a = h >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

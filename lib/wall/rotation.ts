@@ -1,6 +1,17 @@
+import { WALL_CONFIG } from "@/config/wall";
+import {
+  DEFAULT_PRIORITY,
+  pastWeight,
+  priorityOrder,
+  seedFrom,
+  seededRandom,
+  seoulDay,
+  type WallPriority,
+} from "./priority";
+
 /**
- * Fair wall rotation (docs/ARCHITECTURE.md 1.7), as a pure function the hub runs on every feed
- * poll. The wall itself only picks the first usable photo in this order (lib/wall/scheduler.ts).
+ * Wall rotation (docs/ARCHITECTURE.md 1.7), as a pure function the hub runs on every feed poll.
+ * The wall itself only picks the first usable photo in this order (lib/wall/scheduler.ts).
  *
  * Order:
  *   1. show-now requests, oldest request first;
@@ -8,14 +19,13 @@
  *      still at the booth): photos never shown yet that were taken within
  *      `WALL_CONFIG.debutWindowMs`, in capture order. The wall also makes room for them
  *      (lib/wall/scheduler.ts) instead of waiting for a slot to come free;
- *   3. the other photos never shown yet, in capture order (a new photo never jumps a photo that
- *      was already waiting for its first turn, except that a debut goes before one that has
- *      waited longer than the debut window);
- *   4. everything else: fewest exposures first, then the one shown longest ago.
+ *   3. everything else in the staff's priority (D125, lib/wall/priority.ts): new photos until
+ *      they have been shown `newPhotoShows` times, then today's photos and earlier days' photos
+ *      in the staff's ratio, earlier ones weighted by age, none repeated within the last
+ *      `noRepeatWindow` showings.
  *
- * With a half-life (D92, off by default) step 3 compares exposures divided by the photo's share
- * (`ageWeight`): a photo one half-life older is due half as often. Steps 1 and 2 do not change,
- * so every photo still gets its first turn in capture order.
+ * The random draw is seeded from the exposure log (how many showings so far, and the day), so
+ * the order stays the same from one poll to the next until something new has gone up.
  */
 export interface RotationPhoto {
   id: string;
@@ -33,12 +43,16 @@ export interface RotationInput {
   exposures: ReadonlyMap<string, RotationExposure>;
   /** Show-now requests, oldest first. Ids that are not eligible are ignored. */
   showNow: readonly string[];
-  /** Half-life of a photo's share, ms since it was taken. Absent or 0 = every photo equal. */
-  halfLifeMs?: number;
-  /** The clock for the half-life and the debut window. Required when either is set. */
+  /** The clock for "today", the ages and the debut window. Default 0 (tests of the order). */
   nowMs?: number;
   /** Debut window (ms since capture). Absent or 0 = no debuts: step 2 is empty. */
   debutWindowMs?: number;
+  /** Staff priority (D125). Absent = the defaults. */
+  priority?: WallPriority;
+  /** Seed for the draw. Absent = from the exposure log and the day (stable between polls). */
+  seed?: number;
+  /** At most this many ids from step 3 (the feed only sends the front). Absent = all. */
+  limit?: number;
 }
 
 /**
@@ -63,53 +77,142 @@ export function debutIds(
     .map((p) => p.id);
 }
 
-/**
- * A photo's share of the wall at `nowMs`: 1 when new, halved every `halfLifeMs` since it was
- * taken. 1 for everything when the half-life is off. Never 0, so no photo is ever starved.
- */
-export function ageWeight(createdAtMs: number, nowMs: number, halfLifeMs: number | undefined) {
-  if (!halfLifeMs || halfLifeMs <= 0 || !Number.isFinite(createdAtMs)) return 1;
-  const halves = Math.min(40, Math.max(0, nowMs - createdAtMs) / halfLifeMs);
-  return 2 ** -halves;
-}
-
 export function rotationOrder(input: RotationInput): string[] {
   const { eligible, exposures } = input;
+  const nowMs = input.nowMs ?? 0;
   const allowed = new Set(eligible.map((p) => p.id));
   const first = input.showNow.filter((id, i, all) => allowed.has(id) && all.indexOf(id) === i);
   const urgent = new Set(first);
-  const debut = debutIds(eligible, exposures, input.nowMs ?? 0, input.debutWindowMs).filter(
+  const debut = debutIds(eligible, exposures, nowMs, input.debutWindowMs).filter(
     (id) => !urgent.has(id),
   );
   for (const id of debut) urgent.add(id);
-  const decays = !!input.halfLifeMs && input.halfLifeMs > 0;
-  const nowMs = input.nowMs ?? 0;
-  /** Exposures so far, measured against the photo's share: the lowest is the most overdue. */
-  const due = (p: RotationPhoto, shown: number) =>
-    decays ? shown / ageWeight(Date.parse(p.createdAt), nowMs, input.halfLifeMs) : shown;
-  const rest = eligible
-    .filter((p) => !urgent.has(p.id))
-    .sort((a, b) => {
-      const ea = exposures.get(a.id);
-      const eb = exposures.get(b.id);
-      const na = ea?.shownCount ?? 0;
-      const nb = eb?.shownCount ?? 0;
-      if ((na === 0) !== (nb === 0)) return na === 0 ? -1 : 1;
-      if (na === 0) return cmp(a.createdAt, b.createdAt) || cmp(a.id, b.id);
-      return (
-        due(a, na) - due(b, nb) ||
-        cmp(ea!.lastShownAt, eb!.lastShownAt) ||
-        cmp(a.createdAt, b.createdAt) ||
-        cmp(a.id, b.id)
-      );
-    })
-    .map((p) => p.id);
-  return [...first, ...debut, ...rest];
+  const settings = input.priority ?? DEFAULT_PRIORITY;
+
+  // The exposure log is read where it lies (no copy per poll): the hub polls every 2 s.
+  const shown = { get: (id: string) => exposures.get(id)?.shownCount };
+  const lastShownAt = {
+    get: (id: string) => {
+      const e = exposures.get(id);
+      if (!e) return undefined;
+      const at = parseTime(e.lastShownAt);
+      return Number.isFinite(at) ? at : undefined;
+    },
+  };
+  // The last showings, oldest first: what the no-repeat window holds back. Only the newest
+  // `noRepeatWindow` are kept as we go (ISO times compare as text), one pass, no sort.
+  const k = settings.noRepeatWindow;
+  let total = 0;
+  // A min-heap of the newest `k` (oldest of them at the root): the log arrives roughly in
+  // time order, so nearly every entry is newer than the root and a sorted insert would cost
+  // a splice each time.
+  const heapIso: string[] = [];
+  const heapId: string[] = [];
+  const less = (i: number, j: number) =>
+    heapIso[i]! < heapIso[j]! || (heapIso[i] === heapIso[j] && heapId[i]! < heapId[j]!);
+  const swap = (i: number, j: number) => {
+    [heapIso[i], heapIso[j]] = [heapIso[j]!, heapIso[i]!];
+    [heapId[i], heapId[j]] = [heapId[j]!, heapId[i]!];
+  };
+  const down = (i: number) => {
+    for (;;) {
+      const l = 2 * i + 1;
+      const r = l + 1;
+      let m = i;
+      if (l < heapIso.length && less(l, m)) m = l;
+      if (r < heapIso.length && less(r, m)) m = r;
+      if (m === i) return;
+      swap(i, m);
+      i = m;
+    }
+  };
+  exposures.forEach((e, id) => {
+    total += e.shownCount;
+    if (!k || !allowed.has(id)) return;
+    const iso = e.lastShownAt;
+    if (heapIso.length < k) {
+      heapIso.push(iso);
+      heapId.push(id);
+      for (let i = heapIso.length - 1; i > 0;) {
+        const parent = (i - 1) >> 1;
+        if (!less(i, parent)) break;
+        swap(i, parent);
+        i = parent;
+      }
+    } else if (iso > heapIso[0]! || (iso === heapIso[0] && id > heapId[0]!)) {
+      heapIso[0] = iso;
+      heapId[0] = id;
+      down(0);
+    }
+  });
+  const latest = heapIso
+    .map((iso, i) => [heapId[i]!, iso] as const)
+    .sort((x, y) => cmp(x[1], y[1]) || cmp(x[0], y[0]));
+  const recent = latest.map(([id]) => id);
+  // Show-now and debut photos are already placed; they still count as photos (today's count,
+  // the size of the window).
+  const photos = eligible.map((p) => ({ id: p.id, createdAt: parseTime(p.createdAt) }));
+  const random = seededRandom(input.seed ?? seedFrom(total, seoulDay(nowMs))).next;
+  const picks = priorityOrder(
+    {
+      photos,
+      nowMs,
+      settings,
+      history: { recent, shown, lastShownAt },
+      random,
+      unavailable: urgent,
+    },
+    input.limit ?? photos.length,
+  );
+  return [...first, ...debut, ...picks.map((p) => p.id)];
 }
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** ISO time → ms (NaN when unreadable). */
+const parseTime = (iso: string) => Date.parse(iso);
+
 /** How many ids the feed sends: enough to keep every slot busy between polls. */
 export function feedSize(slots: number): number {
   return Math.max(4 * slots, 30);
+}
+
+type FeedPhoto = { id: string; frameId: string; createdAt: string };
+
+/**
+ * Where the server keeps no exposure log (the cloud, D52) the wall picks for itself
+ * (lib/wall/scheduler.ts), so it needs today's photos and a fair sample of the earlier ones,
+ * not just the newest few. Today's: the newest `cloudTodayLimit`. Earlier days': up to
+ * `cloudPastLimit`, drawn with the same age weights as the picker (weighted sampling by
+ * `ln(u) / weight`, u from the photo id and the day), so the sample stays the same all day,
+ * changes at midnight, and an old photo still has its chance. Newest first, as before.
+ */
+export function cloudFeedPhotos<P extends FeedPhoto>(
+  eligible: readonly P[],
+  nowMs: number,
+  priority: WallPriority,
+): P[] {
+  const day = seoulDay(nowMs);
+  const today: P[] = [];
+  const earlier: { photo: P; key: number }[] = [];
+  for (const p of eligible) {
+    const at = Date.parse(p.createdAt);
+    if (seoulDay(at) === day) today.push(p);
+    else {
+      let h = seedFrom(day);
+      for (const ch of p.id) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+      const u = (h + 0.5) / 4294967296;
+      earlier.push({ photo: p, key: Math.log(u) / pastWeight(at, nowMs, priority.halfLifeDays) });
+    }
+  }
+  const newestFirst = (a: FeedPhoto, b: FeedPhoto) =>
+    a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
+  const sample = earlier
+    .sort((a, b) => b.key - a.key)
+    .slice(0, WALL_CONFIG.cloudPastLimit)
+    .map((e) => e.photo);
+  return [
+    ...today.sort(newestFirst).slice(0, WALL_CONFIG.cloudTodayLimit),
+    ...sample.sort(newestFirst),
+  ];
 }

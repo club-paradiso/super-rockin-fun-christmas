@@ -1,9 +1,10 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { defaultWallLook } from "@/config/wall-themes";
+import { DEFAULT_WALL_THEME, WALL_THEMES, defaultWallLook } from "@/config/wall-themes";
+import { normalizeLook } from "@/lib/wall/themes";
 import { normalizeCameraEngine } from "@/lib/camera-engine/settings";
 import { parseCameraEngineStatus } from "@/lib/camera-engine/status";
-import { normalizeWallRotation } from "@/lib/wall/rotation-settings";
+import { readReviewAlertMinutes } from "@/config/notify";
 import { createMemoryBackend, type MemoryBackend } from "./memory-backend";
 import type {
   AiUsage,
@@ -49,11 +50,6 @@ interface DbFile {
   aiUsage?: AiUsage[];
   /** Review alerts by photo (absent in files written before 2026-11-29). */
   reviewAlerts?: ReviewAlertRow[];
-}
-
-function rotationFrom(raw: unknown) {
-  const { value, problem } = normalizeWallRotation(raw);
-  return { wallRotation: value, wallRotationProblem: problem };
 }
 
 /**
@@ -115,7 +111,13 @@ class FileDb {
         wallForce: db.settings.wallForce ?? "auto",
         // Files written before D85/D86: the default background, and a wall that is not public.
         wallPublic: db.settings.wallPublic ?? false,
-        wallLook: db.settings.wallLook ?? defaultWallLook(),
+        // Read through the same rule as the database's (a look from before D125 gets the default
+        // priority; an unreadable field is reported to /admin, lib/wall/themes.ts).
+        wallLook: normalizeLook(
+          db.settings.wallLook ?? defaultWallLook(),
+          WALL_THEMES,
+          DEFAULT_WALL_THEME,
+        ),
         // Files written before D95: the default since 2026-11-25 (auto). A stored answer stays.
         moderationMode: db.settings.moderationMode ?? "auto",
         // Files written before looks: on, the default since 2026-11-25. A stored answer stays.
@@ -124,9 +126,8 @@ class FileDb {
         mobileUpload: db.settings.mobileUpload ?? false,
         // Files written before the camera engine: off. A damaged field reads as its default.
         cameraEngine: normalizeCameraEngine(db.settings.cameraEngine),
-        // Files written before 2026-11-29: the defaults. A damaged field reads as its default
-        // and staff are told (`wallRotationProblem`).
-        ...rotationFrom(db.settings.wallRotation),
+        // Files written before 2026-11-29: the default.
+        reviewAlertMinutes: readReviewAlertMinutes(db.settings.reviewAlertMinutes),
       };
     for (const m of db.staff ?? []) this.mem.staff.rows.set(m.userId, m);
     for (const [id, pin] of Object.entries(db.staffPins ?? {})) this.mem.staff.pins.set(id, pin);

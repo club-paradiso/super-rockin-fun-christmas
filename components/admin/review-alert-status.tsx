@@ -1,6 +1,7 @@
 import type { ReviewAlertOverview } from "@/lib/notify/review-alerts";
 import { formatTime } from "./labels";
 import { alertProblemText } from "./review-alert-text";
+import { ReviewAlertMinutes } from "./review-alert-minutes";
 import { ReviewAlertTest } from "./review-alert-test";
 
 /**
@@ -10,9 +11,12 @@ import { ReviewAlertTest } from "./review-alert-test";
 export function ReviewAlertStatus({
   status,
   renotifyMinutes,
+  editable = false,
 }: {
   status: ReviewAlertOverview;
   renotifyMinutes: number;
+  /** 설정 page: the wait can be changed here. */
+  editable?: boolean;
 }) {
   const failing =
     !!status.lastFailureAt &&
@@ -53,6 +57,7 @@ export function ReviewAlertStatus({
         {status.lastFailureAt ? ` · 마지막 실패: ${formatTime(status.lastFailureAt)}` : ""}
       </p>
       {status.configured && <ReviewAlertTest />}
+      {editable && <ReviewAlertMinutes minutes={renotifyMinutes} />}
     </section>
   );
 }

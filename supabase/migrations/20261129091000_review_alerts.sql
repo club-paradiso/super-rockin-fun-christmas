@@ -1,7 +1,41 @@
 -- Review alerts to Telegram (lib/notify, 2026-11-29): which photos were announced, when, and the
 -- last failure. Telemetry only: no photo state depends on it, and nothing here can approve,
 -- hide or delete a photo. Codes and times only (never a token, a message text or a chat id).
--- Re-runnable.
+-- Also the staff setting 「검수 재알림 대기 시간」 (event_settings.review_alert_minutes) and its
+-- audited function. `ftl_settings_update` is left exactly as it is, so code and migration can go
+-- out in either order: without this migration alerts read the default (5 minutes), and saving
+-- the setting or recording an alert fails with a code shown on /admin. Re-runnable.
+
+alter table public.event_settings
+  add column if not exists review_alert_minutes integer not null default 5
+    check (review_alert_minutes between 1 and 120);
+
+-- Stores the wait and writes the audit row in the same transaction.
+create or replace function public.ftl_settings_set_review_alert_minutes(
+  p_minutes integer,
+  p_actor_id uuid
+) returns setof public.event_settings
+language plpgsql set search_path = '' as $$
+declare
+  v_old public.event_settings;
+  v_row public.event_settings;
+begin
+  if p_minutes is null or p_minutes < 1 or p_minutes > 120 then
+    raise exception 'p_minutes must be 1..120';
+  end if;
+  select * into v_old from public.event_settings where id = 1 for update;
+  update public.event_settings
+     set review_alert_minutes = p_minutes,
+         updated_at = now(),
+         updated_by = p_actor_id
+   where id = 1
+  returning * into v_row;
+  insert into public.audit_events (actor_type, actor_id, action, subject_type, subject_id, from_state, to_state)
+  values ('staff', p_actor_id, 'update_settings', 'settings', 'event',
+          jsonb_build_object('review_alert_minutes', v_old.review_alert_minutes)::text,
+          jsonb_build_object('review_alert_minutes', v_row.review_alert_minutes)::text);
+  return next v_row;
+end $$;
 
 create table if not exists public.review_alerts (
   photo_id uuid primary key references public.photos (id) on delete cascade,
@@ -69,6 +103,8 @@ begin
 end $$;
 
 -- ── least privilege ───────────────────────────────────────────────────────────────────────────
+revoke all on function public.ftl_settings_set_review_alert_minutes(integer, uuid) from public, anon, authenticated;
+grant execute on function public.ftl_settings_set_review_alert_minutes(integer, uuid) to service_role;
 revoke all on function public.ftl_review_alert_claim(uuid, timestamptz, timestamptz) from public, anon, authenticated;
 grant execute on function public.ftl_review_alert_claim(uuid, timestamptz, timestamptz) to service_role;
 revoke all on function public.ftl_review_alert_record(uuid, boolean, text, timestamptz) from public, anon, authenticated;

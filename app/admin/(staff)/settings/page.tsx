@@ -3,7 +3,7 @@ import { EmergencyPanel } from "@/components/admin/emergency-panel";
 import { EventClose } from "@/components/admin/event-close";
 import { PublicWallForm } from "@/components/admin/public-wall-form";
 import { WallLookForm } from "@/components/admin/wall-look-form";
-import { WallRotationForm } from "@/components/admin/wall-rotation-form";
+import { WallPriorityForm } from "@/components/admin/wall-priority-form";
 import { ReviewAlertStatus } from "@/components/admin/review-alert-status";
 import { reviewAlertOverview } from "@/lib/notify/server";
 import { WALL_CONFIG } from "@/config/wall";
@@ -64,13 +64,12 @@ export default async function SettingsPage() {
         defaultTheme={DEFAULT_WALL_THEME}
         activeTheme={currentTheme(look)}
       />
-      <WallRotationForm
-        rotation={settings.wallRotation}
-        problem={settings.wallRotationProblem}
+      <WallPriorityForm
         showSeconds={look.showSeconds}
-        halfLifeMinutes={look.halfLifeMinutes}
+        priority={look.priority}
+        problems={look.priorityProblems ?? []}
       />
-      <ReviewAlertStatus status={alerts} renotifyMinutes={settings.wallRotation.renotifyMinutes} />
+      <ReviewAlertStatus status={alerts} renotifyMinutes={settings.reviewAlertMinutes} editable />
       <PublicWallForm
         enabled={settings.wallPublic}
         wallUrl={wallHost ? `https://${wallHost}` : null}

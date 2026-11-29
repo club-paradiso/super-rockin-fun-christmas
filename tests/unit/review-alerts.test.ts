@@ -155,7 +155,7 @@ describe("review alerts: who is announced", () => {
 });
 
 describe("review alerts: reminders", () => {
-  it("again after renotifyMinutes while nobody handled it; never once it is handled", async () => {
+  it("again after reviewAlertMinutes while nobody handled it; never once it is handled", async () => {
     const t = setup();
     const p = await t.add(row());
     await t.service.notify(p.id);
@@ -181,15 +181,7 @@ describe("review alerts: reminders", () => {
 
   it("follows the staff setting (2 minutes)", async () => {
     const t = setup();
-    await t.backend.settings.update(
-      {
-        wallRotation: {
-          ...(await t.backend.settings.get()).wallRotation,
-          renotifyMinutes: 2,
-        },
-      },
-      randomUUID(),
-    );
+    await t.backend.settings.update({ reviewAlertMinutes: 2 }, randomUUID());
     const p = await t.add(row());
     await t.service.notify(p.id);
     t.advance(2 * 60_000);

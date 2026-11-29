@@ -1,6 +1,5 @@
 import { WALL_CONFIG, type WallTimings } from "@/config/wall";
-import { dayKey, planWall, seededRandom, type PriorityPhoto, type ShowRecord } from "./priority";
-import type { WallRotation } from "./rotation-settings";
+import { DEFAULT_PRIORITY, pickNextPhoto, seededRandom, type WallPriority } from "./priority";
 import type { WallPhotoPhase } from "./states";
 
 /**
@@ -23,6 +22,11 @@ import type { WallPhotoPhase } from "./states";
  * narrower than the widest photo a slot is sized for, so two strips may hang side by side in one
  * slot (`partner`), as one hung pair that enters and leaves together, up to `maxPhotos` on the
  * wall. Which photos are strips is the caller's (`pairable`); without it nothing pairs.
+ *
+ * Priority (D125, lib/wall/priority.ts): with `fair` the hub has already put the photos in the
+ * staff's priority. With `newest` (the cloud, which keeps no exposure log) the wall applies it
+ * itself, from its own memory of what it showed (`memory`): new photos first, then today's and
+ * earlier days' in the staff's ratio, none repeated within the window.
  */
 export interface WallSlot {
   photoId: string | null;
@@ -50,59 +54,23 @@ export interface WallSchedule {
   slots: WallSlot[];
   /** photoId → when it last finished EXIT, ms. Only eligible photos are kept. */
   lastShown: Record<string, number>;
-  /**
-   * photoId → turns taken so far, each counted as 1 / share (D92). The photo with the lowest
-   * number is the most overdue; with equal shares this is plain round-robin. Eligible photos only.
-   */
-  turns?: Record<string, number>;
-  /** The `sharesKey` the turns were counted under. */
-  sharesKey?: string | number;
-  /**
-   * Priority ordering only (lib/wall/priority.ts): every photo this wall put up, oldest first,
-   * at most `HISTORY_LIMIT`. Kept for eligible and ineligible photos alike (it is the turn
-   * count the today / earlier balance is measured on).
-   */
-  history?: ShowRecord[];
+  /** `newest` ordering only: what this wall remembers for the priority (D125). */
+  memory?: WallMemory;
 }
 
-/** Turns the priority planner remembers. Enough for the ratio window and the repeat window. */
-export const HISTORY_LIMIT = 400;
-
-/** What the priority planner needs besides the schedule (the feed's photos and settings). */
-export interface PriorityContext {
-  photos: readonly PriorityPhoto[];
-  settings: WallRotation;
-  /** When each photo first became postable as far as this wall knows (ms). */
-  seenAt?: ReadonlyMap<string, number>;
-  newWindowMs: number;
-  timeZone: string;
-}
-
-/**
- * The priority plan for this schedule: the next `count` photos, not counting what is on the wall.
- * Seeded from the day and the number of turns taken, so it stays the same until a photo goes up.
- */
-export function priorityPlan(
-  state: Pick<WallSchedule, "slots" | "history">,
-  ctx: PriorityContext,
-  now: number,
-  allowed: ReadonlySet<string>,
-  count: number,
-  exclude: ReadonlySet<string> = new Set(photosOnWall(state)),
-): string[] {
-  const history = state.history ?? [];
-  return planWall({
-    photos: ctx.photos.filter((p) => allowed.has(p.id)),
-    nowMs: now,
-    settings: ctx.settings,
-    history,
-    seenAt: ctx.seenAt,
-    newWindowMs: ctx.newWindowMs,
-    timeZone: ctx.timeZone,
-    random: seededRandom(`${dayKey(now, ctx.timeZone)}:${history.length}`),
-    count,
-    exclude,
-  }).map((p) => p.id);
+export interface WallMemory {
+  /** photoId → times this wall put it up. Eligible photos only. */
+  shown: Record<string, number>;
+  /** Ids put up, oldest first (the last 100). */
+  recent: string[];
+  /**
+   * photoId → when it became showable, as far as this wall knows: a photo already there when
+   * the wall started (or came back from closed, paused or offline) counts from when it was
+   * taken; one that arrived later counts from when it arrived.
+   */
+  seen: Record<string, number>;
+  /** The random generator's state, so a step stays a pure function. */
+  seed: number;
 }
 
 export function emptySchedule(slotCount: number, now = 0): WallSchedule {
@@ -119,14 +87,8 @@ export interface StepInput {
   /** Ids whose image is loaded and can be shown without a blank frame. */
   ready: ReadonlySet<string>;
   timings: WallTimings;
-  /**
-   * `priority` (2026-11-29): the three-tier plan of lib/wall/priority.ts, from `priority`.
-   * `fair` (hub, before): follow `eligible` order. `newest` (cloud fallback): never-shown, then
-   * rested.
-   */
-  ordering?: "fair" | "newest" | "priority";
-  /** `priority` ordering: the photos' data and the staff rules. Without it, `fair` is used. */
-  priority?: PriorityContext;
+  /** `fair` (hub): follow `eligible` order. `newest` (cloud fallback): never-shown, then rested. */
+  ordering?: "fair" | "newest";
   /** Staff asked for these now. */
   showNow?: ReadonlySet<string>;
   /** Just approved, never shown (the feed's `debut`). Only those this wall has not shown count. */
@@ -140,16 +102,12 @@ export interface StepInput {
    * Every slot still gets its own photo. Default `WALL_CONFIG.maxPhotos`.
    */
   maxPhotos?: number;
-  /**
-   * `newest` ordering only (D92): each photo's share of the wall (lib/wall/rotation.ts
-   * `ageWeight`). A photo with half the share is picked half as often. Absent = all equal.
-   */
-  weights?: ReadonlyMap<string, number>;
-  /**
-   * Identifies the rule behind `weights` (the half-life). When it changes, the turns counted so
-   * far are dropped: counts made under one half-life must not decide the order under another.
-   */
-  sharesKey?: string | number;
+  /** `newest` ordering only: the staff priority (D125). Absent = the defaults. */
+  priority?: WallPriority;
+  /** `newest` ordering only: when each photo was taken, ms. Photos without one are not today. */
+  createdAt?: ReadonlyMap<string, number>;
+  /** `newest` ordering only: the first seed of the random draw. Default 1. */
+  seed?: number;
 }
 
 export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedule {
@@ -157,13 +115,8 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
   const allowed = new Set(eligible);
   const lastShown: Record<string, number> = {};
   for (const [id, at] of Object.entries(state.lastShown)) if (allowed.has(id)) lastShown[id] = at;
-  // Turns are only counted while shares are in force, and only under one rule at a time. With
-  // no shares the wall is back to "the one that has rested longest", with no memory of them.
-  const turns: Record<string, number> = {};
-  if (input.weights && state.sharesKey === input.sharesKey)
-    for (const [id, n] of Object.entries(state.turns ?? {})) if (allowed.has(id)) turns[id] = n;
+  const memory = input.ordering === "newest" ? remember(state.memory, input, allowed) : undefined;
 
-  const history = [...(state.history ?? [])];
   const empty = (): WallSlot => ({ photoId: null, phase: null, since: now });
   const slots = state.slots.map((given): WallSlot => {
     if (!given.photoId) return given;
@@ -192,12 +145,7 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
   const max = input.maxPhotos ?? WALL_CONFIG.maxPhotos;
   const hanging = photosOnWall({ slots }).length;
   if (free >= 0) {
-    // Priority: the plan, given as the order the first usable photo is taken from.
-    const order =
-      input.ordering === "priority" && input.priority
-        ? priorityPlan({ slots, history }, input.priority, now, allowed, PLAN_AHEAD)
-        : undefined;
-    const next = pickNext({ ...input, slots, lastShown, turns, order });
+    const next = pickNext({ ...input, slots, lastShown, memory });
     // A strip takes the next strip in line beside it, while the wall has room for one more and
     // every other empty slot can still get a photo of its own.
     const otherEmpty = slots.filter((s, i) => !s.photoId && i !== free).length;
@@ -208,9 +156,8 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
             ...input,
             slots: [...slots, { photoId: next, phase: "ENTER", since: now }],
             lastShown,
-            turns,
+            memory,
             only: pairs,
-            order,
           })
         : null;
     if (next) {
@@ -225,26 +172,40 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
         ...(partner ? { partner } : {}),
       };
     }
-    if (input.ordering === "priority")
-      for (const id of [next, partner]) if (id) history.push({ id, at: now });
-    for (const id of [next, partner]) {
-      if (!id || !input.weights) continue;
-      // A photo new to the count starts level with the least-shown one, not at zero: it must
-      // not get a burst of turns to "catch up" with photos that were here all along.
-      const floor = Math.min(...Object.values(turns), Infinity);
-      const start = Math.max(turns[id] ?? 0, Number.isFinite(floor) ? floor : 0);
-      turns[id] = start + 1 / Math.max(input.weights.get(id) ?? 1, 1e-12);
-    }
+    if (memory)
+      for (const id of [next, partner]) {
+        if (!id) continue;
+        memory.shown[id] = (memory.shown[id] ?? 0) + 1;
+        memory.recent.push(id);
+      }
   }
-  const kept = history.length > HISTORY_LIMIT ? history.slice(-HISTORY_LIMIT) : history;
-  const base = input.weights
-    ? { slots, lastShown, turns, sharesKey: input.sharesKey }
-    : { slots, lastShown };
-  return kept.length ? { ...base, history: kept } : base;
+  if (memory) memory.recent.splice(0, Math.max(0, memory.recent.length - 100));
+  return memory ? { slots, lastShown, memory } : { slots, lastShown };
 }
 
-/** How far ahead the priority plan looks when a slot is free (the wall takes the first usable). */
-const PLAN_AHEAD = 12;
+/** The wall's memory carried to this step: only eligible photos, new arrivals noted. */
+function remember(
+  before: WallMemory | undefined,
+  input: StepInput,
+  allowed: ReadonlySet<string>,
+): WallMemory {
+  const shown: Record<string, number> = {};
+  for (const [id, n] of Object.entries(before?.shown ?? {})) if (allowed.has(id)) shown[id] = n;
+  const seen: Record<string, number> = {};
+  for (const [id, at] of Object.entries(before?.seen ?? {})) if (allowed.has(id)) seen[id] = at;
+  // Nothing remembered (first feed, or back after closed, paused or offline): what is there now
+  // counts from when it was taken, so the whole wall does not look "new" at 18:00.
+  const starting = !Object.keys(seen).length;
+  for (const id of input.eligible)
+    if (seen[id] === undefined)
+      seen[id] = starting ? (input.createdAt?.get(id) ?? input.now) : input.now;
+  return {
+    shown,
+    recent: (before?.recent ?? []).filter((id) => allowed.has(id)),
+    seen,
+    seed: before?.seed ?? input.seed ?? 1,
+  };
+}
 
 function withoutPartner(slot: WallSlot): WallSlot {
   const { partner: _gone, ...rest } = slot;
@@ -294,18 +255,16 @@ function pickNext(
   input: StepInput & {
     slots: WallSlot[];
     lastShown: Record<string, number>;
-    turns: Record<string, number>;
+    memory: WallMemory | undefined;
     /** Only these may be picked (a strip's partner). */
     only?: ReadonlySet<string>;
-    /** Priority ordering: the plan to take from instead of `eligible`. */
-    order?: readonly string[];
   },
 ) {
-  const { now, eligible, ready, timings, slots, lastShown, turns, showNow = new Set() } = input;
+  const { now, eligible, ready, timings, slots, lastShown, memory, showNow = new Set() } = input;
   const onWall = new Set(slots.flatMap(slotPhotos));
-  const usable = (id: string) =>
-    ready.has(id) && !onWall.has(id) && (!input.only || input.only.has(id));
-  const candidates = eligible.filter(usable);
+  const candidates = eligible.filter(
+    (id) => ready.has(id) && !onWall.has(id) && (!input.only || input.only.has(id)),
+  );
   const resting = (id: string) =>
     lastShown[id] !== undefined && now - lastShown[id]! < timings.cooldownMs;
 
@@ -313,32 +272,31 @@ function pickNext(
   if (urgent) return urgent;
   const debut = candidates.find((id) => isDebut(id, input, lastShown));
   if (debut) return debut;
-  if (input.order) {
-    // The plan already applies the repeat window; the cooldown still keeps a photo that just
-    // left from swinging straight back while others are ready.
-    const allowedNow = new Set(eligible);
-    const planned = input.order.filter((id) => allowedNow.has(id) && usable(id));
-    return planned.find((id) => !resting(id)) ?? null;
-  }
-  if (input.ordering === "fair") return candidates.find((id) => !resting(id)) ?? null;
+  if (input.ordering === "fair" || !memory) return candidates.find((id) => !resting(id)) ?? null;
 
-  // Cloud fallback: never-shown photos first (newest first), then the one that has rested longest.
-  // With shares (D92), the photo with the fewest share-weighted turns goes first, so a photo
-  // with half the share comes up half as often; ties go to the one that has rested longest.
-  const fresh = candidates.find((id) => lastShown[id] === undefined);
-  if (fresh) return fresh;
-  let best: string | null = null;
-  for (const id of candidates) {
-    const at = lastShown[id]!;
-    if (now - at < timings.cooldownMs) continue;
-    if (best === null) {
-      best = id;
-      continue;
-    }
-    const d = input.weights ? (turns[id] ?? 0) - (turns[best] ?? 0) : 0;
-    if (d < -1e-9 || (Math.abs(d) <= 1e-9 && at < lastShown[best]!)) best = id;
-  }
-  return best;
+  // The cloud (D125): the wall applies the staff priority itself, from its own memory.
+  const usable = new Set(candidates.filter((id) => !resting(id)));
+  if (!usable.size) return null;
+  const random = seededRandom(memory.seed);
+  const pick = pickNextPhoto({
+    photos: eligible.map((id) => ({
+      id,
+      createdAt: input.createdAt?.get(id) ?? Number.NaN,
+      publishedAt: memory.seen[id],
+    })),
+    nowMs: now,
+    settings: input.priority ?? DEFAULT_PRIORITY,
+    history: {
+      recent: memory.recent,
+      shown: new Map(Object.entries(memory.shown)),
+      lastShownAt: new Map(Object.entries(lastShown)),
+    },
+    random: random.next,
+    unavailable: new Set(eligible.filter((id) => !usable.has(id))),
+    newWindowMs: WALL_CONFIG.debutWindowMs,
+  });
+  memory.seed = random.state();
+  return pick?.id ?? null;
 }
 
 /** Where a photo is in its lifecycle right now; null when it is neither on the wall nor resting. */

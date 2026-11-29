@@ -1,4 +1,10 @@
 import { PHONE_CARD, type WallSceneConfig } from "./layout";
+import {
+  PRIORITY_FIELDS,
+  resolvePriority,
+  type WallPriority,
+  type WallPriorityField,
+} from "./priority";
 
 /**
  * Media-wall themes (D85). A theme is DATA: one bundled background picture and the numbers that
@@ -274,15 +280,19 @@ export interface WallLook {
   /** Seconds one photo stays fully on the wall before it leaves (D92). */
   showSeconds: number;
   /**
-   * Half-life of a photo's share of the wall, in minutes since it was taken (D92): every
-   * half-life, it comes up half as often. 0 = off, every photo gets the same share.
+   * Which photo goes up next (D125, lib/wall/priority.ts): new photos first, then today's and
+   * earlier days' photos in the staff's ratio. It replaced D92's half-life in minutes.
    */
-  halfLifeMinutes: number;
+  priority: WallPriority;
+  /**
+   * Stored priority fields that could not be read (each fell back to its default). Read-side
+   * only, for /admin to show: never stored (`storableLook`).
+   */
+  priorityProblems?: WallPriorityField[];
 }
 
 export const ROTATE_MINUTES = { min: 5, max: 120, default: 15 } as const;
 export const SHOW_SECONDS = { min: 5, max: 120, default: 14 } as const;
-export const HALF_LIFE_MINUTES = { min: 0, max: 1440, default: 0 } as const;
 
 const clampInt = (raw: unknown, r: { min: number; max: number; default: number }) => {
   const n = Number(raw);
@@ -294,7 +304,9 @@ const clampInt = (raw: unknown, r: { min: number; max: number; default: number }
 /**
  * Anything stored → a look the wall can use: unknown theme ids are dropped, an unknown active
  * theme becomes the default, minutes are clamped, and a rotation of fewer than two themes is off.
- * A look stored before D92 has no pace: it gets the defaults (14 s, half-life off).
+ * A look stored before D92 has no pace: it gets the default (14 s). One stored before D125 has
+ * no priority: it gets the defaults, which is not a fault. A priority field that is there but
+ * unreadable falls back to its default and is listed in `priorityProblems`.
  */
 export function normalizeLook(
   raw: unknown,
@@ -315,14 +327,28 @@ export function normalizeLook(
   const rotateMinutes = Number.isFinite(minutes)
     ? Math.min(ROTATE_MINUTES.max, Math.max(ROTATE_MINUTES.min, Math.round(minutes)))
     : ROTATE_MINUTES.default;
+  const resolved = resolvePriority(r.priority);
+  // A look read once already carries its read-side problems: reading it again keeps them.
+  const carried = Array.isArray(r.priorityProblems)
+    ? r.priorityProblems.filter((f): f is WallPriorityField => PRIORITY_FIELDS.includes(f))
+    : [];
+  const problems = [...new Set([...resolved.problems, ...carried])];
   return {
     theme,
     rotate: r.rotate === true && rotation.length >= 2,
     rotateMinutes,
     rotation,
     showSeconds: clampInt(r.showSeconds, SHOW_SECONDS),
-    halfLifeMinutes: clampInt(r.halfLifeMinutes, HALF_LIFE_MINUTES),
+    priority: resolved.value,
+    ...(problems.length ? { priorityProblems: problems } : {}),
   };
+}
+
+/** The look as it is written back: without the read-side problem list. */
+export function storableLook(look: WallLook): WallLook {
+  const { priorityProblems: _read, ...rest } = look;
+  void _read;
+  return { ...rest, rotation: [...rest.rotation], priority: { ...rest.priority } };
 }
 
 /**

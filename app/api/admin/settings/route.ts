@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { REVIEW_ALERT_MINUTES } from "@/config/notify";
 import { NO_STORE, jsonError } from "@/lib/server/http";
 import { logEvent } from "@/lib/server/log";
 import { readJson, staffRoute } from "@/lib/server/staff-route";
@@ -9,12 +10,12 @@ import type { SettingsPatch, WallForce } from "@/lib/storage/types";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { cameraEngineProblem, normalizeCameraEngine } from "@/lib/camera-engine/settings";
 import { isValidHours } from "@/lib/wall/hours";
-import { wallRotationProblem, type WallRotation } from "@/lib/wall/rotation-settings";
+import { priorityProblem, type WallPriority } from "@/lib/wall/priority";
 import {
-  HALF_LIFE_MINUTES,
   ROTATE_MINUTES,
   SHOW_SECONDS,
   normalizeLook,
+  storableLook,
   type WallLook,
 } from "@/lib/wall/themes";
 
@@ -33,11 +34,12 @@ export const GET = staffRoute("admin_settings", async () =>
  * "wallPublic": boolean (D86), "photoLooks": boolean (colour looks on the booth's photos),
  * "mobileUpload": boolean (「내 사진으로 참여하기」 on the booth cover, off by default),
  * "wallLook": {"theme","rotate","rotateMinutes","rotation":[theme ids]} (D85),
- * "wallPace": {"showSeconds","halfLifeMinutes"} (D92; stored inside the look),
+ * "wallPace": {"showSeconds"} (D92; stored inside the look),
+ * "wallPriority": every field of lib/wall/priority.ts `WallPriority` (D125; stored inside the
+ * look; the walls take it up at their next poll),
  * "moderationMode": "manual" | "auto" (D95; "auto" is refused with 409 while no AI provider is
  * configured on this server, so the switch can never promise a check that is not there),
- * "wallRotation": the whole wall priority setting (lib/wall/rotation-settings.ts: every field,
- * in range, nothing else; the wall takes it up with its next feed, without a reload),
+ * "reviewAlertMinutes": whole minutes 1–120 (「검수 재알림 대기 시간」, lib/notify),
  * "cameraEngine": the whole camera-engine setting (lib/camera-engine/settings.ts: every field,
  * nothing else; a booth takes it up at its next guest). Audited.
  * pauseSubmissions stops NEW media-wall submissions only; photography and QR delivery continue.
@@ -81,15 +83,24 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
             end: (body.wallHours as { end: string }).end,
           };
   }
+  if (body && "reviewAlertMinutes" in body) {
+    const m = body.reviewAlertMinutes;
+    if (
+      typeof m !== "number" ||
+      !Number.isInteger(m) ||
+      m < REVIEW_ALERT_MINUTES.min ||
+      m > REVIEW_ALERT_MINUTES.max
+    )
+      return jsonError(
+        400,
+        `reviewAlertMinutes must be a whole number from ${REVIEW_ALERT_MINUTES.min} to ${REVIEW_ALERT_MINUTES.max}`,
+      );
+    patch.reviewAlertMinutes = m;
+  }
   if (body && "cameraEngine" in body) {
     const problem = cameraEngineProblem(body.cameraEngine);
     if (problem) return jsonError(400, problem);
     patch.cameraEngine = normalizeCameraEngine(body.cameraEngine);
-  }
-  if (body && "wallRotation" in body) {
-    const problem = wallRotationProblem(body.wallRotation);
-    if (problem) return jsonError(400, problem);
-    patch.wallRotation = { ...(body.wallRotation as WallRotation) };
   }
   if (body && "wallLook" in body) {
     const problem = wallLookProblem(body.wallLook);
@@ -99,35 +110,46 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
   if (body && "wallPace" in body) {
     const problem = wallPaceProblem(body.wallPace);
     if (problem) return jsonError(400, problem);
-    patch.wallLook = {
-      ...(patch.wallLook ?? (await currentLook())),
-      ...(body.wallPace as Pick<WallLook, "showSeconds" | "halfLifeMinutes">),
-    };
-  } else if (patch.wallLook) {
-    // The background form knows nothing about the pace: saving a background keeps it.
-    const { showSeconds, halfLifeMinutes } = await currentLook();
-    patch.wallLook = { ...patch.wallLook, showSeconds, halfLifeMinutes };
+  }
+  if (body && "wallPriority" in body) {
+    const problem = priorityProblem(body.wallPriority);
+    if (problem) return jsonError(400, problem);
+  }
+  if (body && ("wallPace" in body || "wallPriority" in body || patch.wallLook)) {
+    // Each form knows only its own part of the look: what it does not send is kept.
+    const current = await currentLook();
+    const pace = body?.wallPace as { showSeconds: number } | undefined;
+    const priority = body?.wallPriority as WallPriority | undefined;
+    const theme = patch.wallLook;
+    patch.wallLook = storableLook({
+      ...current,
+      ...(theme && {
+        theme: theme.theme,
+        rotate: theme.rotate,
+        rotateMinutes: theme.rotateMinutes,
+        rotation: theme.rotation,
+      }),
+      ...(pace && { showSeconds: pace.showSeconds }),
+      ...(priority && { priority: { ...priority } }),
+      // Saving the priority settles any field that could not be read; otherwise keep it as is.
+      ...(priority ? { priorityProblems: undefined } : {}),
+    });
   }
   if (!Object.keys(patch).length) return jsonError(400, "nothing to change");
   const settings = await getBackend().settings.update(patch, staff.userId);
-  const { wallHours, wallLook, cameraEngine, wallRotation, ...flags } = patch;
+  const { wallHours, wallLook, cameraEngine, ...flags } = patch;
   logEvent("settings_updated", {
     staffId: staff.userId,
     ...flags,
     // The mode only: the offsets are in the audit row.
     ...(cameraEngine && { cameraEngine: cameraEngine.mode }),
-    ...(wallRotation && {
-      wallRotation: Object.entries(wallRotation)
-        .map(([k, v]) => `${k}=${v}`)
-        .join(","),
-    }),
     ...(wallLook && {
       wallTheme: wallLook.theme,
       wallRotate: wallLook.rotate
         ? `${wallLook.rotateMinutes}m:${wallLook.rotation.join(",")}`
         : "off",
       wallShowSeconds: wallLook.showSeconds,
-      wallHalfLifeMinutes: wallLook.halfLifeMinutes,
+      wallPriority: Object.values(wallLook.priority).join("/"),
     }),
     ...(wallHours !== undefined && {
       wallHours: wallHours ? `${wallHours.start}-${wallHours.end}` : null,
@@ -146,10 +168,13 @@ function wallPaceProblem(raw: unknown): string | null {
   const pace = raw as Record<string, unknown>;
   const whole = (v: unknown, r: { min: number; max: number }) =>
     typeof v === "number" && Number.isInteger(v) && v >= r.min && v <= r.max;
+  for (const key of Object.keys(pace))
+    if (key !== "showSeconds")
+      return key === "halfLifeMinutes"
+        ? "wallPace.halfLifeMinutes was replaced by wallPriority.halfLifeDays (D125)"
+        : `wallPace.${key} is not a setting`;
   if (!whole(pace.showSeconds, SHOW_SECONDS))
     return `wallPace.showSeconds must be a whole number from ${SHOW_SECONDS.min} to ${SHOW_SECONDS.max}`;
-  if (!whole(pace.halfLifeMinutes, HALF_LIFE_MINUTES))
-    return `wallPace.halfLifeMinutes must be a whole number from ${HALF_LIFE_MINUTES.min} to ${HALF_LIFE_MINUTES.max}`;
   return null;
 }
 

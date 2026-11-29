@@ -99,7 +99,7 @@ export function createPgAiBackend(
       return fromDb.settings(r!);
     },
     async update(patch: SettingsPatch, staffUserId: string) {
-      const { photoLooks, mobileUpload, cameraEngine, wallRotation, ...rest } = patch;
+      const { photoLooks, mobileUpload, cameraEngine, reviewAlertMinutes, ...rest } = patch;
       let changed: Row | undefined;
       if (photoLooks !== undefined) {
         [changed] = await one("select * from public.ftl_settings_set_looks($1,$2)", [
@@ -119,9 +119,9 @@ export function createPgAiBackend(
           staffUserId,
         ]);
       }
-      if (wallRotation !== undefined) {
-        [changed] = await one("select * from public.ftl_settings_set_wall_rotation($1,$2)", [
-          JSON.stringify(wallRotation),
+      if (reviewAlertMinutes !== undefined) {
+        [changed] = await one("select * from public.ftl_settings_set_review_alert_minutes($1,$2)", [
+          reviewAlertMinutes,
           staffUserId,
         ]);
       }

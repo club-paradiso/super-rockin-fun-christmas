@@ -612,11 +612,7 @@ describe("media wall API on the local backend", () => {
     const text = await res.text();
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(text).not.toMatch(/objectPath|object_path|tokenHash|kioskId|photos\//);
-    expect(JSON.parse(text)).toMatchObject({
-      audience: "public",
-      ordering: "priority",
-      showNow: [],
-    });
+    expect(JSON.parse(text)).toMatchObject({ audience: "public", ordering: "newest", showNow: [] });
     expect(await publicIds()).toEqual([open.id]);
     expect((await getImage(null, open.id)).status).toBe(200);
     expect((await getImage(null, venueOnly.id)).status).toBe(404);

@@ -91,10 +91,7 @@ export default async function OverviewPage() {
       </Link>
       <AiReviewPanel ai={o.ai} settings={o.settings} />
       {alertsFailing && (
-        <ReviewAlertStatus
-          status={alerts}
-          renotifyMinutes={o.settings.wallRotation.renotifyMinutes}
-        />
+        <ReviewAlertStatus status={alerts} renotifyMinutes={o.settings.reviewAlertMinutes} />
       )}
       <section className="admin-card divide-y divide-ink/10" aria-label="현황">
         <Row

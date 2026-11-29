@@ -541,22 +541,26 @@ for (const size of [
   });
 }
 
-test("staff set the wall's order and pace in 설정 → 미디어월 송출 순서 (2026-11-29)", async ({
+test("staff set the wall's order and pace in 설정, with defaults and checks (D92, D125)", async ({
   browser,
 }) => {
   test.setTimeout(90_000);
   const anon = await cleanWall(browser);
-  const feedNow = async () =>
+  const feed = async () =>
     (await (await anon.request.get("/api/wall/feed")).json()) as {
       pace: unknown;
-      ordering: string;
-      rotation: Record<string, number>;
+      priority: unknown;
       photos: { id: string }[];
     };
-  const first = await feedNow();
-  expect(first.pace).toEqual({ visibleMs: 14_000, halfLifeMs: 0 });
-  expect(first.ordering).toBe("priority");
-  expect(first.rotation.todayRatio).toBe(70);
+  const defaults = {
+    todayRatio: 70,
+    minTodayCount: 15,
+    newPhotoShows: 2,
+    noRepeatWindow: 10,
+    halfLifeDays: 3,
+  };
+  expect((await feed()).pace).toEqual({ visibleMs: 14_000 });
+  expect((await feed()).priority).toEqual(defaults);
 
   const staff = await (
     await browser.newContext({ viewport: { width: 820, height: 1180 } })
@@ -566,50 +570,61 @@ test("staff set the wall's order and pace in 설정 → 미디어월 송출 순�
   await staff.getByRole("button", { name: "관리자 화면 열기" }).click();
   await expect(staff).toHaveURL(/\/admin$/);
   await staff.goto("/admin/settings");
-  const form = staff.getByTestId("wall-rotation");
-  await expect(form.getByTestId("wall-rotation-showSeconds")).toHaveValue("14");
-  await expect(form.getByTestId("wall-rotation-todayRatio")).toHaveValue("70");
-  await expect(form.getByTestId("wall-rotation-save")).toBeDisabled();
+  const form = staff.getByTestId("wall-priority");
+  const field = (f: string) => form.getByTestId(`wall-priority-${f}`);
+  await expect(field("showSeconds")).toHaveValue("14");
+  await expect(field("todayRatio")).toHaveValue("70");
+  await expect(field("halfLifeDays")).toHaveValue("3");
+  await expect(form.getByTestId("wall-priority-save")).toBeDisabled();
+  await expect(form.getByTestId("wall-priority-problem")).toHaveCount(0);
 
-  // Out of range: said in words, and nothing can be saved.
-  await form.getByTestId("wall-rotation-todayRatio").fill("120");
-  await expect(form.getByTestId("wall-rotation-invalid")).toContainText("0~100%");
-  await expect(form.getByTestId("wall-rotation-save")).toBeDisabled();
-
-  await form.getByTestId("wall-rotation-todayRatio").fill("40");
-  await form.getByTestId("wall-rotation-showSeconds").fill("30");
-  await form.getByTestId("wall-rotation-noRepeatWindow").fill("4");
+  // Out of range or not on its step: said in words, and nothing can be saved.
+  await field("noRepeatWindow").fill("101");
+  await expect(form.getByTestId("wall-priority-noRepeatWindow-error")).toContainText(
+    "0부터 100까지",
+  );
+  await expect(form.getByTestId("wall-priority-save")).toBeDisabled();
+  await field("noRepeatWindow").fill("12");
+  await field("halfLifeDays").fill("1.2");
+  await expect(form.getByTestId("wall-priority-halfLifeDays-error")).toContainText("0.5 단위");
+  await field("halfLifeDays").fill("1.5");
+  await field("todayRatio").fill("85");
+  await field("showSeconds").fill("30");
   if (process.env.SCREENSHOTS === "1")
     await form.screenshot({
-      path: "docs/screenshots/admin-820x1180-07-wall-rotation.jpg",
+      path: "docs/screenshots/admin-820x1180-07-wall-priority.jpg",
       type: "jpeg",
       quality: 80,
     });
-  await form.getByTestId("wall-rotation-save").click();
-  await expect(form.getByTestId("wall-rotation-message")).toContainText("저장했어요");
-  const saved = await feedNow();
-  expect(saved.pace).toEqual({ visibleMs: 30_000, halfLifeMs: 0 });
-  expect(saved.rotation).toMatchObject({ todayRatio: 40, noRepeatWindow: 4 });
+  await form.getByTestId("wall-priority-save").click();
+  await expect(form.getByTestId("wall-priority-message")).toContainText("저장했어요");
+  const saved = { ...defaults, todayRatio: 85, noRepeatWindow: 12, halfLifeDays: 1.5 };
+  expect((await feed()).pace).toEqual({ visibleMs: 30_000 });
+  expect((await feed()).priority).toEqual(saved);
   await staff.reload();
-  await expect(form.getByTestId("wall-rotation-todayRatio")).toHaveValue("40");
-  await expect(form.getByTestId("wall-rotation-showSeconds")).toHaveValue("30");
+  await expect(field("showSeconds")).toHaveValue("30");
+  await expect(field("todayRatio")).toHaveValue("85");
 
-  // Changing the background keeps the pace, and the photos on the wall are the same photos.
+  // Changing the background keeps the order and pace, and the photos on the wall are the same.
   const lookForm = staff.getByTestId("wall-look");
   await lookForm.locator('[data-theme="winter-sea"]').getByRole("radio").click();
   await lookForm.getByTestId("wall-look-save").click();
   await expect(lookForm.getByTestId("wall-look-message")).toContainText("저장했어요");
-  expect((await feedNow()).pace).toEqual({ visibleMs: 30_000, halfLifeMs: 0 });
-  const feed = await feedNow();
-  for (const id of publicIds) expect(feed.photos.map((p) => p.id)).toContain(id);
+  expect((await feed()).priority).toEqual(saved);
+  expect((await feed()).pace).toEqual({ visibleMs: 30_000 });
+  const ids = (await feed()).photos.map((p) => p.id);
+  for (const id of publicIds) expect(ids).toContain(id);
   await lookForm.getByTestId("wall-look-reset").click();
   await expect(lookForm.getByTestId("wall-look-message")).toContainText("저장했어요");
 
-  await form.getByTestId("wall-rotation-reset").click();
-  await expect(form.getByTestId("wall-rotation-message")).toContainText("저장했어요");
-  const reset = await feedNow();
-  expect(reset.pace).toEqual({ visibleMs: 14_000, halfLifeMs: 0 });
-  expect(reset.rotation).toMatchObject({ todayRatio: 70, noRepeatWindow: 10 });
+  // The help says when to change what.
+  await form.getByTestId("wall-priority-help").locator("summary").click();
+  await expect(form.getByTestId("wall-priority-help")).toContainText("자정이 지나면");
+
+  await form.getByTestId("wall-priority-reset").click();
+  await expect(form.getByTestId("wall-priority-message")).toContainText("저장했어요");
+  expect((await feed()).pace).toEqual({ visibleMs: 14_000 });
+  expect((await feed()).priority).toEqual(defaults);
   await staff.context().close();
   await anon.context().close();
 });
