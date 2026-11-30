@@ -3,7 +3,8 @@
 # Needs only Chrome or Edge. The hub address is the first line of wall-hub.txt next to this file
 # (shown in the hub window). If the browser closes or crashes it is opened again.
 # Screen: with a second display (LED, TV) the wall opens on it, otherwise on the main screen.
-# Optional second line of wall-hub.txt: screen=auto (default), screen=main, or screen=x,y.
+# Optional second line of wall-hub.txt: screen=auto (default), screen=main, screen=x,y, or
+# screen=name:X16E (the screen with that name; waits while it is not connected).
 # See wall-screen.js. The Mac does not sleep while this window is open (caffeinate).
 DIR="$(cd "$(dirname "$0")" && pwd)"
 HUB="$(head -n 1 "$DIR/wall-hub.txt" | tr -d '\r')"
@@ -27,6 +28,14 @@ while true; do
   SCREEN="$(sed -n 2p "$DIR/wall-hub.txt" | tr -d '\r')"
   PLACE=()
   GEOM="$(osascript -l JavaScript "$DIR/wall-screen.js" "$SCREEN" 2>/dev/null)"
+  if [ "$GEOM" = "missing" ]; then
+    # screen=name:… and no screen has that name: the LED is off or unplugged. Never open the wall
+    # on another screen instead (it would sit on the iMac and look like it works).
+    echo "The screen '${SCREEN#*:}' is not connected. Checking again in 10 seconds."
+    echo "(큰 화면이 연결되어 있지 않아요. 전원과 케이블을 확인해 주세요. 10초 뒤 다시 확인합니다.)"
+    sleep 10
+    continue
+  fi
   if [[ "$GEOM" =~ ^-?[0-9]+,-?[0-9]+,[1-9][0-9]*,[1-9][0-9]*$ ]]; then
     IFS=, read -r GX GY GW GH <<< "$GEOM"
     echo "Screen: ${GW}x${GH} at ${GX},${GY}"
