@@ -17,10 +17,15 @@ CHROME="${WALL_CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chr
 PROFILE="${WALL_PROFILE:-$HOME/wall-chrome}"
 LOG="${WALL_LOG:-$HOME/Library/Logs/studio-shalom-wall.log}"
 POLL="${WALL_POLL:-5}"
+# One word for the 「미디어월 시작」 icon: open | wait-screen | mirrored | wait-network | no-chrome.
+STATUS="${WALL_STATUS:-$HOME/Library/Application Support/studio-shalom/status}"
 # Never open Chrome more often than this (a page that fails at once must not flash in a loop).
 MIN_GAP="${WALL_MIN_GAP:-15}"
 
-mkdir -p "$(dirname "$LOG")"
+mkdir -p "$(dirname "$LOG")" "$(dirname "$STATUS")"
+status() {
+  [ "$(cat "$STATUS" 2>/dev/null)" = "$1" ] || printf '%s\n' "$1" >"$STATUS"
+}
 log() {
   echo "$(date '+%m-%d %H:%M:%S') $*" >>"$LOG"
 }
@@ -55,6 +60,24 @@ function run(argv) {
   return "missing";
 }
 JS
+}
+
+# The LED is plugged in but is not a screen of its own: mirrored, or shown as 「윈도우 또는 앱」.
+# Asked only while the LED is missing, at most every 30 s (system_profiler takes a second or two).
+mirror_checked=0
+mirror_state=""
+led_connected_elsewhere() {
+  local now
+  now=$(date +%s)
+  if [ $((now - mirror_checked)) -ge 30 ]; then
+    mirror_checked=$now
+    if system_profiler SPDisplaysDataType 2>/dev/null | grep -qi -- "$SCREEN_NAME"; then
+      mirror_state=yes
+    else
+      mirror_state=no
+    fi
+  fi
+  [ "$mirror_state" = yes ]
 }
 
 valid_geom() {
@@ -111,8 +134,15 @@ while true; do
       stop_wall
     fi
     placed=""
-    say "waiting for the LED '$SCREEN_NAME'"
+    if led_connected_elsewhere; then
+      status mirrored
+      say "the LED '$SCREEN_NAME' is connected but mirrored: set it to 확장된 디스플레이"
+    else
+      status wait-screen
+      say "waiting for the LED '$SCREEN_NAME'"
+    fi
   else
+    mirror_checked=0
     if wall_running && [ "$geom" != "$placed" ]; then
       # Opened by hand, by an earlier run, or the LED changed size/place: open it again right.
       log "wall not placed on the LED ($placed -> $geom): reopening"
@@ -122,10 +152,12 @@ while true; do
     if ! wall_running; then
       now=$(date +%s)
       if [ ! -x "$CHROME" ]; then
+        status no-chrome
         say "Chrome not found"
       elif [ $((now - last_open)) -lt "$MIN_GAP" ]; then
         : # opened moments ago; give it time
       elif ! reachable; then
+        status wait-network
         say "waiting for the network ($URL)"
       else
         if [ -n "$placed" ]; then log "wall closed (Chrome quit or crashed): opening again"; fi
@@ -136,6 +168,7 @@ while true; do
         said="open"
       fi
     else
+      status open
       say "open"
     fi
   fi
