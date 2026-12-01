@@ -1,0 +1,25 @@
+[ {
+   "description": "",
+   "devtoolsFrontendUrl": "https://chrome-devtools-frontend.appspot.com/serve_rev/@14d6f648e8cd7ad750a4044200ce94d3321be260/inspector.html?ws=127.0.0.1:9555/devtools/page/EFAB156F5D0073CFEB09DA8810C2ADF5",
+   "id": "EFAB156F5D0073CFEB09DA8810C2ADF5",
+   "title": "wall.test",
+   "type": "page",
+   "url": "http://wall.test:8765/wall.html?photos=4",
+   "webSocketDebuggerUrl": "ws://127.0.0.1:9555/devtools/page/EFAB156F5D0073CFEB09DA8810C2ADF5"
+}, {
+   "description": "",
+   "devtoolsFrontendUrl": "https://chrome-devtools-frontend.appspot.com/serve_rev/@14d6f648e8cd7ad750a4044200ce94d3321be260/worker_app.html?ws=127.0.0.1:9555/devtools/page/F9279A2154026EDC6FF551A59655DBBC",
+   "id": "F9279A2154026EDC6FF551A59655DBBC",
+   "title": "Service Worker chrome-extension://admccjkmockfdflocgggjfgdacdodkdf/background.js",
+   "type": "service_worker",
+   "url": "chrome-extension://admccjkmockfdflocgggjfgdacdodkdf/background.js",
+   "webSocketDebuggerUrl": "ws://127.0.0.1:9555/devtools/page/F9279A2154026EDC6FF551A59655DBBC"
+}, {
+   "description": "",
+   "devtoolsFrontendUrl": "https://chrome-devtools-frontend.appspot.com/serve_rev/@14d6f648e8cd7ad750a4044200ce94d3321be260/worker_app.html?ws=127.0.0.1:9555/devtools/page/8F729C78481FB4CE6430B24356BACB08",
+   "id": "8F729C78481FB4CE6430B24356BACB08",
+   "title": "Service Worker chrome-extension://glbjnfimcajjenihimblfaponejbkoph/background.js",
+   "type": "service_worker",
+   "url": "chrome-extension://glbjnfimcajjenihimblfaponejbkoph/background.js",
+   "webSocketDebuggerUrl": "ws://127.0.0.1:9555/devtools/page/8F729C78481FB4CE6430B24356BACB08"
+} ]

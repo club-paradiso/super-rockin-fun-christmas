@@ -16,3 +16,5 @@ public/retouch/mediapipe/
 docs/screenshots/figma-parity/*.json
 public/looks-sheet-assets/
 public/camera-lab-assets/
+# What a real Chrome answered on its status port, kept byte for byte (tests/unit/wall-mac.test.ts).
+tests/fixtures/wall-mac/

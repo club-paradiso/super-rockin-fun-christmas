@@ -4,9 +4,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 // ops/wall-screen.js is run by osascript (JXA) on the wall Mac; load its pure part the same way.
-type Frame = { x: number; y: number; width: number; height: number };
+type Frame = { x: number; y: number; width: number; height: number; name?: string };
 const src = readFileSync(path.resolve(import.meta.dirname, "../../ops/wall-screen.js"), "utf8");
-const mod: { exports: { pickScreen?: (s: Frame[], c: string) => Frame } } = { exports: {} };
+const mod: { exports: { pickScreen?: (s: Frame[], c: string) => Frame | null } } = { exports: {} };
 new Function("module", src)(mod);
 const pickScreen = mod.exports.pickScreen!;
 
@@ -60,6 +60,27 @@ describe("wall screen picker (start-wall.command)", () => {
       width: 1280,
     });
     expect(pickScreen([imac, ledRight], "99999,0")).toMatchObject({ x: 0, width: 2560 });
+  });
+
+  // 성안교회 이기풍홀: the iMac has two external screens, X4s HDMI and X16E HDMI (the LED wall).
+  it("screen=name: picks the screen with that name, wherever it is and whatever its size", () => {
+    const x4s: Frame = { ...ledRight, name: "X4s HDMI" };
+    const x16e: Frame = { ...smallLeft, name: "X16E HDMI" };
+    const screens = [{ ...imac, name: "내장 Retina 디스플레이" }, x4s, x16e];
+    // The largest external screen is X4s, so auto would pick the wrong one.
+    expect(pickScreen(screens, "")).toMatchObject({ x: 2560, width: 3840 });
+    expect(pickScreen(screens, "name:X16E")).toEqual({
+      x: -1280,
+      y: 1440 - 720,
+      width: 1280,
+      height: 720,
+    });
+    expect(pickScreen(screens, "screen=name: x16e ")).toMatchObject({ x: -1280 });
+  });
+
+  it("screen=name: answers null when no screen has that name (the LED is off or unplugged)", () => {
+    expect(pickScreen([imac, ledRight], "name:X16E")).toBeNull();
+    expect(pickScreen([{ ...imac, name: "iMac" }], "name:X16E")).toBeNull();
   });
 
   it("returns an empty box when no screen is reported (the launcher then skips placement)", () => {
