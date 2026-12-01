@@ -1,0 +1,288 @@
+// @vitest-environment node
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+/**
+ * ops/wall-mac.command keeps the media wall on the LED of the venue Mac by itself. It runs on
+ * macOS; here it runs under bash with stand-ins for the Mac's commands, each answering from a
+ * file the test writes: `osascript` (the screen list, where Chrome's window is, and it records
+ * every dialog), `curl` (the network), `system_profiler` (plugged-in displays), `launchctl`
+ * (records its calls) and a fake Chrome that records how it was opened. What is checked is the
+ * script's decisions and words, not macOS or Chrome.
+ */
+const script = path.resolve(import.meta.dirname, "../../ops/wall-mac.command");
+const hasPgrep = spawnSync("pgrep", ["-V"]).error === undefined;
+
+const IMAC = "0,0,2560,1440\tiMac";
+const X4S = "2560,0,3840,2160\tX4s HDMI";
+const X16E = "-1920,360,1920,1080\tX16E HDMI";
+
+describe.skipIf(process.platform === "win32" || !hasPgrep)("media wall on the venue Mac", () => {
+  let dir: string;
+  let keeper: ChildProcess | null = null;
+  const file = (name: string) => path.join(dir, name);
+  const set = (name: string, value: string) => writeFileSync(file(name), value);
+  const read = (name: string) => (existsSync(file(name)) ? readFileSync(file(name), "utf8") : "");
+  const lines = (name: string) => read(name).split("\n").filter(Boolean);
+  const launches = () => lines("launches");
+  const status = () => read("app/status").trim();
+  const profile = () => file("profile");
+  const running = () =>
+    spawnSync("pgrep", ["-f", "--", `--user-data-dir=${profile()}`]).status === 0;
+  const until = async (check: () => boolean, ms = 8_000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (check()) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return check();
+  };
+  const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const env = () => ({
+    ...process.env,
+    HOME: file("home"),
+    PATH: `${file("bin")}:${process.env.PATH}`,
+    WALL_APP_DIR: file("app"),
+    WALL_CHROME: file("chrome"),
+    WALL_PROFILE: profile(),
+    WALL_LOG: file("log"),
+    WALL_PLIST: file("agent.plist"),
+    WALL_DESKTOP: file("desktop"),
+    WALL_URL: "https://example.test/wall",
+    WALL_SCREEN: "",
+    WALL_POLL: "0.3",
+    WALL_MIN_GAP: "1",
+    WALL_CHECK_AFTER: "1",
+    WALL_WAIT_STEP: "0.1",
+    WALL_WAIT_TRIES: "30",
+  });
+  const run = (mode: string, extra: Record<string, string> = {}) =>
+    spawnSync("bash", [script, mode], { env: { ...env(), ...extra }, encoding: "utf8" });
+  const startKeeper = () => {
+    keeper = spawn("bash", [script, "run"], { stdio: "ignore", env: env() });
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "wall-mac-"));
+    for (const d of ["bin", "app", "home", "desktop"]) mkdirSync(file(d));
+    const bin = (name: string, body: string) => {
+      writeFileSync(file(`bin/${name}`), `#!/bin/bash\n${body}\n`);
+      chmodSync(file(`bin/${name}`), 0o755);
+    };
+    // osascript -l JavaScript - screens | - window x y w h | -e 'display dialog "…" …'
+    bin(
+      "osascript",
+      `if [ "$1" = "-e" ]; then echo "$2" | sed -e 's/^display dialog "//' -e 's/" buttons.*//' >> "${dir}/dialogs"; exit 0; fi
+cat >/dev/null
+if [ "$4" = "window" ]; then cat "${dir}/window"; else cat "${dir}/screens"; fi`,
+    );
+    bin("curl", `printf "%s" "$(cat "${dir}/net")"`);
+    bin("system_profiler", `cat "${dir}/displays"`);
+    bin(
+      "launchctl",
+      `echo "$*" >> "${dir}/launchctl"\n[ -f "${dir}/launchctl-do" ] && bash "${dir}/launchctl-do" "$@"\nexit 0`,
+    );
+    bin("defaults", "exit 0");
+    writeFileSync(
+      file("chrome"),
+      `#!/bin/bash\necho "$*" >> "${dir}/launches"\nwhile :; do sleep 0.2; done\n`,
+    );
+    chmodSync(file("chrome"), 0o755);
+    set("launches", "");
+    set("screens", IMAC);
+    set("window", "on");
+    set("net", "200");
+    set("displays", "Displays:\n  iMac:\n");
+  });
+
+  afterEach(() => {
+    keeper?.kill();
+    keeper = null;
+    spawnSync("pkill", ["-f", "--", `--user-data-dir=${profile()}`]);
+    spawnSync("pkill", ["-f", "--", `${script} run`]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const lastArg = (flag: string) =>
+    new RegExp(`--${flag}=(\\S+)`).exec(launches().at(-1) ?? "")?.[1];
+
+  it("follows the LED, the network and Chrome, and never opens the wall anywhere else", async () => {
+    startKeeper();
+    // Only the iMac's own screen: nothing is opened (the wall would land on it).
+    await settle(1_000);
+    expect(launches()).toHaveLength(0);
+    expect(status()).toBe("wait-screen");
+
+    // The LED comes on while the network is down: still waiting, no error page.
+    set("net", "000");
+    set("screens", [IMAC, X4S, X16E].join("\n"));
+    await settle(1_200);
+    expect(launches()).toHaveLength(0);
+    expect(status()).toBe("wait-network");
+
+    // The network answers: the wall opens on X16E (not on the larger X4s), full screen, and is
+    // called open only after its window was seen there.
+    set("net", "200");
+    expect(await until(() => launches().length === 1 && running())).toBe(true);
+    expect(lastArg("window-position")).toBe("-1920,360");
+    expect(lastArg("window-size")).toBe("1920,1080");
+    expect(launches()[0]).toContain("--kiosk");
+    expect(await until(() => status() === "open")).toBe(true);
+
+    // The LED's resolution changes: opened again at the new size.
+    set("screens", [IMAC, X4S, "-1920,360,3840,1080\tX16E HDMI"].join("\n"));
+    expect(await until(() => lastArg("window-size") === "3840,1080" && running())).toBe(true);
+    const opened = launches().length;
+
+    // Someone quits Chrome: opened again.
+    execFileSync("pkill", ["-f", "--", `--user-data-dir=${profile()}`]);
+    expect(await until(() => launches().length === opened + 1 && running())).toBe(true);
+
+    // The LED is unplugged: the wall is taken down, not left on the iMac.
+    set("screens", [IMAC, X4S].join("\n"));
+    expect(await until(() => !running())).toBe(true);
+    expect(await until(() => status() === "wait-screen")).toBe(true);
+
+    // The LED is back: the wall comes back on it.
+    set("screens", [IMAC, X4S, "-1920,360,3840,1080\tX16E HDMI"].join("\n"));
+    expect(await until(() => launches().length === opened + 2 && running())).toBe(true);
+    expect(await until(() => status() === "open")).toBe(true);
+
+    // The LED is switched to mirroring (plugged in, no screen of its own): said so, and the
+    // wall is left alone, because someone may be showing it by hand.
+    set("displays", "Displays:\n  iMac:\n  X16E HDMI:\n");
+    set("screens", [IMAC, X4S].join("\n"));
+    expect(await until(() => status() === "mirrored")).toBe(true);
+    expect(running()).toBe(true);
+    expect(launches()).toHaveLength(opened + 2);
+  }, 60_000);
+
+  it("with the LED off, the other screen that is left never gets the wall", async () => {
+    // The venue: X16E off, X4s still on. X4s is the only other screen, and still not the LED.
+    set("screens", [IMAC, X4S].join("\n"));
+    startKeeper();
+    await settle(1_500);
+    expect(launches()).toHaveLength(0);
+    expect(status()).toBe("wait-screen");
+    // The names it saw are in the log, for whoever is helping.
+    expect(read("log")).toContain("X4s HDMI");
+  }, 20_000);
+
+  it("screen name auto: the only other screen, and nothing when there are two", async () => {
+    set("screens", [IMAC, "2560,0,1920,1080\tLED Wall"].join("\n"));
+    keeper = spawn("bash", [script, "run"], {
+      stdio: "ignore",
+      env: { ...env(), WALL_SCREEN: "auto" },
+    });
+    expect(await until(() => launches().length === 1)).toBe(true);
+    expect(lastArg("window-position")).toBe("2560,0");
+    set("screens", [IMAC, X4S, "2560,0,1920,1080\tLED Wall"].join("\n"));
+    expect(await until(() => !running())).toBe(true);
+    expect(launches()).toHaveLength(1);
+  }, 20_000);
+
+  it("sees Chrome on another screen, tries the other way of opening once, then says so", async () => {
+    set("screens", [IMAC, X16E].join("\n"));
+    set("window", "off");
+    startKeeper();
+    expect(await until(() => launches().length === 2)).toBe(true);
+    expect(launches()[0]).toContain("--kiosk");
+    expect(launches()[1]).toContain("--start-fullscreen");
+    expect(launches()[1]).not.toContain("--kiosk");
+    expect(await until(() => status() === "misplaced")).toBe(true);
+    // Not in a loop: it stays up the second way and says where it is.
+    await settle(2_000);
+    expect(launches()).toHaveLength(2);
+    expect(read("app/strategy").trim()).toBe("fullscreen");
+  }, 30_000);
+
+  it("a window check that cannot tell concludes nothing", async () => {
+    set("screens", [IMAC, X16E].join("\n"));
+    set("window", "unknown");
+    startKeeper();
+    expect(await until(() => status() === "open")).toBe(true);
+    expect(launches()).toHaveLength(1);
+  }, 20_000);
+
+  describe("install and the two icons", () => {
+    // launchctl "starts" the keeper by writing the status it would reach.
+    const keeperWillSay = (s: string) =>
+      set(
+        "launchctl-do",
+        `case "$1" in bootstrap|kickstart) echo ${s} > "${dir}/app/status";; esac`,
+      );
+
+    it("installs one file, the agent and both icons, and reports that the wall is up", () => {
+      set("screens", [IMAC, X4S, X16E].join("\n"));
+      keeperWillSay("open");
+      const out = run("install");
+      expect(out.status).toBe(0);
+      expect(readFileSync(file("app/wall-mac.sh"), "utf8")).toBe(readFileSync(script, "utf8"));
+      const plist = read("agent.plist");
+      expect(plist).toContain("<string>kr.studioshalom.wall</string>");
+      expect(plist).toContain(`<string>${file("app/wall-mac.sh")}</string>`);
+      expect(plist).toContain("<string>run</string>");
+      expect(plist).toContain("<key>RunAtLoad</key><true/>");
+      expect(plist).toContain("<key>KeepAlive</key><true/>");
+      expect(read("desktop/미디어월 시작.command")).toContain("start");
+      expect(read("desktop/미디어월 끄기.command")).toContain("stop");
+      expect(read("app/config")).toContain("WALL_SCREEN=X16E");
+      expect(out.stdout).toContain("X16E HDMI");
+      expect(lines("launchctl").some((l) => l.startsWith("bootstrap "))).toBe(true);
+      expect(lines("dialogs").at(-1)).toContain("큰 화면에 미디어월을 띄웠습니다");
+    });
+
+    it("「미디어월 시작」 says in one box what happened and what to do", () => {
+      set("screens", [IMAC, X4S, X16E].join("\n"));
+      keeperWillSay("open");
+      run("install");
+      const icon = file("desktop/미디어월 시작.command");
+      const cases: [string, string][] = [
+        ["open", "큰 화면에 미디어월을 띄웠습니다"],
+        ["wait-screen", "큰 화면 전원을 켜 주세요"],
+        ["mirrored", "「확장된 디스플레이」가 아닙니다"],
+        ["wait-network", "와이파이를 확인해 주세요"],
+        ["no-chrome", "Google Chrome 이 없습니다"],
+        ["misplaced", "「예비」"],
+        ["starting", "아직 켜지는 중입니다"],
+      ];
+      for (const [state, words] of cases) {
+        keeperWillSay(state);
+        rmSync(file("app/status"), { force: true });
+        set("dialogs", "");
+        const out = spawnSync("bash", [icon], { env: env(), encoding: "utf8" });
+        expect(out.status, state).toBe(0);
+        expect(lines("dialogs"), state).toHaveLength(1);
+        expect(lines("dialogs")[0], state).toContain(words);
+        // The same words are in the Terminal window, in case the box is behind something.
+        expect(out.stdout, state).toContain(words);
+      }
+    }, 60_000);
+
+    it("「미디어월 끄기」 stops the agent and says how to start again", () => {
+      keeperWillSay("open");
+      run("install");
+      set("launchctl", "");
+      set("dialogs", "");
+      const out = spawnSync("bash", [file("desktop/미디어월 끄기.command")], {
+        env: env(),
+        encoding: "utf8",
+      });
+      expect(out.status).toBe(0);
+      expect(lines("launchctl").some((l) => l.startsWith("bootout "))).toBe(true);
+      expect(lines("dialogs")[0]).toContain("미디어월을 껐습니다");
+      expect(existsSync(file("app/status"))).toBe(false);
+    });
+  });
+});
