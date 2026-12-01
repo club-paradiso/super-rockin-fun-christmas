@@ -37,7 +37,8 @@ SCREEN_NAME="${WALL_SCREEN:-X16E}"
 CHROME="${WALL_CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 PROFILE="${WALL_PROFILE:-$HOME/wall-chrome}"
 LOG="${WALL_LOG:-$HOME/Library/Logs/studio-shalom-wall.log}"
-# One word: starting | open | misplaced | wait-screen | mirrored | wait-network | no-chrome.
+# One word: starting | open | misplaced | wait-screen | mirrored | wait-network | no-chrome |
+# chrome-fails.
 STATUS="$APP_DIR/status"
 STRATEGY_FILE="$APP_DIR/strategy"
 INSTALLED="$APP_DIR/wall-mac.sh"
@@ -249,7 +250,7 @@ run_keeper() {
   # Keep the Mac and its displays awake for as long as this runs.
   command -v caffeinate >/dev/null 2>&1 && caffeinate -dimsu -w $$ &
 
-  local placed="" last_open=0 checked=1 misplaced=0 said="" bad=0 miss=0 prev="" strategy list geom now seen
+  local placed="" last_open=0 checked=1 misplaced=0 said="" bad=0 miss=0 prev="" quick=0 gap strategy list geom now seen
   strategy="$(cat "$STRATEGY_FILE" 2>/dev/null)"
   [ "$strategy" = "fullscreen" ] || strategy="kiosk"
   say() { # log only when the situation changes, not every poll
@@ -305,16 +306,26 @@ run_keeper() {
       if wall_running && [ "$geom" != "$placed" ]; then
         : # waiting for the new box to be confirmed
       elif ! wall_running; then
+        # Chrome gone before its window was even looked for, three times running: it is not
+        # staying up (a damaged profile, a Chrome that will not start). Said so, and tried four
+        # times less often, so the LED does not flash all day.
+        gap="$MIN_GAP"
+        if [ "$quick" -ge 3 ]; then
+          gap=$((MIN_GAP * 4))
+          set_status chrome-fails
+          say "Chrome does not stay open (closed $quick times right after opening)"
+        fi
         if [ ! -x "$CHROME" ]; then
           set_status no-chrome
           say "Chrome not found at $CHROME"
-        elif [ $((now - last_open)) -lt "$MIN_GAP" ]; then
+        elif [ $((now - last_open)) -lt "$gap" ]; then
           : # opened moments ago; give it time
         elif ! reachable; then
           set_status wait-network
           say "waiting for the network ($URL)"
         else
           [ -n "$placed" ] && log "wall closed (Chrome quit or crashed): opening again"
+          if [ "$checked" = 0 ] && [ "$last_open" -gt 0 ]; then quick=$((quick + 1)); else quick=0; fi
           log "opening the wall on the LED at $geom ($strategy)"
           start_wall "$geom" "$strategy"
           placed="$geom"
@@ -322,7 +333,7 @@ run_keeper() {
           checked=0
           misplaced=0
           bad=0
-          set_status starting
+          [ "$quick" -ge 3 ] || set_status starting
           said="opening"
         fi
       elif [ "$checked" = 0 ]; then
@@ -393,6 +404,7 @@ message_for() {
     mirrored) echo "큰 화면 설정이 「확장된 디스플레이」가 아닙니다. 매뉴얼의 「큰 화면 설정 되돌리기」를 해 주세요. 되돌리면 저절로 나옵니다." ;;
     wait-network) echo "인터넷에 연결되지 않았습니다. 와이파이를 확인해 주세요. 연결되면 저절로 나옵니다." ;;
     no-chrome) echo "Google Chrome 이 없습니다. 담당자에게 연락해 주세요." ;;
+    chrome-fails) echo "Chrome 이 켜지자마자 꺼지고 있습니다. 담당자에게 연락해 주세요." ;;
     not-loaded) echo "이 컴퓨터가 미디어월 자동 실행을 막고 있습니다. 담당자에게 연락해 주세요. (시스템 설정 → 일반 → 로그인 항목 → 백그라운드에서 허용)" ;;
     *) echo "아직 켜지는 중입니다. 1분 뒤 큰 화면을 봐 주세요. 그래도 안 나오면 담당자에게 연락해 주세요." ;;
   esac
@@ -406,7 +418,7 @@ watch_keeper() {
     s="$(get_status)"
     case "$s" in
       open | misplaced) break ;;
-      wait-screen | mirrored | wait-network | no-chrome) [ "$i" -ge $((WAIT_TRIES / 3)) ] && break ;;
+      wait-screen | mirrored | wait-network | no-chrome | chrome-fails) [ "$i" -ge $((WAIT_TRIES / 3)) ] && break ;;
     esac
   done
   echo "$s"

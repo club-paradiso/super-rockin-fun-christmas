@@ -289,6 +289,17 @@ exit 0`,
     expect(seen.has("wait-network")).toBe(true);
   }, 20_000);
 
+  it("a Chrome that closes right after opening is said so, and opened less often", async () => {
+    set("screens", [IMAC, X16E].join("\n"));
+    writeFileSync(file("chrome"), `#!/bin/bash\necho "$*" >> "${dir}/launches"\nexit 1\n`);
+    startKeeper();
+    expect(await until(() => status() === "chrome-fails", 15_000)).toBe(true);
+    // Four times the usual gap from here on: at most one more opening in the next 3 seconds.
+    const n = launches().length;
+    await settle(3_000);
+    expect(launches().length - n).toBeLessThanOrEqual(1);
+  }, 30_000);
+
   it("a status port that does not answer concludes nothing", async () => {
     set("screens", [IMAC, X16E].join("\n"));
     set("pages", "");
@@ -346,6 +357,7 @@ exit 0`,
         ["mirrored", "「확장된 디스플레이」가 아닙니다"],
         ["wait-network", "와이파이를 확인해 주세요"],
         ["no-chrome", "Google Chrome 이 없습니다"],
+        ["chrome-fails", "켜지자마자 꺼지고 있습니다"],
         ["misplaced", "사진 벽이 나와 있으면 그대로 두시면 됩니다"],
         ["starting", "아직 켜지는 중입니다"],
       ];
