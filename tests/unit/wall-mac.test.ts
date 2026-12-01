@@ -83,11 +83,15 @@ describe.skipIf(process.platform === "win32" || !hasPgrep)("media wall on the ve
     // osascript -l JavaScript - screens | - window x y w h | -e 'display dialog "…" …'
     bin(
       "osascript",
-      `if [ "$1" = "-e" ]; then echo "$2" | sed -e 's/^display dialog "//' -e 's/" buttons.*//' >> "${dir}/dialogs"; exit 0; fi
+      `if [ "$1" = "-e" ]; then for a in "$@"; do case "$a" in "display dialog"*) echo "$a" | sed -e 's/^display dialog "//' -e 's/" buttons.*//' >> "${dir}/dialogs";; esac; done; exit 0; fi
 cat >/dev/null
-if [ "$4" = "window" ]; then cat "${dir}/window"; else cat "${dir}/screens"; fi`,
+if [ "$4" = "window" ]; then echo "$*" > "${dir}/window-args"; cat "${dir}/window"; else cat "${dir}/screens"; fi`,
     );
-    bin("curl", `printf "%s" "$(cat "${dir}/net")"`);
+    // The wall's address (answers a status code) or Chrome's own status port (answers its pages).
+    bin(
+      "curl",
+      `case "$*" in *127.0.0.1*) cat "${dir}/pages" 2>/dev/null;; *) printf "%s" "$(cat "${dir}/net")";; esac`,
+    );
     bin("system_profiler", `cat "${dir}/displays"`);
     bin(
       "launchctl",
@@ -103,6 +107,7 @@ if [ "$4" = "window" ]; then cat "${dir}/window"; else cat "${dir}/screens"; fi`
     set("screens", IMAC);
     set("window", "on");
     set("net", "200");
+    set("pages", '[{"url": "https://example.test/wall"}]');
     set("displays", "Displays:\n  iMac:\n");
   });
 
@@ -132,13 +137,17 @@ if [ "$4" = "window" ]; then cat "${dir}/window"; else cat "${dir}/screens"; fi`
     expect(status()).toBe("wait-network");
 
     // The network answers: the wall opens on X16E (not on the larger X4s), full screen, and is
-    // called open only after its window was seen there.
+    // called open only after its window was looked for (the other screens are named to the
+    // check, so only a window filling one of them counts as misplaced).
     set("net", "200");
     expect(await until(() => launches().length === 1 && running())).toBe(true);
     expect(lastArg("window-position")).toBe("-1920,360");
     expect(lastArg("window-size")).toBe("1920,1080");
     expect(launches()[0]).toContain("--kiosk");
     expect(await until(() => status() === "open")).toBe(true);
+    expect(read("window-args")).toContain(
+      "window -1920,360,1920,1080 0,0,2560,1440 2560,0,3840,2160",
+    );
 
     // The LED's resolution changes: opened again at the new size.
     set("screens", [IMAC, X4S, "-1920,360,3840,1080\tX16E HDMI"].join("\n"));
@@ -207,6 +216,35 @@ if [ "$4" = "window" ]; then cat "${dir}/window"; else cat "${dir}/screens"; fi`
     expect(read("app/strategy").trim()).toBe("fullscreen");
   }, 30_000);
 
+  it("Chrome on its own error page: the wall is opened again once the address answers", async () => {
+    set("screens", [IMAC, X16E].join("\n"));
+    startKeeper();
+    expect(await until(() => status() === "open")).toBe(true);
+    // The network dropped while the page was loading: Chrome shows its error page for good.
+    set("net", "000");
+    set("pages", '[{"url": "chrome-error://chromewebdata/"}]');
+    expect(await until(() => status() === "wait-network")).toBe(true);
+    await settle(1_500);
+    expect(launches()).toHaveLength(1);
+    // The address answers again: opened afresh, and open once the wall is back.
+    set("net", "200");
+    expect(await until(() => launches().length === 2)).toBe(true);
+    set("pages", '[{"url": "https://example.test/wall"}]');
+    expect(await until(() => status() === "open")).toBe(true);
+    await settle(1_500);
+    expect(launches()).toHaveLength(2);
+  }, 30_000);
+
+  it("a status port that does not answer concludes nothing", async () => {
+    set("screens", [IMAC, X16E].join("\n"));
+    set("pages", "");
+    startKeeper();
+    expect(await until(() => status() === "open")).toBe(true);
+    await settle(1_500);
+    expect(launches()).toHaveLength(1);
+    expect(launches()[0]).toContain("--remote-debugging-port=9339");
+  }, 20_000);
+
   it("a window check that cannot tell concludes nothing", async () => {
     set("screens", [IMAC, X16E].join("\n"));
     set("window", "unknown");
@@ -254,7 +292,7 @@ if [ "$4" = "window" ]; then cat "${dir}/window"; else cat "${dir}/screens"; fi`
         ["mirrored", "「확장된 디스플레이」가 아닙니다"],
         ["wait-network", "와이파이를 확인해 주세요"],
         ["no-chrome", "Google Chrome 이 없습니다"],
-        ["misplaced", "「예비」"],
+        ["misplaced", "사진 벽이 나와 있으면 그대로 두시면 됩니다"],
         ["starting", "아직 켜지는 중입니다"],
       ];
       for (const [state, words] of cases) {
@@ -269,6 +307,19 @@ if [ "$4" = "window" ]; then cat "${dir}/window"; else cat "${dir}/screens"; fi`
         expect(out.stdout, state).toContain(words);
       }
     }, 60_000);
+
+    it("「미디어월 시작」 never repeats what an earlier run left behind", () => {
+      set("screens", [IMAC, X4S, X16E].join("\n"));
+      keeperWillSay("open");
+      run("install");
+      // Yesterday's "open" is still on disk, the wall is not running, and today the LED is off.
+      set("app/status", "open\n");
+      keeperWillSay("wait-screen");
+      set("dialogs", "");
+      spawnSync("bash", [file("desktop/미디어월 시작.command")], { env: env(), encoding: "utf8" });
+      expect(lines("dialogs")).toHaveLength(1);
+      expect(lines("dialogs")[0]).toContain("큰 화면 전원을 켜 주세요");
+    }, 30_000);
 
     it("「미디어월 끄기」 stops the agent and says how to start again", () => {
       keeperWillSay("open");

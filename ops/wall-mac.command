@@ -49,6 +49,8 @@ POLL="${WALL_POLL:-5}"
 MIN_GAP="${WALL_MIN_GAP:-15}"
 # How long after opening the keeper looks where Chrome's window really is.
 CHECK_AFTER="${WALL_CHECK_AFTER:-20}"
+# Chrome's own status port for the wall's profile, bound to this Mac only (0 = do not ask).
+DEBUG_PORT="${WALL_DEBUG_PORT:-9339}"
 # start: one look every WAIT_STEP seconds, WAIT_TRIES looks at most.
 WAIT_STEP="${WALL_WAIT_STEP:-2}"
 WAIT_TRIES="${WALL_WAIT_TRIES:-45}"
@@ -109,37 +111,64 @@ valid_geom() {
   [[ "$1" =~ ^-?[0-9]+,-?[0-9]+,[1-9][0-9]*,[1-9][0-9]*$ ]]
 }
 
-# Where Chrome's window really is, read from the window list (bounds only, no permission):
-# "on" a Chrome window sits on the LED, "off" Chrome has windows but none there, "unknown" when
-# that cannot be told (then nothing is concluded).
+# Where Chrome's window really is, read from the window list (bounds only, no permission).
+# "on": a Chrome window sits on the LED. "off": none does, and a Chrome window fills another
+# screen edge to edge (the wall, opened on the wrong one). "unknown" for everything else: an
+# ordinary Chrome window on the iMac, or a list that cannot be read, concludes nothing, so a
+# working wall is never called misplaced. $1 the LED's box, $2 the whole screen list.
 window_on_led() {
-  local gx gy gw gh
-  IFS=, read -r gx gy gw gh <<<"$1"
-  osascript -l JavaScript - window "$gx" "$gy" "$gw" "$gh" 2>/dev/null <<'JS'
+  local others
+  others="$(printf '%s\n' "$2" | cut -f1 | grep -v -x -- "$1" | tr '\n' ' ')"
+  # shellcheck disable=SC2086
+  osascript -l JavaScript - window "$1" $others 2>/dev/null <<'JS'
 function run(argv) {
   try {
     ObjC.import("CoreGraphics");
-    var gx = Number(argv[1]), gy = Number(argv[2]), gw = Number(argv[3]), gh = Number(argv[4]);
+    var box = function (t) {
+      var p = String(t).split(",").map(Number);
+      return { x: p[0], y: p[1], w: p[2], h: p[3] };
+    };
+    var led = box(argv[1]);
+    var others = argv.slice(2).map(box);
     var ref = $.CGWindowListCopyWindowInfo(1, 0); // on-screen windows only
     var list = ObjC.deepUnwrap(ObjC.castRefToObject(ref));
     if (!list || !list.length) return "unknown";
-    var seen = false;
+    var elsewhere = false;
     for (var i = 0; i < list.length; i++) {
       var w = list[i];
       if (String(w.kCGWindowOwnerName || "").indexOf("Chrome") === -1) continue;
       if (w.kCGWindowLayer !== 0) continue;
       var b = w.kCGWindowBounds;
       if (!b || b.Width < 400 || b.Height < 300) continue;
-      seen = true;
       var cx = b.X + b.Width / 2, cy = b.Y + b.Height / 2;
-      if (cx >= gx && cx < gx + gw && cy >= gy && cy < gy + gh) return "on";
+      if (cx >= led.x && cx < led.x + led.w && cy >= led.y && cy < led.y + led.h) return "on";
+      for (var j = 0; j < others.length; j++) {
+        var o = others[j];
+        if (Math.abs(b.X - o.x) <= 2 && Math.abs(b.Y - o.y) <= 2 &&
+            Math.abs(b.Width - o.w) <= 2 && Math.abs(b.Height - o.h) <= 2) elsewhere = true;
+      }
     }
-    return seen ? "off" : "unknown";
+    return elsewhere ? "off" : "unknown";
   } catch (e) {
     return "unknown";
   }
 }
 JS
+}
+
+# What the wall's Chrome is showing, asked of Chrome itself on a port only this Mac can reach:
+# "ok" the wall's address, "error" Chrome's own error page (the network dropped while the page
+# was loading: nothing on that page would ever bring the wall back), "unknown" when it cannot be
+# asked. Only "error" makes the keeper act.
+page_state() {
+  local pages
+  [ "$DEBUG_PORT" = "0" ] && { echo unknown; return; }
+  pages="$(curl -sS --max-time 3 "http://127.0.0.1:$DEBUG_PORT/json/list" 2>/dev/null)"
+  case "$pages" in
+    *chrome-error://*) echo error ;;
+    *'"url"'*) echo ok ;;
+    *) echo unknown ;;
+  esac
 }
 
 wall_running() {
@@ -161,11 +190,14 @@ reachable() {
 # Two ways of asking Chrome for a full-screen wall on that screen. "kiosk" is the usual one;
 # "fullscreen" is tried when the keeper has seen kiosk put the window on another screen.
 start_wall() {
-  local gx gy gw gh full
+  local gx gy gw gh full port
   IFS=, read -r gx gy gw gh <<<"$1"
   full="--kiosk"
   [ "$2" = "fullscreen" ] && full="--start-fullscreen"
-  "$CHROME" --user-data-dir="$PROFILE" "$full" --app="$URL" \
+  port=""
+  [ "$DEBUG_PORT" != "0" ] && port="--remote-debugging-port=$DEBUG_PORT"
+  # shellcheck disable=SC2086
+  "$CHROME" --user-data-dir="$PROFILE" "$full" $port --app="$URL" \
     --window-position="$gx,$gy" --window-size="$gw,$gh" --no-first-run \
     --no-default-browser-check --disable-session-crashed-bubble \
     --hide-crash-restore-bubble --disable-features=Translate >/dev/null 2>&1 &
@@ -198,7 +230,7 @@ run_keeper() {
   # Keep the Mac and its displays awake for as long as this runs.
   command -v caffeinate >/dev/null 2>&1 && caffeinate -dimsu -w $$ &
 
-  local placed="" last_open=0 checked=1 misplaced=0 said="" strategy list geom now seen
+  local placed="" last_open=0 checked=1 misplaced=0 said="" bad=0 strategy list geom now seen
   strategy="$(cat "$STRATEGY_FILE" 2>/dev/null)"
   [ "$strategy" = "fullscreen" ] || strategy="kiosk"
   say() { # log only when the situation changes, not every poll
@@ -207,6 +239,8 @@ run_keeper() {
       said="$1"
     fi
   }
+  # Whatever an earlier run left: the icon must never read yesterday's "open".
+  set_status starting
   log "started (screen '$SCREEN_NAME', $URL, $strategy)"
 
   while true; do
@@ -252,13 +286,14 @@ run_keeper() {
           last_open=$now
           checked=0
           misplaced=0
+          bad=0
           set_status starting
           said="opening"
         fi
       elif [ "$checked" = 0 ]; then
         if [ $((now - last_open)) -ge "$CHECK_AFTER" ]; then
           checked=1
-          seen="$(window_on_led "$geom")"
+          seen="$(window_on_led "$geom" "$list")"
           if [ "$seen" = "off" ] && [ "$strategy" = "kiosk" ]; then
             log "Chrome's window is not on the LED: trying --start-fullscreen instead of --kiosk"
             strategy="fullscreen"
@@ -275,9 +310,24 @@ run_keeper() {
             say "open (window check: ${seen:-unknown})"
           fi
         fi
+      elif [ "$(page_state)" = "error" ]; then
+        # Chrome is on its own error page. Twice in a row, and only once the address answers
+        # again: open the wall afresh.
+        bad=$((bad + 1))
+        if [ "$bad" -ge 2 ] && reachable; then
+          log "Chrome is showing an error page: opening the wall again"
+          stop_wall
+          placed=""
+          last_open=0
+        else
+          set_status wait-network
+          say "Chrome is showing an error page: waiting for the network"
+        fi
       elif [ "$misplaced" = 1 ]; then
+        bad=0
         set_status misplaced
       else
+        bad=0
         set_status open
         say "open"
       fi
@@ -291,12 +341,14 @@ tell() {
   echo
   echo "  $1"
   echo
-  osascript -e "display dialog \"$1\" buttons {\"확인\"} default button 1 with title \"미디어월\" giving up after 600" >/dev/null 2>&1
+  # "activate" brings the box to the front; inside try, so a Mac that refuses it still shows it.
+  osascript -e 'try' -e 'activate' -e 'end try' \
+    -e "display dialog \"$1\" buttons {\"확인\"} default button 1 with title \"미디어월\" giving up after 600" >/dev/null 2>&1
 }
 message_for() {
   case "$1" in
     open) echo "큰 화면에 미디어월을 띄웠습니다. 이제 아무것도 누르지 않으셔도 됩니다." ;;
-    misplaced) echo "미디어월이 큰 화면이 아닌 다른 화면에 떴습니다. 매뉴얼의 「예비」 순서대로 해 주시고, 담당자에게 알려 주세요." ;;
+    misplaced) echo "큰 화면을 봐 주세요. 사진 벽이 나와 있으면 그대로 두시면 됩니다. 나와 있지 않으면 매뉴얼의 「예비」 순서대로 해 주시고, 담당자에게 알려 주세요." ;;
     wait-screen) echo "큰 화면을 찾지 못했습니다. 큰 화면 전원을 켜 주세요. 켜지면 저절로 나옵니다." ;;
     mirrored) echo "큰 화면 설정이 「확장된 디스플레이」가 아닙니다. 매뉴얼의 「큰 화면 설정 되돌리기」를 해 주세요. 되돌리면 저절로 나옵니다." ;;
     wait-network) echo "인터넷에 연결되지 않았습니다. 와이파이를 확인해 주세요. 연결되면 저절로 나옵니다." ;;
@@ -334,6 +386,8 @@ do_start() {
     return 0
   fi
   echo "미디어월을 켜는 중입니다. 잠시만 기다려 주세요..."
+  # What is read below must be what the keeper says now, not what an earlier run left.
+  rm -f "$STATUS"
   wake_keeper
   tell "$(message_for "$(watch_keeper)")"
 }
