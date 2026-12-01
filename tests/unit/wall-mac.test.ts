@@ -93,9 +93,20 @@ if [ "$4" = "window" ]; then echo "$*" > "${dir}/window-args"; cat "${dir}/windo
       `case "$*" in *127.0.0.1*) cat "${dir}/pages" 2>/dev/null;; *) printf "%s" "$(cat "${dir}/net")";; esac`,
     );
     bin("system_profiler", `cat "${dir}/displays"`);
+    // launchd as far as the script can tell: "print" succeeds only while the agent is loaded,
+    // "bootstrap" loads it (after refusing as many times as the file "refuse" says).
     bin(
       "launchctl",
-      `echo "$*" >> "${dir}/launchctl"\n[ -f "${dir}/launchctl-do" ] && bash "${dir}/launchctl-do" "$@"\nexit 0`,
+      `echo "$*" >> "${dir}/launchctl"
+case "$1" in
+  print) [ -f "${dir}/loaded" ]; exit $?;;
+  bootout) rm -f "${dir}/loaded"; exit 0;;
+  bootstrap) n=$(cat "${dir}/refuse" 2>/dev/null || echo 0)
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "${dir}/refuse"; exit 5; fi
+    touch "${dir}/loaded";;
+esac
+[ -f "${dir}/launchctl-do" ] && bash "${dir}/launchctl-do" "$@"
+exit 0`,
     );
     bin("defaults", "exit 0");
     writeFileSync(
@@ -216,6 +227,21 @@ if [ "$4" = "window" ]; then echo "$*" > "${dir}/window-args"; cat "${dir}/windo
     expect(read("app/strategy").trim()).toBe("fullscreen");
   }, 30_000);
 
+  it("one reading without the LED, or an unreadable screen list, does not take the wall down", async () => {
+    set("screens", [IMAC, X4S, X16E].join("\n"));
+    startKeeper();
+    expect(await until(() => status() === "open")).toBe(true);
+    // The screens cannot be read for a while: nothing is known, nothing is touched.
+    set("screens", "");
+    await settle(1_500);
+    expect(running()).toBe(true);
+    expect(launches()).toHaveLength(1);
+    expect(status()).toBe("open");
+    set("screens", [IMAC, X4S, X16E].join("\n"));
+    await settle(800);
+    expect(launches()).toHaveLength(1);
+  }, 30_000);
+
   it("Chrome on its own error page: the wall is opened again once the address answers", async () => {
     set("screens", [IMAC, X16E].join("\n"));
     startKeeper();
@@ -319,6 +345,27 @@ if [ "$4" = "window" ]; then echo "$*" > "${dir}/window-args"; cat "${dir}/windo
       spawnSync("bash", [file("desktop/미디어월 시작.command")], { env: env(), encoding: "utf8" });
       expect(lines("dialogs")).toHaveLength(1);
       expect(lines("dialogs")[0]).toContain("큰 화면 전원을 켜 주세요");
+    }, 30_000);
+
+    it("launchd refusing for a moment is asked again; a Mac that will not load it is said so", () => {
+      keeperWillSay("open");
+      run("install");
+      const icon = file("desktop/미디어월 시작.command");
+      const off = file("desktop/미디어월 끄기.command");
+      spawnSync("bash", [off], { env: env(), encoding: "utf8" });
+      // Refuses three times, then loads.
+      set("refuse", "3");
+      set("dialogs", "");
+      spawnSync("bash", [icon], { env: env(), encoding: "utf8" });
+      expect(lines("dialogs")[0]).toContain("큰 화면에 미디어월을 띄웠습니다");
+      // Never loads (switched off in 로그인 항목).
+      spawnSync("bash", [off], { env: env(), encoding: "utf8" });
+      set("refuse", "99");
+      set("dialogs", "");
+      const out = spawnSync("bash", [icon], { env: env(), encoding: "utf8" });
+      expect(out.status).toBe(1);
+      expect(lines("dialogs")).toHaveLength(1);
+      expect(lines("dialogs")[0]).toContain("자동 실행을 막고 있습니다");
     }, 30_000);
 
     it("「미디어월 끄기」 stops the agent and says how to start again", () => {

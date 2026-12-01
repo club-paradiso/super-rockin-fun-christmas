@@ -230,7 +230,7 @@ run_keeper() {
   # Keep the Mac and its displays awake for as long as this runs.
   command -v caffeinate >/dev/null 2>&1 && caffeinate -dimsu -w $$ &
 
-  local placed="" last_open=0 checked=1 misplaced=0 said="" bad=0 strategy list geom now seen
+  local placed="" last_open=0 checked=1 misplaced=0 said="" bad=0 miss=0 prev="" strategy list geom now seen
   strategy="$(cat "$STRATEGY_FILE" 2>/dev/null)"
   [ "$strategy" = "fullscreen" ] || strategy="kiosk"
   say() { # log only when the situation changes, not every poll
@@ -245,9 +245,20 @@ run_keeper() {
 
   while true; do
     list="$(list_screens)"
+    if [ -z "$list" ]; then
+      # The screens could not be read this time (the Mac is busy, a display is settling):
+      # nothing is known, so nothing is touched.
+      say "could not read the screens"
+      sleep "$POLL"
+      continue
+    fi
     geom="$(pick_screen "$list")"
     if ! valid_geom "$geom"; then
-      if led_connected_elsewhere; then
+      miss=$((miss + 1))
+      prev=""
+      if [ "$miss" -lt 2 ]; then
+        : # one reading without the LED is not enough to take a running wall down
+      elif led_connected_elsewhere; then
         # Not ours to touch: someone may be showing the wall by hand.
         set_status mirrored
         say "the LED '$SCREEN_NAME' is connected but not a screen of its own: set it to 확장된 디스플레이"
@@ -261,15 +272,20 @@ run_keeper() {
         say "waiting for the LED '$SCREEN_NAME' (screens: $(printf '%s' "$list" | cut -f2 | tr '\n' '|'))"
       fi
     else
+      miss=0
       mirror_checked=0
-      if wall_running && [ "$geom" != "$placed" ]; then
-        # Opened by hand, by an earlier run, or the LED changed size/place: open it again right.
+      if wall_running && [ "$geom" != "$placed" ] && [ "$geom" = "$prev" ]; then
+        # Opened by hand, by an earlier run, or the LED changed size/place (the same new box
+        # twice in a row, so a display that is still settling is not chased): open it again.
         log "wall not placed on the LED ($placed -> $geom): reopening"
         stop_wall
         placed=""
       fi
+      prev="$geom"
       now=$(date +%s)
-      if ! wall_running; then
+      if wall_running && [ "$geom" != "$placed" ]; then
+        : # waiting for the new box to be confirmed
+      elif ! wall_running; then
         if [ ! -x "$CHROME" ]; then
           set_status no-chrome
           say "Chrome not found at $CHROME"
@@ -353,6 +369,7 @@ message_for() {
     mirrored) echo "큰 화면 설정이 「확장된 디스플레이」가 아닙니다. 매뉴얼의 「큰 화면 설정 되돌리기」를 해 주세요. 되돌리면 저절로 나옵니다." ;;
     wait-network) echo "인터넷에 연결되지 않았습니다. 와이파이를 확인해 주세요. 연결되면 저절로 나옵니다." ;;
     no-chrome) echo "Google Chrome 이 없습니다. 담당자에게 연락해 주세요." ;;
+    not-loaded) echo "이 컴퓨터가 미디어월 자동 실행을 막고 있습니다. 담당자에게 연락해 주세요. (시스템 설정 → 일반 → 로그인 항목 → 백그라운드에서 허용)" ;;
     *) echo "아직 켜지는 중입니다. 1분 뒤 큰 화면을 봐 주세요. 그래도 안 나오면 담당자에게 연락해 주세요." ;;
   esac
 }
@@ -370,10 +387,25 @@ watch_keeper() {
   done
   echo "$s"
 }
+keeper_loaded() {
+  launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1
+}
+# Make sure launchd has the keeper and it is running. Right after a stop launchd may still be
+# letting the old one go and refuse for a moment, so this asks again for a few seconds.
+# Fails only when the Mac will not load it at all (switched off in 로그인 항목).
 wake_keeper() {
-  local uid
+  local uid i
   uid="$(id -u)"
-  launchctl bootstrap "gui/$uid" "$PLIST" 2>/dev/null || launchctl kickstart "gui/$uid/$LABEL" 2>/dev/null
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if keeper_loaded; then
+      launchctl kickstart "gui/$uid/$LABEL" 2>/dev/null
+      return 0
+    fi
+    launchctl bootstrap "gui/$uid" "$PLIST" 2>/dev/null
+    keeper_loaded && return 0
+    sleep "$WAIT_STEP"
+  done
+  return 1
 }
 
 do_start() {
@@ -388,7 +420,10 @@ do_start() {
   echo "미디어월을 켜는 중입니다. 잠시만 기다려 주세요..."
   # What is read below must be what the keeper says now, not what an earlier run left.
   rm -f "$STATUS"
-  wake_keeper
+  if ! wake_keeper; then
+    tell "$(message_for not-loaded)"
+    return 1
+  fi
   tell "$(message_for "$(watch_keeper)")"
 }
 
@@ -491,8 +526,11 @@ PLIST
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
   stop_wall
   echo "설치했습니다. 미디어월을 켜는 중입니다. 잠시만 기다려 주세요..."
-  wake_keeper
-  tell "$(message_for "$(watch_keeper)")"
+  if wake_keeper; then
+    tell "$(message_for "$(watch_keeper)")"
+  else
+    tell "$(message_for not-loaded)"
+  fi
   echo "기록: $LOG"
 }
 
