@@ -24,6 +24,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const script = path.resolve(import.meta.dirname, "../../ops/wall-mac.command");
 const hasPgrep = spawnSync("pgrep", ["-V"]).error === undefined;
 
+// What a real Chrome (158) answered on its status port for the wall loaded, for a page that
+// failed to load, and for one still loading: captured, not written by hand. A failed page keeps
+// the wanted address and has the bare host name as its title.
+const pages = (name: "loaded" | "error" | "loading") =>
+  readFileSync(
+    path.resolve(import.meta.dirname, `../fixtures/wall-mac/chrome-pages-${name}.json`),
+    "utf8",
+  );
 const IMAC = "0,0,2560,1440\tiMac";
 const X4S = "2560,0,3840,2160\tX4s HDMI";
 const X16E = "-1920,360,1920,1080\tX16E HDMI";
@@ -59,7 +67,7 @@ describe.skipIf(process.platform === "win32" || !hasPgrep)("media wall on the ve
     WALL_LOG: file("log"),
     WALL_PLIST: file("agent.plist"),
     WALL_DESKTOP: file("desktop"),
-    WALL_URL: "https://example.test/wall",
+    WALL_URL: "http://wall.test:8765/wall.html?photos=4",
     WALL_SCREEN: "",
     WALL_POLL: "0.3",
     WALL_MIN_GAP: "1",
@@ -118,7 +126,7 @@ exit 0`,
     set("screens", IMAC);
     set("window", "on");
     set("net", "200");
-    set("pages", '[{"url": "https://example.test/wall"}]');
+    set("pages", pages("loaded"));
     set("displays", "Displays:\n  iMac:\n");
   });
 
@@ -248,18 +256,38 @@ exit 0`,
     expect(await until(() => status() === "open")).toBe(true);
     // The network dropped while the page was loading: Chrome shows its error page for good.
     set("net", "000");
-    set("pages", '[{"url": "chrome-error://chromewebdata/"}]');
+    set("pages", pages("error"));
     expect(await until(() => status() === "wait-network")).toBe(true);
     await settle(1_500);
     expect(launches()).toHaveLength(1);
     // The address answers again: opened afresh, and open once the wall is back.
     set("net", "200");
     expect(await until(() => launches().length === 2)).toBe(true);
-    set("pages", '[{"url": "https://example.test/wall"}]');
+    // Still loading (an empty title) is not an error: nothing is opened a third time.
+    set("pages", pages("loading"));
+    await settle(2_500);
+    expect(launches()).toHaveLength(2);
+    set("pages", pages("loaded"));
     expect(await until(() => status() === "open")).toBe(true);
     await settle(1_500);
     expect(launches()).toHaveLength(2);
   }, 30_000);
+
+  it("opened in the right place but on Chrome's error page is never called open", async () => {
+    set("screens", [IMAC, X16E].join("\n"));
+    set("pages", pages("error"));
+    set("net", "200");
+    // The address answers, so the keeper keeps opening afresh; what matters is the word it uses.
+    const seen = new Set<string>();
+    startKeeper();
+    const end = Date.now() + 5_000;
+    while (Date.now() < end) {
+      seen.add(status());
+      await settle(50);
+    }
+    expect(seen.has("open")).toBe(false);
+    expect(seen.has("wait-network")).toBe(true);
+  }, 20_000);
 
   it("a status port that does not answer concludes nothing", async () => {
     set("screens", [IMAC, X16E].join("\n"));

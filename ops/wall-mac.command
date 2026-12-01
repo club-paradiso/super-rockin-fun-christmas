@@ -156,19 +156,38 @@ function run(argv) {
 JS
 }
 
-# What the wall's Chrome is showing, asked of Chrome itself on a port only this Mac can reach:
-# "ok" the wall's address, "error" Chrome's own error page (the network dropped while the page
-# was loading: nothing on that page would ever bring the wall back), "unknown" when it cannot be
-# asked. Only "error" makes the keeper act.
+# What the wall's Chrome is showing, asked of Chrome itself on a port only this Mac can reach
+# (its list of pages: address and title). Measured on a real Chrome (158, the answers kept in
+# tests/fixtures/wall-mac): a page that failed to load keeps the wanted address and gets the
+# bare host name as its title; a page still loading has an empty title; the wall has its own.
+# So "error" is a page on the wall's host whose title is exactly that host: Chrome's own error
+# page, which nothing on it would ever leave (the network dropped while the page was loading).
+# "ok" any other page on that host, "unknown" when Chrome cannot be asked. Only "error" makes the
+# keeper act.
 page_state() {
-  local pages
+  local host
   [ "$DEBUG_PORT" = "0" ] && { echo unknown; return; }
-  pages="$(curl -sS --max-time 3 "http://127.0.0.1:$DEBUG_PORT/json/list" 2>/dev/null)"
-  case "$pages" in
-    *chrome-error://*) echo error ;;
-    *'"url"'*) echo ok ;;
-    *) echo unknown ;;
-  esac
+  host="${URL#*://}"
+  host="${host%%/*}"
+  host="${host%%:*}"
+  curl -sS --max-time 3 "http://127.0.0.1:$DEBUG_PORT/json/list" 2>/dev/null |
+    awk -v host="$host" '
+      function value(line) {
+        sub(/^[^:]*:[ ]*"/, "", line)
+        sub(/",?[ ]*$/, "", line)
+        return line
+      }
+      /^[ ]*"title":/ { title = value($0) }
+      /^[ ]*"type":/ { type = value($0) }
+      /^[ ]*"url":/ { url = value($0) }
+      /^[ ]*\}/ {
+        if (type == "page" && (index(url, "://" host "/") || index(url, "://" host ":"))) {
+          seen = 1
+          if (title == host) bad = 1
+        }
+        title = ""; type = ""; url = ""
+      }
+      END { print bad ? "error" : (seen ? "ok" : "unknown") }'
 }
 
 wall_running() {
@@ -321,6 +340,11 @@ run_keeper() {
             misplaced=1
             set_status misplaced
             say "Chrome's window is not on the LED with either way of opening"
+          elif [ "$(page_state)" = "error" ]; then
+            # In the right place, but on Chrome's error page: not "open" (handled below).
+            bad=1
+            set_status wait-network
+            say "Chrome is showing an error page: waiting for the network"
           else
             set_status open
             say "open (window check: ${seen:-unknown})"
