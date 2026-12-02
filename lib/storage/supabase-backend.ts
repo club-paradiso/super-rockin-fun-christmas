@@ -745,19 +745,53 @@ class SupabaseReviewAlertRepository implements ReviewAlertRepository {
 }
 
 /**
- * The wall runs on the hub (D40), which keeps rotation state in its local files. The cloud does
- * not persist it: `exposures()` returns null and the wall feed falls back to newest-first (D52).
+ * The cloud retains urgent staff requests, but ordinary exposure counts remain on the hub.
+ * The display's newest-first rotation and privacy rules remain unchanged.
  */
 class SupabaseWallRepository implements WallRepository {
+  constructor(private readonly db: SupabaseClient) {}
+
   async exposures() {
     return null;
   }
-  async report() {}
-  async requestShowNow(): Promise<never> {
-    throw new Error("show-now lives on the hub (FTL_ROLE=hub)");
+
+  async report(input: { shown: string[]; onWall: string[]; at: string }) {
+    const ids = [...new Set([...input.shown, ...input.onWall])];
+    if (!ids.length) return;
+    const { error } = await this.db
+      .from("wall_show_now_queue")
+      .delete()
+      .in("photo_id", ids)
+      .lte("requested_at", input.at);
+    if (error) throw new SupabaseError("fulfil wall show-now", error);
   }
+
+  async requestShowNow(photoId: string, staffUserId: string) {
+    const { data, error } = await this.db.rpc("ftl_wall_show_now", {
+      p_photo_id: photoId,
+      p_actor_id: staffUserId,
+    });
+    if (error) throw new SupabaseError("request wall show-now", error);
+    if (!data) return null;
+    return {
+      photoId: data.photo_id as string,
+      requestedAt: iso(data.requested_at)!,
+      requestedBy: data.requested_by as string,
+    };
+  }
+
   async showNowQueue() {
-    return [];
+    const { data, error } = await this.db
+      .from("wall_show_now_queue")
+      .select("photo_id,requested_at,requested_by")
+      .order("requested_at")
+      .order("photo_id");
+    if (error) throw new SupabaseError("read wall show-now queue", error);
+    return (data ?? []).map((row) => ({
+      photoId: row.photo_id as string,
+      requestedAt: iso(row.requested_at)!,
+      requestedBy: row.requested_by as string,
+    }));
   }
 }
 
@@ -901,7 +935,7 @@ export function createSupabaseBackend(opts: {
     staff: new SupabaseStaffRepository(db),
     audit: new SupabaseAuditRepository(db),
     retentionRuns: new SupabaseRetentionRunRepository(db),
-    wall: new SupabaseWallRepository(),
+    wall: new SupabaseWallRepository(db),
     reviewAlerts: new SupabaseReviewAlertRepository(db),
   };
 }

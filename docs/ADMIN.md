@@ -89,8 +89,10 @@ nothing is overwritten.
 When a guest asks "when will my photo be on the wall?", find it in **사진** (or **최근 세션**) and
 press **지금 띄우기**. It appears on the wall within about 10 seconds, making room by ending the
 turn of the photo that has been up longest. Only approved photos with wall consent can be shown.
-Every request is recorded in **기록**. The wall otherwise rotates fairly on its own: new photos
-first, then the ones shown least often.
+Every request is recorded in **기록**. On the cloud, the request is stored in the database until
+an enrolled display acknowledges it; ordinary rotation stays newest-first. Public viewers do
+not receive the urgent queue. On the hub, ordinary rotation is fair: new photos first, then the
+ones shown least often.
 
 ## Deleting a photo
 
