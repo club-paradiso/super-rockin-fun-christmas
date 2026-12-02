@@ -60,6 +60,34 @@ describe.skipIf(!enabled)("Supabase backend (integration)", () => {
   // The wall's priority rules and the review-alert record (2026-11-29) through the real adapter.
   alertContract("supabase", async () => ({ backend, staffId: (await newAuthUser()).id }));
 
+  it("persists cloud show-now requests, audits them, acknowledges display reports and cancels hidden photos", async () => {
+    const staffId = (await newAuthUser()).id;
+    const svc = new PhotoService(backend, { linkTtlHours: 72, retentionDays: 30 });
+    const { token } = await svc.put({
+      sessionId: uuid(), kioskId: kioskA, frameId: "starlight-strip",
+      mime: "image/jpeg", data: JPEG,
+    });
+    const resolved = await svc.resolve(token);
+    if (!resolved.ok) throw new Error("store failed");
+    const id = resolved.row.id;
+    expect(await backend.wall.requestShowNow(id, staffId)).toBeNull();
+    await svc.setWallConsent(token, true, null);
+    expect((await svc.moderate(id, "approve", staffId, null)).ok).toBe(true);
+    const request = await backend.wall.requestShowNow(id, staffId);
+    expect(request).toMatchObject({ photoId: id, requestedBy: staffId });
+    expect(await backend.wall.requestShowNow(id, staffId)).toEqual(request);
+    const fresh = createSupabaseBackend({ url: URL_!, serviceRoleKey: SERVICE!, bucket: "photos" });
+    expect(await fresh.wall.showNowQueue()).toContainEqual(request);
+    expect((await fresh.audit.list({ subjectType: "photo", subjectId: id, limit: 1 }))[0])
+      .toMatchObject({ action: "wall_show_now", actorId: staffId });
+    await fresh.wall.report({ shown: [], onWall: [id], at: new Date(Date.now() + 1000).toISOString() });
+    expect((await backend.wall.showNowQueue()).some((r) => r.photoId === id)).toBe(false);
+    expect(await backend.wall.requestShowNow(id, staffId)).not.toBeNull();
+    expect((await svc.moderate(id, "hide", staffId, null)).ok).toBe(true);
+    expect((await backend.wall.showNowQueue()).some((r) => r.photoId === id)).toBe(false);
+    expect(await backend.wall.requestShowNow(id, staffId)).toBeNull();
+  });
+
   describe("kiosk registry", () => {
     it("revokes and reports unknown kiosks", async () => {
       const id = uuid();
@@ -191,6 +219,7 @@ describe.skipIf(!enabled)("Supabase backend (integration)", () => {
       "event_settings",
       "retention_runs",
       "wall_eligible_photos",
+      "wall_show_now_queue",
       "ai_usage",
     ];
 

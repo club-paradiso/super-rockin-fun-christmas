@@ -23,8 +23,8 @@ const MAX_ELIGIBLE = 20_000;
  * switches and the same background, but only photos whose consent covers the public address, and
  * none at all while the public wall is switched off. It always gets the newest photos (the wall
  * itself rotates through them): the fair order needs exposure reports, and nothing an anonymous
- * viewer sends may change the rotation. The exposure log and the show-now queue are only ever
- * written by /api/wall/shown, which needs an enrolled display.
+ * viewer sends may change the rotation. Only staff enqueue urgent requests; only an enrolled
+ * display acknowledges them through /api/wall/shown.
  */
 export async function wallFeed(
   onWall: readonly string[] = [],
@@ -87,18 +87,20 @@ export async function wallFeed(
     return ids.map((id) => byId.get(id)!);
   };
 
+  const showNow = queue.map((r) => r.photoId).filter((id) => byId.has(id));
   if (!exposures) {
-    const photos = withOnWall(cloudFeedPhotos(eligible, now.getTime(), priority).map((p) => p.id));
+    // Include eligible urgent requests even outside the normal recent/sample feed.
+    const regular = cloudFeedPhotos(eligible, now.getTime(), priority).map((p) => p.id);
+    const photos = withOnWall([...new Set([...showNow, ...regular])]);
     return {
       ...base,
       mode: "live",
       ordering: "newest",
       photos,
-      showNow: [],
+      showNow,
       debut: debutIds(photos, null, now.getTime(), WALL_CONFIG.debutWindowMs),
     };
   }
-  const showNow = queue.map((r) => r.photoId).filter((id) => byId.has(id));
   const exposureMap = new Map(exposures.map((e) => [e.photoId, e]));
   const order = rotationOrder({
     eligible,

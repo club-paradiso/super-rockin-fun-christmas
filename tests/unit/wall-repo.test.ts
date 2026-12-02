@@ -38,7 +38,7 @@ function wallContract(name: string, make: () => Promise<StorageBackend>) {
       await new Promise((r) => setTimeout(r, 5));
       await b.wall.requestShowNow(c, staff);
       await b.wall.requestShowNow(d, staff);
-      expect((await b.wall.requestShowNow(a, staff)).requestedAt).toBe(first.requestedAt);
+      expect((await b.wall.requestShowNow(a, staff))?.requestedAt).toBe(first?.requestedAt);
       expect((await b.wall.showNowQueue()).map((r) => r.photoId)).toEqual([a, c, d]);
 
       await b.wall.report({ shown: [c], onWall: [d], at: new Date().toISOString() });

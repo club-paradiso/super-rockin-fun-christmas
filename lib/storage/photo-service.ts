@@ -795,7 +795,8 @@ export class PhotoService {
     const row = await this.backend.photos.getById(photoId);
     if (!row || isGone(row)) return { ok: false, reason: "not_found" };
     if (!isWallEligible(row)) return { ok: false, reason: "not_on_wall" };
-    await this.backend.wall.requestShowNow(photoId, staffUserId);
+    const request = await this.backend.wall.requestShowNow(photoId, staffUserId);
+    if (!request) return { ok: false, reason: "not_on_wall" };
     return { ok: true };
   }
 

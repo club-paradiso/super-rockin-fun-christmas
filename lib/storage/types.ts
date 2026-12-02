@@ -486,8 +486,8 @@ export interface WallShowNow {
 }
 
 /**
- * Wall rotation state (docs/ARCHITECTURE.md 1.7). Lives on the hub; the Supabase backend does not
- * persist it (`exposures()` returns null) and the wall falls back to newest-first there (D52).
+ * Wall rotation state (docs/ARCHITECTURE.md 1.7). Exposure history lives on the hub; Supabase
+ * persists urgent requests only and returns null for ordinary exposures (D52).
  */
 export interface WallRepository {
   /** All exposure records, or null when this backend does not keep them. */
@@ -499,7 +499,7 @@ export interface WallRepository {
    */
   report(input: { shown: string[]; onWall: string[]; at: string }): Promise<void>;
   /** Audited (`wall_show_now`). Re-requesting keeps the original request time. */
-  requestShowNow(photoId: string, staffUserId: string): Promise<WallShowNow>;
+  requestShowNow(photoId: string, staffUserId: string): Promise<WallShowNow | null>;
   showNowQueue(): Promise<WallShowNow[]>;
 }
 

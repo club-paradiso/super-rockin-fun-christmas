@@ -154,6 +154,26 @@ describe("show-now", () => {
     expect((await feed()).showNow).toEqual([]);
   });
 
+  it("cloud newest-first feed includes urgent photos but never exposes requests to public viewers", async () => {
+    const { getBackend } = await import("@/lib/storage/server");
+    const { wallFeed } = await import("@/lib/wall/server");
+    const backend = getBackend();
+    const spy = vi.spyOn(backend.wall, "exposures").mockResolvedValue(null);
+    const target = approved.at(-1)!;
+    try {
+      expect((await showNow(target)).status).toBe(200);
+      const f = await feed();
+      expect(f.ordering).toBe("newest");
+      expect(f.photos[0]!.id).toBe(target);
+      expect(f.showNow).toContain(target);
+      expect((await wallFeed([], WALL_CONFIG.slots, "public")).showNow).toEqual([]);
+      await report([], [target]);
+      expect((await feed()).showNow).not.toContain(target);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("PAUSE WALL sends nothing, show-now included", async () => {
     const { getBackend } = await import("@/lib/storage/server");
     await showNow(approved[3]!);
