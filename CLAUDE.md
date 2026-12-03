@@ -578,7 +578,9 @@ looks:measure`). `/looks` is the comparison
   `WALL_CONFIG.debutWindowMs`, after show-now in the order, listed in the feed's `debut`, and the
   wall makes room for it (`debutYieldAfterMs`, never pushing out show-now or another debut). An
   enrolled display asks every `WALL_CONFIG.pollMs` (2 s since D123), the public audience every
-  `publicPollMs` (5 s). Tall strips (the 1:3 frames, `isStripShape`) may hang two to a slot (D124,
+  `publicPollMs` (2 s since D131, 2026-12-03: the venue LED runs as the public audience). A
+  debut is only a photo that became eligible while that wall page was open (D131): what its first
+  live feed held is not, so a reload cannot fill the wall with protected debuts. Tall strips (the 1:3 frames, `isStripShape`) may hang two to a slot (D124,
   2026-11-28, a user request: "세로로 길쭉한 템플릿은 맥시멈 8개까지"): the scheduler's `partner`, a
   pair that enters, swings and leaves as one about the slot's clip, drawn by `stripPairBoxes`
   inside what any single photo of that slot may cover (`slotEnvelope`, so every theme and fit

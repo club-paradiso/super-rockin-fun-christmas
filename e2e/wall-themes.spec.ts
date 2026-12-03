@@ -115,6 +115,26 @@ test.afterAll(async () => {
   await admin.dispose();
 });
 
+test("D131: an unenrolled venue screen (public) puts a just-approved photo up at once", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const anon = await cleanWall(browser);
+  await expect
+    .poll(() => anon.locator('[data-testid="wall-photo"][data-phase="VISIBLE"]').count(), {
+      timeout: 60_000,
+    })
+    .toBeGreaterThanOrEqual(1);
+  const id = await approvedPhoto("film35-natural", "public");
+  publicIds.push(id);
+  const approvedAt = Date.now();
+  await expect(anon.locator(`[data-testid="wall-photo"][data-photo-id="${id}"]`)).toBeVisible({
+    timeout: 10_000,
+  });
+  console.log(`D131 public: approved → on the wall ${Date.now() - approvedAt} ms`);
+  await anon.context().close();
+});
+
 test("a clean browser sees only photos consented for the public wall; a venue display sees all", async ({
   browser,
 }) => {
