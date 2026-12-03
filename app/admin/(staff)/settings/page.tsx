@@ -4,6 +4,7 @@ import { EventClose } from "@/components/admin/event-close";
 import { PublicWallForm } from "@/components/admin/public-wall-form";
 import { WallLookForm } from "@/components/admin/wall-look-form";
 import { WallPriorityForm } from "@/components/admin/wall-priority-form";
+import { WallMaxAgeForm } from "@/components/admin/wall-max-age-form";
 import { ReviewAlertStatus } from "@/components/admin/review-alert-status";
 import { reviewAlertOverview } from "@/lib/notify/server";
 import { WALL_CONFIG } from "@/config/wall";
@@ -11,6 +12,7 @@ import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { parseWallHosts } from "@/lib/wall/host";
 import { activeThemeId, normalizeLook } from "@/lib/wall/themes";
 import { wallOpen } from "@/lib/wall/hours";
+import { ageBuckets } from "@/lib/wall/max-age";
 import { formatTime } from "@/components/admin/labels";
 import { StaffManager } from "@/components/admin/staff-manager";
 import { WallHoursForm } from "@/components/admin/wall-hours-form";
@@ -69,6 +71,7 @@ export default async function SettingsPage() {
         priority={look.priority}
         problems={look.priorityProblems ?? []}
       />
+      <WallMaxAgeForm maxAgeDays={look.maxAgeDays} ageBuckets={wallAgeBuckets(onWall)} />
       <ReviewAlertStatus status={alerts} renotifyMinutes={settings.reviewAlertMinutes} editable />
       <PublicWallForm
         enabled={settings.wallPublic}
@@ -93,6 +96,14 @@ export default async function SettingsPage() {
         />
       )}
     </div>
+  );
+}
+
+/** Outside the component: reading the clock is not allowed while rendering. */
+function wallAgeBuckets(photos: { createdAt: string }[]) {
+  return ageBuckets(
+    photos.map((p) => p.createdAt),
+    Date.now(),
   );
 }
 

@@ -346,6 +346,7 @@ describe("wall theme registry", () => {
       rotation: [],
       showSeconds: 14,
       priority: DEFAULT_PRIORITY,
+      maxAgeDays: 0,
     });
   });
 
@@ -392,6 +393,7 @@ describe("wall look (staff setting)", () => {
       rotation: ["bethlehem", "winter-sea"],
       showSeconds: 14,
       priority: DEFAULT_PRIORITY,
+      maxAgeDays: 0,
     });
   });
 

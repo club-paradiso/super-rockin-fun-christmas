@@ -822,10 +822,16 @@ export class PhotoService {
   async wallImage(
     photoId: string,
     publicOnly = false,
+    /** 「오래된 사진 내리기」 (D132): a photo taken before this instant (ms) is refused. */
+    takenAfterMs: number | null = null,
   ): Promise<{ data: Uint8Array; mime: PhotoMime } | null> {
     const row = await this.backend.photos.getById(photoId);
     if (!row || isGone(row) || !isWallEligible(row)) return null;
     if (publicOnly && !isPublicWallEligible(row)) return null;
+    if (takenAfterMs !== null) {
+      const taken = Date.parse(row.createdAt);
+      if (!Number.isFinite(taken) || taken < takenAfterMs) return null;
+    }
     const path = derivedPath(row.objectPath, "wall-hd");
     const cached = await this.backend.objects.get(path);
     if (cached) return { data: cached, mime: "image/jpeg" };

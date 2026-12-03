@@ -649,6 +649,64 @@ test("staff set the wall's order and pace in 설정, with defaults and checks (D
   await anon.context().close();
 });
 
+test("staff turn on 「오래된 사진 내리기」 in 설정: checked, saved, kept; fresh photos stay up (D132)", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const anon = await cleanWall(browser);
+  const feedIds = async () =>
+    (
+      (await (await anon.request.get("/api/wall/feed")).json()) as { photos: { id: string }[] }
+    ).photos.map((p) => p.id);
+  const before = await feedIds();
+  expect(before.length).toBeGreaterThan(0);
+
+  const staff = await (
+    await browser.newContext({ viewport: { width: 820, height: 1180 } })
+  ).newPage();
+  await staff.goto("/admin/login");
+  await staff.getByLabel("비밀번호", { exact: true }).fill(ENROLL_SECRET);
+  await staff.getByRole("button", { name: "관리자 화면 열기" }).click();
+  await expect(staff).toHaveURL(/\/admin$/);
+  await staff.goto("/admin/settings");
+  const form = staff.getByTestId("wall-max-age");
+  await expect(form.getByTestId("wall-max-age-enabled")).not.toBeChecked();
+  await expect(form.getByTestId("wall-max-age-count")).toContainText("모두 나올 수 있어요");
+  await expect(form.getByTestId("wall-max-age-save")).toBeDisabled();
+
+  await form.getByTestId("wall-max-age-enabled").check();
+  const days = form.getByTestId("wall-max-age-days");
+  await days.fill("1.2");
+  await expect(form.getByTestId("wall-max-age-error")).toContainText("0.5일 단위");
+  await expect(form.getByTestId("wall-max-age-save")).toBeDisabled();
+  await days.fill("31");
+  await expect(form.getByTestId("wall-max-age-error")).toContainText("30 이하");
+  await form.getByTestId("wall-max-age-preset-1").click();
+  await expect(days).toHaveValue("1");
+  // Every photo of this run was taken minutes ago: none comes down.
+  await expect(form.getByTestId("wall-max-age-count")).toContainText("약 0장이 내려가요");
+  if (process.env.SCREENSHOTS === "1")
+    await form.screenshot({
+      path: "docs/screenshots/admin-820x1180-08-wall-max-age.jpg",
+      type: "jpeg",
+      quality: 80,
+    });
+  await form.getByTestId("wall-max-age-save").click();
+  await expect(form.getByTestId("wall-max-age-message")).toContainText("1일 지난 사진");
+  expect(new Set(await feedIds())).toEqual(new Set(before));
+  await staff.reload();
+  await expect(form.getByTestId("wall-max-age-enabled")).toBeChecked();
+  await expect(days).toHaveValue("1");
+
+  await form.getByTestId("wall-max-age-enabled").uncheck();
+  await form.getByTestId("wall-max-age-save").click();
+  await expect(form.getByTestId("wall-max-age-message")).toContainText("모든 사진");
+  await staff.reload();
+  await expect(form.getByTestId("wall-max-age-enabled")).not.toBeChecked();
+  await staff.context().close();
+  await anon.context().close();
+});
+
 test("an empty public wall says so on a paper note, on any background", async ({ browser }) => {
   await settings({ wallPublic: false });
   await look("bethlehem");

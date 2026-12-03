@@ -3,6 +3,7 @@ import { WALL_CONFIG } from "@/config/wall";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
 import { wallOpen } from "./hours";
+import { filterByMaxAge, maxAgeCutoffMs } from "./max-age";
 import type { WallPriority } from "./priority";
 import { cloudFeedPhotos, debutIds, feedSize, rotationOrder } from "./rotation";
 import type { WallAudience, WallFeed } from "./states";
@@ -56,9 +57,15 @@ export async function wallFeed(
   // Public wall switched off: the address still shows the scene, with no photos.
   if (publicOnly && !settings.wallPublic) return { ...base, mode: "live", ordering: "newest" };
 
+  // 「오래된 사진 내리기」 (D132): photos taken before the staff's limit are never sent, to either
+  // audience; an id the display still shows drops out with them (`withOnWall` keeps only
+  // eligible ids), and the image route refuses it too (`wallImage` below).
+  const young = <T extends { createdAt: string }>(photos: T[]) =>
+    filterByMaxAge(photos, look.maxAgeDays, now.getTime());
+
   if (publicOnly) {
     const photos = cloudFeedPhotos(
-      await getPhotoService().wallPhotos(MAX_ELIGIBLE, true),
+      young(await getPhotoService().wallPhotos(MAX_ELIGIBLE, true)),
       now.getTime(),
       priority,
     );
@@ -71,11 +78,12 @@ export async function wallFeed(
     };
   }
 
-  const [eligible, exposures, queue] = await Promise.all([
+  const [all, exposures, queue] = await Promise.all([
     getPhotoService().wallPhotos(MAX_ELIGIBLE),
     backend.wall.exposures(),
     backend.wall.showNowQueue(),
   ]);
+  const eligible = young(all);
   const byId = new Map(eligible.map((p) => [p.id, p]));
   const withOnWall = (ids: string[]) => {
     const picked = new Set(ids);
@@ -152,7 +160,9 @@ export async function wallImage(photoId: string, audience: WallAudience = "displ
   if (!wallOpen(settings, new Date(), WALL_CONFIG.timeZone).open) return null;
   const publicOnly = audience === "public";
   if (publicOnly && !settings.wallPublic) return null;
-  return getPhotoService().wallImage(photoId, publicOnly);
+  const look = normalizeLook(settings.wallLook, WALL_THEMES, DEFAULT_WALL_THEME);
+  const takenAfterMs = maxAgeCutoffMs(look.maxAgeDays, Date.now());
+  return getPhotoService().wallImage(photoId, publicOnly, takenAfterMs);
 }
 
 /** The display reports what it put up (`shown`) and what is up now (`onWall`). */
