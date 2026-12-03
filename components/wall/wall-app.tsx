@@ -322,11 +322,20 @@ export function WallApp({
         .map((p) => p.id),
     );
   }, [feed, lite, stripShape]);
-  // Just approved, never shown: the wall makes room for them (lib/wall/scheduler.ts).
-  const debut = useMemo(
-    () => new Set(fresh && feed?.mode === "live" ? (feed.debut ?? []) : []),
-    [fresh, feed],
-  );
+  // Just approved, never shown: the wall makes room for them (lib/wall/scheduler.ts). D131: only
+  // photos that became eligible while this page was watching. What the first live feed already
+  // held was approved before the page opened (a reload, the daily reload, the show program
+  // restarted): on the cloud and the public wall every photo of the last 30 minutes would
+  // otherwise count as a debut, fill every place, and a photo approved now could not push any of
+  // them out, so it waited a whole turn.
+  const knownAtStart = useRef<ReadonlySet<string> | null>(null);
+  if (knownAtStart.current === null && fresh && feed?.mode === "live")
+    knownAtStart.current = new Set(feed.photos.map((p) => p.id));
+  const debut = useMemo(() => {
+    if (!fresh || feed?.mode !== "live") return new Set<string>();
+    const before = knownAtStart.current;
+    return new Set((feed.debut ?? []).filter((id) => !before?.has(id)));
+  }, [fresh, feed]);
 
   // What is on screen right now, and what went up since the last report (read by the poller).
   const onWallRef = useRef<string[]>([]);
@@ -532,9 +541,10 @@ export function WallApp({
   });
   // One seed per page load: two walls on the cloud do not show the same photos in step.
   const seedRef = useRef(0);
+  const stepRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     seedRef.current = (Date.now() ^ Math.floor(Math.random() * 2 ** 31)) >>> 0;
-    const id = setInterval(() => {
+    const step = () => {
       const t = Date.now();
       setNow(t);
       setSchedule((prev) => {
@@ -553,9 +563,27 @@ export function WallApp({
           seed: seedRef.current,
         });
       });
-    }, WALL_CONFIG.tickMs);
-    return () => clearInterval(id);
+    };
+    stepRef.current = step;
+    const id = setInterval(step, WALL_CONFIG.tickMs);
+    return () => {
+      stepRef.current = null;
+      clearInterval(id);
+    };
   }, []);
+  // D131: a just-approved photo whose picture has arrived does not wait for the next tick. One
+  // extra step only when a debut or show-now image becomes ready; the 1 s tick stays the pace.
+  const urgentReady = useMemo(() => {
+    const ids: string[] = [];
+    for (const id of images.keys()) if (debut.has(id) || showNow.has(id)) ids.push(id);
+    return ids.sort().join(",");
+  }, [images, debut, showNow]);
+  useEffect(() => {
+    if (!urgentReady) return;
+    latest.current = { ...latest.current, images, debut, showNow };
+    stepRef.current?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urgentReady]);
 
   const screen = wallScreenState({
     booted: feed !== null,

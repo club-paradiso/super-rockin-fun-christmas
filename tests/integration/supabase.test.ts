@@ -64,23 +64,31 @@ describe.skipIf(!enabled)("Supabase backend (integration)", () => {
     const staffId = (await newAuthUser()).id;
     const svc = new PhotoService(backend, { linkTtlHours: 72, retentionDays: 30 });
     const { token } = await svc.put({
-      sessionId: uuid(), kioskId: kioskA, frameId: "starlight-strip",
-      mime: "image/jpeg", data: JPEG,
+      sessionId: uuid(),
+      kioskId: kioskA,
+      frameId: "starlight-strip",
+      mime: "image/jpeg",
+      data: JPEG,
     });
     const resolved = await svc.resolve(token);
     if (!resolved.ok) throw new Error("store failed");
     const id = resolved.row.id;
     expect(await backend.wall.requestShowNow(id, staffId)).toBeNull();
-    await svc.setWallConsent(token, true, null);
+    expect((await svc.setWallConsent(token, true, kioskA)).ok).toBe(true);
     expect((await svc.moderate(id, "approve", staffId, null)).ok).toBe(true);
     const request = await backend.wall.requestShowNow(id, staffId);
     expect(request).toMatchObject({ photoId: id, requestedBy: staffId });
     expect(await backend.wall.requestShowNow(id, staffId)).toEqual(request);
     const fresh = createSupabaseBackend({ url: URL_!, serviceRoleKey: SERVICE!, bucket: "photos" });
     expect(await fresh.wall.showNowQueue()).toContainEqual(request);
-    expect((await fresh.audit.list({ subjectType: "photo", subjectId: id, limit: 1 }))[0])
-      .toMatchObject({ action: "wall_show_now", actorId: staffId });
-    await fresh.wall.report({ shown: [], onWall: [id], at: new Date(Date.now() + 1000).toISOString() });
+    expect(
+      (await fresh.audit.list({ subjectType: "photo", subjectId: id, limit: 1 }))[0],
+    ).toMatchObject({ action: "wall_show_now", actorId: staffId });
+    await fresh.wall.report({
+      shown: [],
+      onWall: [id],
+      at: new Date(Date.now() + 1000).toISOString(),
+    });
     expect((await backend.wall.showNowQueue()).some((r) => r.photoId === id)).toBe(false);
     expect(await backend.wall.requestShowNow(id, staffId)).not.toBeNull();
     expect((await svc.moderate(id, "hide", staffId, null)).ok).toBe(true);

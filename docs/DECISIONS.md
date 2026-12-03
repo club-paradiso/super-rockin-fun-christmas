@@ -2285,3 +2285,30 @@ asked what to change: "좌우 반전 맞추기, iPad mini 4에서도 녹화, 틀
 5. **Unchanged:** silent (no microphone, no audio track), best-effort (nothing waits for it), MP4
    first then WebM, the guest's notice line during the first countdown, the upload, storage,
    deletion and the guest page, no video for phone uploads or the wall.
+
+## D131 · The venue wall gets a just-approved photo up at once, enrolled or not (2026-12-03)
+
+User request: "미디어월 업로드 누르고 이상 없다면 그 즉시 바로 게시될 수 있도록 … 지금은 좀 시간차가 큰 것 같아".
+
+What the production data showed (read-only, 2026-12-03): the AI check finishes about 2.3 to 3.1 s
+after the guest's yes (median per day since 11-26, 90 % under about 4.4 s; single retries up to
+28 s). No wall display had ever sent a heartbeat: the venue screen runs as the **public
+audience**, so it still polled every 5 s (D123 only sped up enrolled displays), and on the cloud
+and the public wall every photo of the last 30 minutes counted as a debut. After a reload (the
+daily one, the show program restarted) those debuts filled every place, a debut never pushes out
+another on its first turn, and a photo approved then waited a whole turn (14 s and more). The
+E2E written for this failed on the old code (not on the wall within 10 s).
+
+- `publicPollMs` 5 s → 2 s, the same as a display. The public feed limit per address goes
+  90 → 240 a minute, so eight viewers behind the venue's one address (the LED and phones on the
+  church Wi-Fi) stay under it at that pace; 90 would have refused the fourth.
+- A debut is only a photo that became eligible while that wall page was open: the ids in its
+  first live feed are not debuts (`knownAtStart` in `components/wall/wall-app.tsx`). The server's
+  `debut` list and the scheduler rules (D121) are unchanged.
+- When a debut's or show-now photo's picture arrives, the wall takes one scheduler step right
+  away instead of waiting up to 1 s for the next tick. The tick stays 1 s.
+
+Measured (E2E Chromium, local hub, same machine): unenrolled public wall, approval → photo on
+screen 2.9 s (`e2e/wall-themes.spec.ts` 「D131」); enrolled, full wall 1.9 s and 3.9 s, D125 1.9 s
+and 2.9 s. The AI check (about 3 s) comes before that. The real LED, the church network and
+Millumin are not measured.

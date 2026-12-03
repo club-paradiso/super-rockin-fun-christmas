@@ -28,12 +28,13 @@ export async function wallAudience(request: Request): Promise<{
 }
 
 /**
- * Per display / per address. A display polls every 2 s (30 a minute, `WALL_CONFIG.pollMs`) and a
- * public viewer every 5 s; each loads an image once. The public limits leave room for several
- * screens behind one venue address.
+ * Per display / per address. A display and a public viewer both poll every 2 s (30 a minute,
+ * `WALL_CONFIG.pollMs` / `publicPollMs`, D131); each loads an image once. The public feed limit
+ * leaves room for eight viewers behind one venue address (the LED and phones on the church Wi-Fi)
+ * at that pace: 90 a minute was three.
  */
 const LIMITS = {
-  feed: { display: new RateLimiter(90, 60_000), public: new RateLimiter(90, 60_000) },
+  feed: { display: new RateLimiter(90, 60_000), public: new RateLimiter(240, 60_000) },
   image: { display: new RateLimiter(240, 60_000), public: new RateLimiter(360, 60_000) },
 };
 
