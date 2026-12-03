@@ -2299,8 +2299,9 @@ daily one, the show program restarted) those debuts filled every place, a debut 
 another on its first turn, and a photo approved then waited a whole turn (14 s and more). The
 E2E written for this failed on the old code (not on the wall within 10 s).
 
-- `publicPollMs` 5 s → 2 s, the same as a display. The public feed limit (90 a minute per
-  address) still covers it.
+- `publicPollMs` 5 s → 2 s, the same as a display. The public feed limit per address goes
+  90 → 240 a minute, so eight viewers behind the venue's one address (the LED and phones on the
+  church Wi-Fi) stay under it at that pace; 90 would have refused the fourth.
 - A debut is only a photo that became eligible while that wall page was open: the ids in its
   first live feed are not debuts (`knownAtStart` in `components/wall/wall-app.tsx`). The server's
   `debut` list and the scheduler rules (D121) are unchanged.

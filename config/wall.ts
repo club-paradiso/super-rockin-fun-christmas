@@ -12,8 +12,8 @@ export const WALL_CONFIG = {
    * The public audience (anyone who opened the wall address without enrolling, D86). 2 s since
    * 2026-12-03 (D131, a user request: "업로드 누르고 이상 없다면 그 즉시 바로 게시"): the venue's
    * own LED screen runs as this audience (no wall display had ever sent a heartbeat), so the
-   * 5 s pace was the largest wait between approval and the wall. The feed limit (90 a minute
-   * per address) still covers it.
+   * 5 s pace was the largest wait between approval and the wall. The public feed limit per
+   * address is 240 a minute (`lib/wall/audience.ts`): eight viewers at this pace.
    */
   publicPollMs: 2_000,
   /** One feed request gives up after this long (the next poll asks again). */
