@@ -245,6 +245,31 @@ test("D133 등장 효과: a new photo arrives the way its template is set; staff
   await anon.waitForTimeout(4_000);
   await expect(anon.locator(`[data-photo-id="${polaroid}"][data-entrance]`)).toHaveCount(0);
 
+  // 혜성 낙하 and 핵폭탄: only where staff choose them. Each ends with the photo on the wall
+  // and the stage back where it was.
+  for (const effect of ["comet", "nuke"] as const) {
+    const now = new Set(await shownIds(anon));
+    const pick = publicIds.find((id) => !now.has(id) && id !== polaroid)!;
+    expect(pick).toBeTruthy();
+    expect((await post(`/api/admin/photos/${pick}/show-now`, { effect })).status()).toBe(200);
+    await expect(figure(pick)).toHaveAttribute("data-entrance", effect, { timeout: 30_000 });
+    await film(effect);
+    await expect(figure(pick).getByTestId("wall-entrance")).toHaveCount(0, { timeout: 10_000 });
+    await expect
+      .poll(() =>
+        figure(pick)
+          .locator("> div")
+          .first()
+          .evaluate((el) => Number(getComputedStyle(el).opacity)),
+      )
+      .toBe(1);
+    await expect
+      .poll(() =>
+        anon.getByTestId("wall-stage-box").evaluate((el) => getComputedStyle(el).translate),
+      )
+      .toBe("none");
+  }
+
   // Reduced motion: the same new photo simply hangs, no light.
   const calm = await (
     await browser.newContext({ viewport: { width: 1920, height: 540 }, reducedMotion: "reduce" })
@@ -265,9 +290,11 @@ test("D133 등장 효과: a new photo arrives the way its template is set; staff
 
   // Refused: an effect that does not exist.
   expect(
-    (await post("/api/admin/settings", { wallEntrance: { default: "nuke", cards: {} } })).status(),
+    (
+      await post("/api/admin/settings", { wallEntrance: { default: "lasers", cards: {} } })
+    ).status(),
   ).toBe(400);
-  expect((await post(`/api/admin/photos/${called}/show-now`, { effect: "nuke" })).status()).toBe(
+  expect((await post(`/api/admin/photos/${called}/show-now`, { effect: "lasers" })).status()).toBe(
     400,
   );
   await settings({
