@@ -622,17 +622,29 @@ export function WallApp({
       clearInterval(id);
     };
   }, []);
-  // A show-now photo that has gone up on the public wall is served: mark that asking, and forget
-  // askings the feed no longer lists (declared before the extra step below, which reads it).
+  // A show-now photo that goes up on the public wall is served: mark that asking, once, when the
+  // photo enters because of it. A photo already hanging (or leaving) when staff asked is not
+  // served by that: it comes back for the asking when it has left. Askings the feed no longer
+  // lists are forgotten (declared before the extra step below, which reads `served`).
+  const markedEntries = useRef(new Set<string>());
   useEffect(() => {
     if (!showNowAt) {
       served.current.clear();
+      markedEntries.current.clear();
       return;
     }
     for (const id of [...served.current.keys()])
       if (showNowAt[id] === undefined) served.current.delete(id);
-    for (const id of photosOnWall(schedule))
-      if (showNowAt[id] !== undefined) served.current.set(id, showNowAt[id]!);
+    const entering = new Set<string>();
+    for (const slot of schedule.slots) {
+      if (!slot.photoId || !slot.asked || slot.phase !== "ENTER") continue;
+      const entry = `${slot.photoId}:${slot.since}`;
+      entering.add(entry);
+      const at = showNowAt[slot.photoId];
+      if (at !== undefined && !markedEntries.current.has(entry))
+        served.current.set(slot.photoId, at);
+    }
+    markedEntries.current = entering;
   }, [schedule, showNowAt]);
   // D131: a just-approved photo whose picture has arrived does not wait for the next tick. One
   // extra step only when a debut or show-now image becomes ready; the 1 s tick stays the pace.

@@ -44,6 +44,8 @@ export interface WallSlot {
    * or a debut hanging alone. Recorded here so a later feed cannot change an entrance under way.
    */
   fx?: string;
+  /** Put up because staff asked for it now (it was in `showNow` when it was picked). */
+  asked?: boolean;
 }
 
 /** Every photo a slot holds (none, one, or a pair of strips). */
@@ -192,6 +194,7 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
         ...(debut ? { debut: true } : {}),
         ...(partner ? { partner } : {}),
         ...(fx ? { fx } : {}),
+        ...(input.showNow?.has(next) ? { asked: true } : {}),
       };
     }
     if (memory)

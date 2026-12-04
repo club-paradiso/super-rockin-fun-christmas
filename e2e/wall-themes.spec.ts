@@ -199,6 +199,12 @@ test("D133 등장 효과: a new photo arrives the way its template is set; staff
   await expect(figure(called)).toHaveAttribute("data-entrance", "carry", { timeout: 20_000 });
   await film("carry");
   await settled(called);
+  // Asked again while it still hangs: it is not served by hanging there; it leaves in its
+  // turn and comes back for the asking, with the new effect.
+  expect((await post(`/api/admin/photos/${called}/show-now`, { effect: "wipe" })).status()).toBe(
+    200,
+  );
+  await expect(figure(called)).toHaveAttribute("data-entrance", "wipe", { timeout: 45_000 });
   // Without an effect of its own it follows the template (폴라로이드 → 막 열림 above).
   const polaroid = publicIds[0]!;
   await expect(figure(polaroid)).toHaveCount(0, { timeout: 60_000 });

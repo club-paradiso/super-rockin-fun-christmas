@@ -197,7 +197,7 @@ describe("the wall records the effect when the photo goes up", () => {
       showNow: new Set(["asked"]),
       debut: new Set(["new"]),
     });
-    expect(s.slots[0]).toMatchObject({ photoId: "asked", fx: "wipe" });
+    expect(s.slots[0]).toMatchObject({ photoId: "asked", fx: "wipe", asked: true });
     s = stepSchedule(s, {
       ...base,
       now: 1000,
@@ -208,6 +208,7 @@ describe("the wall records the effect when the photo goes up", () => {
     // The effect stays on the slot through the phase change, whatever a later feed says.
     expect(s.slots[0]).toMatchObject({ photoId: "asked", phase: "VISIBLE", fx: "wipe" });
     expect(s.slots[1]).toMatchObject({ photoId: "new", fx: "cuts" });
+    expect(s.slots[1]!.asked).toBeUndefined();
     s = stepSchedule(s, {
       ...base,
       now: 2000,
