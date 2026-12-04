@@ -10,6 +10,7 @@ import type { SettingsPatch, WallForce } from "@/lib/storage/types";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { cameraEngineProblem, normalizeCameraEngine } from "@/lib/camera-engine/settings";
 import { isValidHours } from "@/lib/wall/hours";
+import { maxAgeProblem } from "@/lib/wall/max-age";
 import { priorityProblem, type WallPriority } from "@/lib/wall/priority";
 import {
   ROTATE_MINUTES,
@@ -37,6 +38,8 @@ export const GET = staffRoute("admin_settings", async () =>
  * "wallPace": {"showSeconds"} (D92; stored inside the look),
  * "wallPriority": every field of lib/wall/priority.ts `WallPriority` (D125; stored inside the
  * look; the walls take it up at their next poll),
+ * "wallMaxAge": {"days"} (D132, lib/wall/max-age.ts; 0 = off, 0–30 in steps of 0.5; stored
+ * inside the look: a photo taken more than that long ago is off the wall at the next poll),
  * "moderationMode": "manual" | "auto" (D95; "auto" is refused with 409 while no AI provider is
  * configured on this server, so the switch can never promise a check that is not there),
  * "reviewAlertMinutes": whole minutes 1–120 (「검수 재알림 대기 시간」, lib/notify),
@@ -115,11 +118,19 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
     const problem = priorityProblem(body.wallPriority);
     if (problem) return jsonError(400, problem);
   }
-  if (body && ("wallPace" in body || "wallPriority" in body || patch.wallLook)) {
+  if (body && "wallMaxAge" in body) {
+    const problem = maxAgeProblem(body.wallMaxAge);
+    if (problem) return jsonError(400, problem);
+  }
+  if (
+    body &&
+    ("wallPace" in body || "wallPriority" in body || "wallMaxAge" in body || patch.wallLook)
+  ) {
     // Each form knows only its own part of the look: what it does not send is kept.
     const current = await currentLook();
     const pace = body?.wallPace as { showSeconds: number } | undefined;
     const priority = body?.wallPriority as WallPriority | undefined;
+    const maxAge = body?.wallMaxAge as { days: number } | undefined;
     const theme = patch.wallLook;
     patch.wallLook = storableLook({
       ...current,
@@ -131,6 +142,7 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
       }),
       ...(pace && { showSeconds: pace.showSeconds }),
       ...(priority && { priority: { ...priority } }),
+      ...(maxAge && { maxAgeDays: maxAge.days }),
       // Saving the priority settles any field that could not be read; otherwise keep it as is.
       ...(priority ? { priorityProblems: undefined } : {}),
     });
@@ -150,6 +162,7 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
         : "off",
       wallShowSeconds: wallLook.showSeconds,
       wallPriority: Object.values(wallLook.priority).join("/"),
+      wallMaxAgeDays: wallLook.maxAgeDays,
     }),
     ...(wallHours !== undefined && {
       wallHours: wallHours ? `${wallHours.start}-${wallHours.end}` : null,

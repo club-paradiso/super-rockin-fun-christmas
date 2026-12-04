@@ -272,6 +272,12 @@ looks:measure`). `/looks` is the comparison
   one and can never keep a hidden or deleted photo up. A stored field that cannot be read falls
   back to the last good value, else the default, and /admin shows it (`priorityProblems`, never
   stored); never silently. D92's half-life in minutes is gone (D125).
+- **Old photos can be taken off the wall, and only taken off** (D132, a user request,
+  `lib/wall/max-age.ts`): `maxAgeDays` inside the audited `wallLook` (0 = off, the default;
+  `{"wallMaxAge": {"days"}}`). A photo taken more than that long ago (capture time, not approval)
+  is left out of the feed for both audiences, before rotation and show-now, and its wall image is
+  refused. It never changes a photo's state, consent, QR or retention, and nothing may use it to
+  put a photo on the wall. `tests/unit/wall-max-age.test.ts`.
 - **The phone page goes in the booth's order** (D103): frame first, then exactly as many photos
   as it holds in tap order, then the booth's yes/no wall question with equal weight. "No" sends
   nothing and both answers can save the framed picture on the phone. Never make the wall answer a

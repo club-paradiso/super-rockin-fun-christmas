@@ -1,4 +1,5 @@
 import { DEFAULT_PRIORITY } from "@/lib/wall/priority";
+import { MAX_AGE_DAYS } from "@/lib/wall/max-age";
 import {
   ROTATE_MINUTES,
   SHOW_SECONDS,
@@ -396,5 +397,6 @@ export function defaultWallLook(): WallLook {
     rotation: [],
     showSeconds: SHOW_SECONDS.default,
     priority: { ...DEFAULT_PRIORITY },
+    maxAgeDays: MAX_AGE_DAYS.default,
   };
 }

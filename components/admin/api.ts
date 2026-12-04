@@ -36,6 +36,8 @@ export const ERROR_TEXT: Record<string, string> = {
   cloud_unavailable: "인터넷 연결이 안 돼서 새 QR을 만들 수 없어요. 잠시 후 다시 시도해 주세요.",
   cloud_gone: "QR 서버의 보관 기간이 끝나 새 QR을 만들 수 없어요. 사진은 이 노트북에 있어요.",
   not_on_wall: "승인되고 미디어월 동의가 있는 사진만 띄울 수 있어요.",
+  too_old_for_wall:
+    "「오래된 사진 내리기」 기간이 지난 사진이라 미디어월에 안 나와요. 설정에서 기간을 늘리거나 끄면 띄울 수 있어요.",
   ai_not_configured: "이 서버에는 AI 확인 서비스가 설정되어 있지 않아요. 기술 담당에게 문의하세요.",
   inquiry_closed: "이미 끝난 상담이에요.",
   invalid: "내용이 비었거나 너무 길어요.",

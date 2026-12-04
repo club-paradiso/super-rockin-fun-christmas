@@ -659,6 +659,8 @@ export function opsContract(name: string, make: () => Promise<OpsFixture>) {
           noRepeatWindow: 12,
           halfLifeDays: 1.5,
         },
+        // 「오래된 사진 내리기」 (D132): stored with the look and audited with it.
+        maxAgeDays: 2.5,
       };
       const s = await backend.settings.update({ wallPublic: true, wallLook: look }, staffId);
       expect(s).toMatchObject({ wallPublic: true, wallLook: look });

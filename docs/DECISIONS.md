@@ -2312,3 +2312,28 @@ Measured (E2E Chromium, local hub, same machine): unenrolled public wall, approv
 screen 2.9 s (`e2e/wall-themes.spec.ts` 「D131」); enrolled, full wall 1.9 s and 3.9 s, D125 1.9 s
 and 2.9 s. The AI check (about 3 s) comes before that. The real LED, the church network and
 Millumin are not measured.
+
+## D132 · 「오래된 사진 내리기」: staff can take photos older than N days off the wall (2026-12-03)
+
+User request: "Admin 페이지에서, 일정 기간 지난 사진은 미디어월에서 안보이게 할 수 있도록 설정".
+
+- One staff setting, `maxAgeDays`, stored inside the audited `wallLook` next to the pace and the
+  priority (no migration: `wall_look` is jsonb and already goes through the audited settings
+  call). 0 = off, the default: nothing changes until staff turn it on. 0.5 to 30 days in steps
+  of 0.5 (12 hours). `POST /api/admin/settings {"wallMaxAge": {"days": n}}`, strict like the
+  other wall forms; every other form keeps it.
+- Age is counted from the capture time (`createdAt`), in hours, not calendar days: "1" means
+  taken more than 24 hours ago. A photo approved late is still as old as when it was taken.
+- Applied on the server (`lib/wall/server.ts`, pure rule in `lib/wall/max-age.ts`), for both
+  audiences (enrolled display and public), before the rotation, the cloud sample and the
+  show-now queue: a photo past the limit is never sent to a wall, an id the wall still shows is
+  not echoed back (so it leaves at the next poll, about 2 s), and `/api/wall/photos/[id]/image`
+  refuses it (404, like any photo that is not on the wall). The limit wins over a staff
+  「지금 띄우기」: the button is refused with `too_old_for_wall` (409, said in Korean on the card)
+  instead of queuing a request no wall would follow.
+- It only ever takes photos away. It never changes the photo, its moderation state, its
+  consent, its QR link or its retention: lower the limit or turn it off and the photos come back
+  at the next poll. An unreadable capture time counts as too old while the rule is on.
+- /admin → 설정 「오래된 사진 내리기」 shows, before saving, how many of the wall's photos the
+  value would take down. The page receives only counts per half day (`ageBuckets`), never ids
+  or times.
