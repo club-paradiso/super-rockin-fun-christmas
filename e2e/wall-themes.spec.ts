@@ -193,6 +193,11 @@ test("D133 등장 효과: a new photo arrives the way its template is set; staff
   // a photo that is resting comes back with that effect, once.
   const onWall = new Set(await shownIds(anon));
   const called = publicIds.find((id) => !onWall.has(id))!;
+  console.log(
+    "D133 called",
+    publicIds.indexOf(called),
+    [...onWall].map((id) => publicIds.indexOf(id)),
+  );
   expect(called).toBeTruthy();
   const ask = await post(`/api/admin/photos/${called}/show-now`, { effect: "carry" });
   expect(ask.status(), await ask.text()).toBe(200);
@@ -204,7 +209,35 @@ test("D133 등장 효과: a new photo arrives the way its template is set; staff
   expect((await post(`/api/admin/photos/${called}/show-now`, { effect: "wipe" })).status()).toBe(
     200,
   );
-  await expect(figure(called)).toHaveAttribute("data-entrance", "wipe", { timeout: 45_000 });
+  try {
+    await expect(figure(called)).toHaveAttribute("data-entrance", "wipe", { timeout: 45_000 });
+  } catch (error) {
+    // What the wall was told and what it holds, for whoever reads the failure.
+    const res = await anon.request.get("/api/wall/feed");
+    const f = (res.ok() ? await res.json() : {}) as Partial<{
+      showNow: string[];
+      showNowAt: Record<string, string>;
+      effects: Record<string, string>;
+      photos: { id: string }[];
+    }>;
+    const image = await anon.request.get(`/api/wall/photos/${called}/image`);
+    console.log("D133 re-ask failed", {
+      feedStatus: res.status(),
+      imageStatus: image.status(),
+      asked: f.showNow?.includes(called),
+      at: f.showNowAt?.[called],
+      effect: f.effects?.[called],
+      listed: f.photos?.some((p) => p.id === called),
+      wall: await anon.getByTestId("wall-photo").evaluateAll((els) =>
+        els.map((e) => {
+          const d = (e as HTMLElement).dataset;
+          return `${d.photoId?.slice(0, 4)}/${d.phase}/${d.entrance ?? "-"}/${d.pair ?? "-"}`;
+        }),
+      ),
+      state: await anon.getByTestId("wall").getAttribute("data-wall-state"),
+    });
+    throw error;
+  }
   // Without an effect of its own it follows the template (폴라로이드 → 막 열림 above).
   const polaroid = publicIds[0]!;
   await expect(figure(polaroid)).toHaveCount(0, { timeout: 60_000 });

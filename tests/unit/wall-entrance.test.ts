@@ -244,4 +244,26 @@ describe("the wall records the effect when the photo goes up", () => {
     expect(s.slots[0]!.partner).toBeDefined();
     expect(s.slots[0]!.fx).toBeUndefined();
   });
+
+  it("a photo staff asked for arrives alone: it takes no partner and is nobody's partner", () => {
+    const strips = new Set(["asked", "old", "new"]);
+    const input = {
+      ...base,
+      eligible: ["old", "new", "asked"],
+      ready: strips,
+      pairable: strips,
+      showNow: new Set(["asked"]),
+    };
+    let s = stepSchedule(emptySchedule(2), { ...input, now: 0 });
+    expect(s.slots[0]).toMatchObject({ photoId: "asked", fx: "wipe", asked: true });
+    expect(s.slots[0]!.partner).toBeUndefined();
+    // Two asked for at once: each gets a place of its own.
+    s = stepSchedule(emptySchedule(2), { ...input, now: 0, showNow: new Set(["asked", "old"]) });
+    expect(s.slots[0]!.partner).toBeUndefined();
+    s = stepSchedule(s, { ...input, now: 1000, showNow: new Set(["asked", "old"]) });
+    expect(s.slots.map((x) => [x.photoId, x.partner, x.asked])).toEqual([
+      ["old", undefined, true],
+      ["asked", undefined, true],
+    ]);
+  });
 });
