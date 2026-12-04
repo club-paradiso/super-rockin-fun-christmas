@@ -272,6 +272,21 @@ looks:measure`). `/looks` is the comparison
   one and can never keep a hidden or deleted photo up. A stored field that cannot be read falls
   back to the last good value, else the default, and /admin shows it (`priorityProblems`, never
   stored); never silently. D92's half-life in minutes is gone (D125).
+- **「등장 효과」 only changes how a photo arrives** (D133, a user request, `lib/wall/entrance.ts`,
+  `config/wall-entrance.ts`, `components/wall/entrance.tsx`): a photo's debut and a 「지금 띄우기」
+  entrance, one photo alone, may arrive out of a light (실려 옴 `carry`, 막 열림 `wipe`, 네 컷 `cuts`);
+  걸림 `hang` is the ordinary entrance. Which template gets which is the staff setting `entrance`
+  inside the audited `wallLook` (`{"wallEntrance"}`), and a show-now request may carry its own
+  (`{"effect"}`, stored with the request, audited). Effects are data: never branch on a theme or
+  frame id in the component; 네 컷 takes its bands from the frame's slots. The feed lists
+  `effects` for show-now ∪ debut only, and the scheduler records it on the slot (`WallSlot.fx`).
+  Transform and opacity only; the real photo is held back by CSS and takes over at a fixed
+  time, so a failed script never leaves a photo invisible. None in low-spec mode, with reduced
+  motion, for a pair or for a photo coming round again. An effect never decides eligibility.
+  **Show-now on the public audience ends by time, not by acknowledgement**: the public feed
+  lists a request for `WALL_CONFIG.showNowPublicWindowMs` after `askedAt`, only for photos that
+  audience may see, and the wall shows each asking once; the public audience still sends
+  nothing. Whether the effect runs smoothly on the church LED is a person's check there.
 - **Old photos can be taken off the wall, and only taken off** (D132, a user request,
   `lib/wall/max-age.ts`): `maxAgeDays` inside the audited `wallLook` (0 = off, the default;
   `{"wallMaxAge": {"days"}}`). A photo taken more than that long ago (capture time, not approval)

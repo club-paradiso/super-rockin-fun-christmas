@@ -39,6 +39,11 @@ export interface WallSlot {
   debut?: boolean;
   /** A second strip hanging beside `photoId` in the same slot, in the same phase. */
   partner?: string;
+  /**
+   * 「등장 효과」 (D133): the entrance this photo was given when it went up, as a show-now request
+   * or a debut hanging alone. Recorded here so a later feed cannot change an entrance under way.
+   */
+  fx?: string;
 }
 
 /** Every photo a slot holds (none, one, or a pair of strips). */
@@ -115,6 +120,11 @@ export interface StepInput {
   createdAt?: ReadonlyMap<string, number>;
   /** `newest` ordering only: the first seed of the random draw. Default 1. */
   seed?: number;
+  /**
+   * 「등장 효과」 (D133): photo id → entrance, for photos that go up as a show-now request or a
+   * debut. Absent = every photo hangs the ordinary way (low-spec mode, reduced motion).
+   */
+  effects?: ReadonlyMap<string, string>;
 }
 
 export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedule {
@@ -170,12 +180,18 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
       const debut = [next, partner].some(
         (id) => !!id && !input.showNow?.has(id) && isDebut(id, input, lastShown),
       );
+      // An entrance effect is for one photo arriving alone, as a request or on its debut.
+      const fx =
+        !partner && (input.showNow?.has(next) || isDebut(next, input, lastShown))
+          ? input.effects?.get(next)
+          : undefined;
       slots[free] = {
         photoId: next,
         phase: "ENTER",
         since: now,
         ...(debut ? { debut: true } : {}),
         ...(partner ? { partner } : {}),
+        ...(fx ? { fx } : {}),
       };
     }
     if (memory)

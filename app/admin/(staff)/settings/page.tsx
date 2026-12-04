@@ -5,6 +5,9 @@ import { PublicWallForm } from "@/components/admin/public-wall-form";
 import { WallLookForm } from "@/components/admin/wall-look-form";
 import { WallPriorityForm } from "@/components/admin/wall-priority-form";
 import { WallMaxAgeForm } from "@/components/admin/wall-max-age-form";
+import { WallEntranceForm } from "@/components/admin/wall-entrance-form";
+import { KIOSK_COPY } from "@/lib/kiosk/copy";
+import { ENTRANCE_CARD_IDS } from "@/lib/wall/entrance";
 import { ReviewAlertStatus } from "@/components/admin/review-alert-status";
 import { reviewAlertOverview } from "@/lib/notify/server";
 import { WALL_CONFIG } from "@/config/wall";
@@ -72,6 +75,13 @@ export default async function SettingsPage() {
         problems={look.priorityProblems ?? []}
       />
       <WallMaxAgeForm maxAgeDays={look.maxAgeDays} ageBuckets={wallAgeBuckets(onWall)} />
+      <WallEntranceForm
+        entrance={look.entrance}
+        cards={ENTRANCE_CARD_IDS.map((id) => ({
+          id,
+          label: (KIOSK_COPY.ko.name as Record<string, string>)[id] ?? id,
+        }))}
+      />
       <ReviewAlertStatus status={alerts} renotifyMinutes={settings.reviewAlertMinutes} editable />
       <PublicWallForm
         enabled={settings.wallPublic}

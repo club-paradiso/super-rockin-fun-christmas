@@ -58,9 +58,9 @@ async function report(shown: string[], onWall: string[], cookie = kiosk, origin 
   const { POST } = await import("@/app/api/wall/shown/route");
   return POST(post("/api/wall/shown", { shown, onWall }, cookie, origin));
 }
-async function showNow(id: string, cookie = staff) {
+async function showNow(id: string, cookie = staff, body: unknown = {}) {
   const { POST } = await import("@/app/api/admin/photos/[id]/show-now/route");
-  return POST(post(`/api/admin/photos/${id}/show-now`, {}, cookie), {
+  return POST(post(`/api/admin/photos/${id}/show-now`, body, cookie), {
     params: Promise.resolve({ id }),
   });
 }
@@ -154,7 +154,7 @@ describe("show-now", () => {
     expect((await feed()).showNow).toEqual([]);
   });
 
-  it("cloud newest-first feed includes urgent photos but never exposes requests to public viewers", async () => {
+  it("cloud newest-first feed includes urgent photos; a venue-only request never reaches public viewers", async () => {
     const { getBackend } = await import("@/lib/storage/server");
     const { wallFeed } = await import("@/lib/wall/server");
     const backend = getBackend();
@@ -171,6 +171,85 @@ describe("show-now", () => {
       expect((await feed()).showNow).not.toContain(target);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it("등장 효과 (D133): a request's effect reaches the wall; without one the template's does", async () => {
+    const [chosen, plain] = [approved[8]!, approved[9]!];
+    expect((await showNow(chosen, staff, { effect: "nuke" })).status).toBe(400);
+    expect((await showNow(chosen, staff, { effect: "wipe" })).status).toBe(200);
+    expect((await showNow(plain)).status).toBe(200);
+    const f = await feed();
+    expect(f.showNow).toEqual(expect.arrayContaining([chosen, plain]));
+    expect(f.effects?.[chosen]).toBe("wipe");
+    // "starlight-strip" belongs to no template of today: the setting's default.
+    const { defaultEntrance } = await import("@/lib/wall/entrance");
+    expect(f.effects?.[plain]).toBe(defaultEntrance().default);
+    const { getBackend } = await import("@/lib/storage/server");
+    const [event] = await getBackend().audit.list({
+      subjectType: "photo",
+      subjectId: chosen,
+      limit: 1,
+    });
+    expect(event).toMatchObject({ action: "wall_show_now", details: { effect: "wipe" } });
+    await report([], [chosen, plain]);
+    // The request is done: its own effect goes with it (a debut still has its template's).
+    expect((await feed()).effects?.[chosen]).not.toBe("wipe");
+  });
+
+  it("the public wall address (D133): only its own photos, only for a short while after staff asked", async () => {
+    const { getBackend, getPhotoService } = await import("@/lib/storage/server");
+    const { wallFeed } = await import("@/lib/wall/server");
+    const backend = getBackend();
+    const service = getPhotoService();
+    await backend.settings.update({ wallPublic: true }, staffId);
+    try {
+      // One photo whose yes covers the public address, approved like the others.
+      const { token } = await service.put({
+        sessionId: uuid(),
+        kioskId: null,
+        frameId: "film4-cream",
+        mime: "image/jpeg",
+        data: JPEG,
+      });
+      const resolved = await service.resolve(token);
+      if (!resolved.ok) throw new Error("store failed");
+      const open = resolved.row.id;
+      await service.setWallConsent(token, true, null, {
+        submissionsPaused: false,
+        publicScope: true,
+      });
+      await service.moderate(open, "approve", staffId, null);
+      const venueOnly = approved[10]!;
+
+      expect((await showNow(open, staff, { effect: "carry" })).status).toBe(200);
+      expect((await showNow(venueOnly)).status).toBe(200);
+      const f = await wallFeed([], WALL_CONFIG.slots, "public");
+      expect(f.audience).toBe("public");
+      // The venue-only photo's request is not this audience's to see.
+      expect(f.showNow).toEqual([open]);
+      expect(f.photos.map((p) => p.id)).toContain(open);
+      expect(f.photos.map((p) => p.id)).not.toContain(venueOnly);
+      expect(f.effects?.[open]).toBe("carry");
+      expect(Object.keys(f.showNowAt ?? {})).toEqual([open]);
+      expect(JSON.stringify(f)).not.toMatch(/objectPath|tokenHash|kioskId|requestedBy|\.jpg/);
+
+      // Nothing acknowledges it here: it ends by time, and asking again starts it again.
+      const asked = Date.parse(f.showNowAt![open]!);
+      vi.useFakeTimers({ toFake: ["Date"], now: asked + WALL_CONFIG.showNowPublicWindowMs + 1000 });
+      try {
+        expect((await wallFeed([], WALL_CONFIG.slots, "public")).showNow).toEqual([]);
+        expect((await showNow(open, staff, { effect: "cuts" })).status).toBe(200);
+        const again = await wallFeed([], WALL_CONFIG.slots, "public");
+        expect(again.showNow).toEqual([open]);
+        expect(again.effects?.[open]).toBe("cuts");
+        expect(again.showNowAt![open]).not.toBe(f.showNowAt![open]);
+      } finally {
+        vi.useRealTimers();
+      }
+      await report([], [open, venueOnly]);
+    } finally {
+      await backend.settings.update({ wallPublic: false }, staffId);
     }
   });
 

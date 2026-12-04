@@ -78,9 +78,16 @@ describe.skipIf(!enabled)("Supabase backend (integration)", () => {
     expect((await svc.moderate(id, "approve", staffId, null)).ok).toBe(true);
     const request = await backend.wall.requestShowNow(id, staffId);
     expect(request).toMatchObject({ photoId: id, requestedBy: staffId });
-    expect(await backend.wall.requestShowNow(id, staffId)).toEqual(request);
+    expect(request).toMatchObject({ effect: null, askedAt: request!.requestedAt });
+    // Asked again with an entrance (D133): same place in the queue, new time and effect.
+    const again = await backend.wall.requestShowNow(id, staffId, "wipe");
+    expect(again).toMatchObject({ requestedAt: request!.requestedAt, effect: "wipe" });
+    expect(Date.parse(again!.askedAt)).toBeGreaterThan(Date.parse(request!.askedAt));
     const fresh = createSupabaseBackend({ url: URL_!, serviceRoleKey: SERVICE!, bucket: "photos" });
-    expect(await fresh.wall.showNowQueue()).toContainEqual(request);
+    expect(await fresh.wall.showNowQueue()).toContainEqual(again);
+    expect(
+      (await fresh.audit.list({ subjectType: "photo", subjectId: id, limit: 1 }))[0],
+    ).toMatchObject({ action: "wall_show_now", details: { effect: "wipe" } });
     expect(
       (await fresh.audit.list({ subjectType: "photo", subjectId: id, limit: 1 }))[0],
     ).toMatchObject({ action: "wall_show_now", actorId: staffId });

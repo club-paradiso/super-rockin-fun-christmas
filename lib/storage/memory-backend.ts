@@ -836,11 +836,15 @@ export class MemoryWallRepository implements WallRepository {
     }
     for (const id of [...input.shown, ...input.onWall]) this.showNow.delete(id);
   }
-  async requestShowNow(photoId: string, staffUserId: string) {
-    const request = this.showNow.get(photoId) ?? {
+  async requestShowNow(photoId: string, staffUserId: string, effect: string | null = null) {
+    const at = now();
+    const old = this.showNow.get(photoId);
+    const request: WallShowNow = {
       photoId,
-      requestedAt: now(),
-      requestedBy: staffUserId,
+      requestedAt: old?.requestedAt ?? at,
+      requestedBy: old?.requestedBy ?? staffUserId,
+      askedAt: at,
+      effect,
     };
     this.showNow.set(photoId, request);
     this.audit.append({
@@ -849,6 +853,7 @@ export class MemoryWallRepository implements WallRepository {
       action: "wall_show_now",
       subjectType: "photo",
       subjectId: photoId,
+      ...(effect ? { details: { effect } } : {}),
     });
     return { ...request };
   }

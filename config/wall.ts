@@ -49,6 +49,11 @@ export const WALL_CONFIG = {
    */
   debutWindowMs: 30 * 60_000,
   /**
+   * 「지금 띄우기」 on the public wall address (D133): how long after staff asked a request still
+   * counts there. That audience cannot acknowledge what it showed, so the request ends by time.
+   */
+  showNowPublicWindowMs: 120_000,
+  /**
    * A debut never pushes out a photo that has been fully visible for less than this, so nothing
    * flashes past. 바로 띄우기 (show-now) does not wait for it.
    */

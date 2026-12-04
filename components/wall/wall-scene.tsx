@@ -247,7 +247,7 @@ export function Clip({ theme, slot = 0 }: { theme: WallTheme; slot?: number }) {
       aria-hidden
       draggable={false}
       data-testid="wall-clip"
-      className="pointer-events-none absolute left-1/2 max-w-none"
+      className="wall-clip pointer-events-none absolute left-1/2 max-w-none"
       style={{
         top: -hang.lineY,
         width: hang.width,

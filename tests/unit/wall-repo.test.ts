@@ -47,6 +47,31 @@ function wallContract(name: string, make: () => Promise<StorageBackend>) {
       const audit = await b.audit.list({ subjectType: "photo", subjectId: a, limit: 5 });
       expect(audit[0]).toMatchObject({ action: "wall_show_now", actorId: staff });
     });
+
+    it("show-now carries its entrance (D133): asking again keeps the place, takes the new time and effect", async () => {
+      const b = await make();
+      const staff = uuid();
+      const [a, c] = [uuid(), uuid()];
+      const first = await b.wall.requestShowNow(a, staff);
+      expect(first).toMatchObject({ effect: null, askedAt: first!.requestedAt });
+      await b.wall.requestShowNow(c, staff, "wipe");
+      await new Promise((r) => setTimeout(r, 5));
+      const again = await b.wall.requestShowNow(a, staff, "cuts");
+      expect(again).toMatchObject({ requestedAt: first!.requestedAt, effect: "cuts" });
+      expect(Date.parse(again!.askedAt)).toBeGreaterThan(Date.parse(first!.askedAt));
+      expect(
+        (await b.wall.showNowQueue()).map((r) => [
+          r.photoId,
+          r.effect,
+          r.askedAt === again!.askedAt,
+        ]),
+      ).toEqual([
+        [a, "cuts", true],
+        [c, "wipe", false],
+      ]);
+      // Asking without an effect goes back to the template's.
+      expect((await b.wall.requestShowNow(a, staff))?.effect).toBeNull();
+    });
   });
 }
 

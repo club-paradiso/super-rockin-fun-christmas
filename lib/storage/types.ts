@@ -483,6 +483,13 @@ export interface WallShowNow {
   photoId: string;
   requestedAt: string;
   requestedBy: string;
+  /**
+   * When staff last asked (D133). `requestedAt` keeps the first request's place in the queue;
+   * a wall that cannot acknowledge (the public audience) goes by this time instead.
+   */
+  askedAt: string;
+  /** The entrance staff chose for this request (D133); null = the template's. */
+  effect: string | null;
 }
 
 /**
@@ -498,8 +505,15 @@ export interface WallRepository {
    * Not audited: it is display telemetry, not a staff decision.
    */
   report(input: { shown: string[]; onWall: string[]; at: string }): Promise<void>;
-  /** Audited (`wall_show_now`). Re-requesting keeps the original request time. */
-  requestShowNow(photoId: string, staffUserId: string): Promise<WallShowNow | null>;
+  /**
+   * Audited (`wall_show_now`). Re-requesting keeps the original request time (the place in the
+   * queue) and takes the new `askedAt` and `effect`.
+   */
+  requestShowNow(
+    photoId: string,
+    staffUserId: string,
+    effect?: string | null,
+  ): Promise<WallShowNow | null>;
   showNowQueue(): Promise<WallShowNow[]>;
 }
 

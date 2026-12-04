@@ -2337,3 +2337,46 @@ User request: "Admin 페이지에서, 일정 기간 지난 사진은 미디어�
 - /admin → 설정 「오래된 사진 내리기」 shows, before saving, how many of the wall's photos the
   value would take down. The page receives only counts per half day (`ageBuckets`), never ids
   or times.
+
+## D133 · 「등장 효과」: a new or called-up photo arrives out of a light; staff match effects to templates (2026-12-04)
+
+User requests: "사진이 올라갈 때, 미디어월 오른쪽 구석에서 마치 빛이 날라와서 사진으로 자리잡는 … 애니메이션",
+"앞으로 올라가는 사진부터 적용", then, after reviewing a prototype over several rounds: "너가 추천하는
+효과(들)을 최종적으로 반영하고, 이거를 admin에서 내가 효과를 설정할 수 있도록 … 각 템플릿과 효과를 내가
+매칭할 수 있어야하고, 특정 사진을 다시 불러올때도 내가 조종할 수 있도록".
+
+- **Effects are data** (`config/wall-entrance.ts`): 걸림 `hang` (no light, the old entrance),
+  실려 옴 `carry`, 막 열림 `wipe`, 네 컷 `cuts`. The prototype's 혜성 낙하 and 핵폭탄 were for fun and
+  are not on the wall. Timings are the prototype's (light 1.45 s, lower right corner → clip).
+- **Who gets one.** Only a photo's debut (D121/D131) and a 「지금 띄우기」 entrance, one photo
+  arriving alone. A photo coming round again, a pair of strips, the plain phone card, low-spec
+  mode and reduced motion keep the ordinary hang or fade.
+- **Staff match templates and effects** in /admin → 설정 「등장 효과」: one effect per frame card a
+  guest can choose today, and one for everything else. Stored as `entrance` inside the audited
+  `wallLook` (no migration); `POST /api/admin/settings {"wallEntrance": {"default", "cards"}}`,
+  strict. A look saved before D133 gets the default matching (필름 · 35mm 필름 · 밈 → 네 컷,
+  체크 → 막 열림, 폴라로이드 and the rest → 실려 옴). 네 컷 takes its bands from the frame's own slot
+  rows (`cutBands`); a one-photo frame plays 막 열림 instead.
+- **Staff choose it per call.** The photo card has 「등장 효과」 beside 「지금 띄우기」: 틀 설정대로 or
+  one effect. `POST …/show-now {"effect"}`; stored with the request (migration
+  `20261204190000`: `wall_show_now_queue.effect`, `asked_at`, a three-argument
+  `ftl_wall_show_now`; the two-argument one stays for code deployed before it), audited with
+  the effect in `details`. The button rests 8 s and can then be pressed again.
+- **「지금 띄우기」 now reaches the public wall address.** Production showed six requests from
+  12-03 still queued: the venue screen is the public audience (D131), which was never sent
+  show-now and cannot acknowledge one (it only reads, D86). The public feed now lists a
+  request for `WALL_CONFIG.showNowPublicWindowMs` (2 min) after staff asked (`asked_at`), only
+  for photos that audience may see anyway, and the wall shows each asking once (it remembers
+  photo id + asking time). An enrolled display is unchanged: it reports, the server clears.
+  A request made while that wall is closed or paused simply runs out.
+- **How it is drawn** (`components/wall/entrance.tsx`): the effect is a layer inside the photo's
+  figure with its own copy of the photo, Web Animations, transform and opacity only. The real
+  photo is held back by CSS and takes over at a fixed time (`--fx-done`), so a script that fails
+  still ends with the photo on the wall. The feed carries `effects` (show-now ∪ debut) and
+  `showNowAt`; the scheduler records the effect on the slot when the photo goes up
+  (`WallSlot.fx`), so a later feed cannot change an entrance under way.
+- It only changes how a photo arrives: never which photo is eligible, its state, consent or QR.
+
+Measured: unit tests (`tests/unit/wall-entrance.test.ts`, the wall repository contract, the hub
+routes) and Chromium E2E (`e2e/wall-themes.spec.ts` 「D133」, `e2e/hub.spec.ts`), with frames of
+each effect looked through by eye. Not measured: the church LED, its PC's frame rate, Millumin.

@@ -1,3 +1,4 @@
+import { defaultEntrance } from "@/lib/wall/entrance";
 // @vitest-environment node
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -347,6 +348,7 @@ describe("wall theme registry", () => {
       showSeconds: 14,
       priority: DEFAULT_PRIORITY,
       maxAgeDays: 0,
+      entrance: defaultEntrance(),
     });
   });
 
@@ -394,6 +396,7 @@ describe("wall look (staff setting)", () => {
       showSeconds: 14,
       priority: DEFAULT_PRIORITY,
       maxAgeDays: 0,
+      entrance: defaultEntrance(),
     });
   });
 

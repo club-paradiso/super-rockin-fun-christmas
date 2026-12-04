@@ -134,9 +134,13 @@ test("on the hub alone: kiosk photo → consent YES → approve → wall → hid
   await staff.goto(`/admin/photos?session=${session}&window=1h`);
   await libraryCard.getByTestId("action-unhide").click();
   await expect(libraryCard.getByTestId("photo-status")).toHaveText("승인됨");
+  // With an entrance of staff's own choosing for this one call (D133).
+  await expect(libraryCard.getByTestId("show-now-effect")).toHaveValue("");
+  await libraryCard.getByTestId("show-now-effect").selectOption("wipe");
   await libraryCard.getByTestId("action-show-now").click();
   await expect(libraryCard.getByTestId("action-show-now")).toHaveText("곧 미디어월에 나와요");
   await expect(photo).toBeVisible({ timeout: 15_000 });
+  await expect(photo).toHaveAttribute("data-entrance", "wipe");
   await wall.context().close();
 });
 

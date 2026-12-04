@@ -135,6 +135,116 @@ test("D131: an unenrolled venue screen (public) puts a just-approved photo up at
   await anon.context().close();
 });
 
+test("D133 등장 효과: a new photo arrives the way its template is set; staff choose it for 지금 띄우기", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const anon = await cleanWall(browser);
+  await expect
+    .poll(() => anon.locator('[data-testid="wall-photo"][data-phase="VISIBLE"]').count(), {
+      timeout: 60_000,
+    })
+    .toBeGreaterThanOrEqual(1);
+  const figure = (id: string) => anon.locator(`[data-testid="wall-photo"][data-photo-id="${id}"]`);
+  const shots = process.env.FX_SHOTS;
+  // FX_SHOTS=<dir>: frames of each entrance for a person to look through (not an assertion).
+  const film = async (name: string) => {
+    if (!shots) return;
+    const from = Date.now();
+    while (Date.now() - from < 4600)
+      await anon.screenshot({
+        path: `${shots}/${name}-${String(Date.now() - from).padStart(4, "0")}.jpg`,
+        type: "jpeg",
+        quality: 70,
+      });
+  };
+  /** The effect's own picture goes away and the real photo is what is left, fully there. */
+  const settled = async (id: string) => {
+    await expect(figure(id).getByTestId("wall-entrance")).toHaveCount(0, { timeout: 10_000 });
+    await expect
+      .poll(() =>
+        figure(id)
+          .getByTestId("wall-photo-image")
+          .evaluate((el) => Number(getComputedStyle(el).opacity)),
+      )
+      .toBe(1);
+  };
+
+  // A photos in a four-cut strip: the default matching gives it 네 컷, cut by the frame's slots.
+  const strip = await approvedPhoto("film4-cream", "public");
+  publicIds.push(strip);
+  await expect(figure(strip)).toHaveAttribute("data-entrance", "cuts", { timeout: 10_000 });
+  await expect(figure(strip).getByTestId("wall-entrance")).toHaveAttribute("data-effect", "cuts");
+  await expect(figure(strip).locator('[data-fx="band"]')).toHaveCount(4);
+  await film("cuts");
+  await settled(strip);
+
+  // Staff match templates and effects in /admin → 설정: 필름 now just hangs.
+  await settings({
+    wallEntrance: { default: "carry", cards: { film: "hang", polaroid1: "wipe" } },
+  });
+  const plain = await approvedPhoto("film4-red", "public");
+  publicIds.push(plain);
+  await expect(figure(plain)).toBeVisible({ timeout: 10_000 });
+  await expect(figure(plain)).not.toHaveAttribute("data-entrance", /.+/);
+  await expect(figure(plain).getByTestId("wall-entrance")).toHaveCount(0);
+
+  // 지금 띄우기 with an effect of its own, on the public address (which cannot acknowledge):
+  // a photo that is resting comes back with that effect, once.
+  const onWall = new Set(await shownIds(anon));
+  const called = publicIds.find((id) => !onWall.has(id))!;
+  expect(called).toBeTruthy();
+  const ask = await post(`/api/admin/photos/${called}/show-now`, { effect: "carry" });
+  expect(ask.status(), await ask.text()).toBe(200);
+  await expect(figure(called)).toHaveAttribute("data-entrance", "carry", { timeout: 20_000 });
+  await film("carry");
+  await settled(called);
+  // Without an effect of its own it follows the template (폴라로이드 → 막 열림 above).
+  const polaroid = publicIds[0]!;
+  await expect(figure(polaroid)).toHaveCount(0, { timeout: 60_000 });
+  expect((await post(`/api/admin/photos/${polaroid}/show-now`, {})).status()).toBe(200);
+  await expect(figure(polaroid)).toHaveAttribute("data-entrance", "wipe", { timeout: 20_000 });
+  await film("wipe");
+  await settled(polaroid);
+  // Served once: when it has left, the same asking does not bring it back as urgent.
+  await expect(figure(polaroid)).toHaveCount(0, { timeout: 60_000 });
+  await anon.waitForTimeout(4_000);
+  await expect(anon.locator(`[data-photo-id="${polaroid}"][data-entrance]`)).toHaveCount(0);
+
+  // Reduced motion: the same new photo simply hangs, no light.
+  const calm = await (
+    await browser.newContext({ viewport: { width: 1920, height: 540 }, reducedMotion: "reduce" })
+  ).newPage();
+  await calm.goto("/wall");
+  await expect
+    .poll(() => calm.locator('[data-testid="wall-photo"][data-phase="VISIBLE"]').count(), {
+      timeout: 60_000,
+    })
+    .toBeGreaterThanOrEqual(1);
+  const quiet = await approvedPhoto("check2-red", "public");
+  publicIds.push(quiet);
+  const still = calm.locator(`[data-testid="wall-photo"][data-photo-id="${quiet}"]`);
+  await expect(still).toBeVisible({ timeout: 10_000 });
+  await expect(still).not.toHaveAttribute("data-entrance", /.+/);
+  await expect(calm.getByTestId("wall-entrance")).toHaveCount(0);
+  await calm.context().close();
+
+  // Refused: an effect that does not exist.
+  expect(
+    (await post("/api/admin/settings", { wallEntrance: { default: "nuke", cards: {} } })).status(),
+  ).toBe(400);
+  expect((await post(`/api/admin/photos/${called}/show-now`, { effect: "nuke" })).status()).toBe(
+    400,
+  );
+  await settings({
+    wallEntrance: {
+      default: "carry",
+      cards: { film: "cuts", film35: "cuts", meme4: "cuts", check2: "wipe", polaroid1: "carry" },
+    },
+  });
+  await anon.context().close();
+});
+
 test("a clean browser sees only photos consented for the public wall; a venue display sees all", async ({
   browser,
 }) => {
@@ -703,6 +813,31 @@ test("staff turn on 「오래된 사진 내리기」 in 설정: checked, saved, 
   await expect(form.getByTestId("wall-max-age-message")).toContainText("모든 사진");
   await staff.reload();
   await expect(form.getByTestId("wall-max-age-enabled")).not.toBeChecked();
+
+  // 「등장 효과」 (D133) on the same page: one choice per template, saved and kept.
+  const entrance = staff.getByTestId("wall-entrance");
+  await expect(entrance.getByTestId("wall-entrance-film")).toHaveValue("cuts");
+  await expect(entrance.getByTestId("wall-entrance-default")).toHaveValue("carry");
+  await expect(entrance.getByTestId("wall-entrance-save")).toBeDisabled();
+  await entrance.getByTestId("wall-entrance-film").selectOption("wipe");
+  await entrance.getByTestId("wall-entrance-default").selectOption("hang");
+  if (process.env.SCREENSHOTS === "1")
+    await entrance.screenshot({
+      path: "docs/screenshots/admin-820x1180-09-wall-entrance.jpg",
+      type: "jpeg",
+      quality: 80,
+    });
+  await entrance.getByTestId("wall-entrance-save").click();
+  await expect(entrance.getByTestId("wall-entrance-message")).toContainText("저장했어요");
+  await staff.reload();
+  await expect(entrance.getByTestId("wall-entrance-film")).toHaveValue("wipe");
+  await expect(entrance.getByTestId("wall-entrance-default")).toHaveValue("hang");
+  await expect(entrance.getByTestId("wall-entrance-check2")).toHaveValue("wipe");
+  await entrance.getByTestId("wall-entrance-reset").click();
+  await entrance.getByTestId("wall-entrance-save").click();
+  await expect(entrance.getByTestId("wall-entrance-message")).toContainText("저장했어요");
+  await staff.reload();
+  await expect(entrance.getByTestId("wall-entrance-film")).toHaveValue("cuts");
   await staff.context().close();
   await anon.context().close();
 });

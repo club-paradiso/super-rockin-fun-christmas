@@ -134,7 +134,13 @@ class FileDb {
     this.mem.audit.load(db.audit ?? []);
     this.mem.retentionRuns.runs.push(...(db.retentionRuns ?? []));
     for (const e of db.wallExposures ?? []) this.mem.wall.exposureRows.set(e.photoId, e);
-    for (const r of db.wallShowNow ?? []) this.mem.wall.showNow.set(r.photoId, r);
+    // A queue saved before D133 has no `askedAt` or `effect`.
+    for (const r of db.wallShowNow ?? [])
+      this.mem.wall.showNow.set(r.photoId, {
+        ...r,
+        askedAt: r.askedAt ?? r.requestedAt,
+        effect: r.effect ?? null,
+      });
     for (const u of db.aiUsage ?? []) this.mem.aiReviews.usage.set(u.day, u);
     for (const a of db.reviewAlerts ?? []) this.mem.reviewAlerts.rows.set(a.photoId, a);
   }

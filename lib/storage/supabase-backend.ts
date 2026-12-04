@@ -39,6 +39,7 @@ import type {
   StorageBackend,
   WallEligibleRow,
   WallRepository,
+  WallShowNow,
 } from "./types";
 import { AI_REVIEW_STATES, MODERATION_STATES } from "./types";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
@@ -766,33 +767,36 @@ class SupabaseWallRepository implements WallRepository {
     if (error) throw new SupabaseError("fulfil wall show-now", error);
   }
 
-  async requestShowNow(photoId: string, staffUserId: string) {
+  async requestShowNow(photoId: string, staffUserId: string, effect: string | null = null) {
     const { data, error } = await this.db.rpc("ftl_wall_show_now", {
       p_photo_id: photoId,
       p_actor_id: staffUserId,
+      p_effect: effect,
     });
     if (error) throw new SupabaseError("request wall show-now", error);
     if (!data) return null;
-    return {
-      photoId: data.photo_id as string,
-      requestedAt: iso(data.requested_at)!,
-      requestedBy: data.requested_by as string,
-    };
+    return showNowRow(data);
   }
 
   async showNowQueue() {
     const { data, error } = await this.db
       .from("wall_show_now_queue")
-      .select("photo_id,requested_at,requested_by")
+      .select("photo_id,requested_at,requested_by,asked_at,effect")
       .order("requested_at")
       .order("photo_id");
     if (error) throw new SupabaseError("read wall show-now queue", error);
-    return (data ?? []).map((row) => ({
-      photoId: row.photo_id as string,
-      requestedAt: iso(row.requested_at)!,
-      requestedBy: row.requested_by as string,
-    }));
+    return (data ?? []).map(showNowRow);
   }
+}
+
+function showNowRow(row: Record<string, unknown>): WallShowNow {
+  return {
+    photoId: row.photo_id as string,
+    requestedAt: iso(row.requested_at as string)!,
+    requestedBy: row.requested_by as string,
+    askedAt: iso((row.asked_at ?? row.requested_at) as string)!,
+    effect: typeof row.effect === "string" ? row.effect : null,
+  };
 }
 
 class SupabaseRetentionRunRepository implements RetentionRunRepository {

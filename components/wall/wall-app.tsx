@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WALL_CONFIG } from "@/config/wall";
+import { ENTRANCE_ASSETS, ENTRANCE_TIMING } from "@/config/wall-entrance";
 import { DEFAULT_WALL_THEME, getWallTheme } from "@/config/wall-themes";
 import { fitTheme, wallPhotoShadow } from "@/lib/wall/themes";
+import { entranceDoneMs, playableEffect } from "@/lib/wall/entrance";
 import { planWallFit } from "@/lib/wall/fit";
 import { framedPhotoFrame, MOBILE_FRAME_ID } from "@/config/mobile";
 import {
@@ -25,12 +27,27 @@ import {
 } from "@/lib/wall/scheduler";
 import { wallScreenState, type WallFeed } from "@/lib/wall/states";
 import { msUntilDaily, shouldReload } from "@/lib/wall/watchdog";
+import { WallEntrance } from "./entrance";
 import { Clip, WallScene } from "./wall-scene";
 import { WallFullscreenButton, useFullscreenButton } from "./fullscreen-button";
 import { enterWallFullscreen } from "@/lib/wall/fullscreen";
 import { WallCheck } from "./wall-check";
 
 const RELOAD_KEY = "ftl-wall-reloaded-at";
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+/** Does this screen ask for less motion? Then no entrance effect is played (D133). */
+function useReducedMotion(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const media = window.matchMedia?.(REDUCED_MOTION);
+      media?.addEventListener?.("change", changed);
+      return () => media?.removeEventListener?.("change", changed);
+    },
+    () => window.matchMedia?.(REDUCED_MOTION).matches ?? false,
+    () => false,
+  );
+}
 
 /**
  * Reload the page, remembering when, so the watchdog never loops faster than once a minute.
@@ -308,6 +325,32 @@ export function WallApp({
     () => new Set(fresh && feed?.mode === "live" ? feed.showNow : []),
     [fresh, feed],
   );
+  // 「등장 효과」 (D133): the entrance of each show-now photo and debut, as the server gave it.
+  // None in low-spec mode or with reduced motion: those walls keep the plain hang and fade.
+  const reducedMotion = useReducedMotion();
+  const effects = useMemo(
+    () =>
+      new Map<string, string>(
+        fresh && feed?.mode === "live" && !lite && !reducedMotion
+          ? Object.entries(feed.effects ?? {})
+          : [],
+      ),
+    [fresh, feed, lite, reducedMotion],
+  );
+  useEffect(() => {
+    if (lite || reducedMotion) return;
+    // The light's two pictures, fetched ahead so the first flight does not start blank.
+    for (const src of Object.values(ENTRANCE_ASSETS)) new Image().src = src;
+  }, [lite, reducedMotion]);
+  // The public audience cannot acknowledge a show-now request (it only reads, D86): this wall
+  // remembers which asking it has already put up (photo id → the time staff asked) and does
+  // not treat it as urgent again. An enrolled display reports instead and the server clears it.
+  const showNowAt = useMemo(
+    () =>
+      fresh && feed?.mode === "live" && feed.audience === "public" ? (feed.showNowAt ?? {}) : null,
+    [fresh, feed],
+  );
+  const served = useRef(new Map<string, string>());
   // Tall strips may hang two to a slot (up to `maxPhotos`), never in low-spec mode.
   const stripShape = theme.scene.strip;
   const pairable = useMemo(() => {
@@ -531,6 +574,8 @@ export function WallApp({
     eligible,
     images,
     showNow,
+    showNowAt,
+    effects,
     debut,
     pairable,
     ordering: feed?.ordering ?? "fair",
@@ -547,6 +592,11 @@ export function WallApp({
     const step = () => {
       const t = Date.now();
       setNow(t);
+      // Read outside the updater, which must stay pure: the askings this wall already put up.
+      const asked = latest.current.showNowAt;
+      const showNow = asked
+        ? new Set([...latest.current.showNow].filter((id) => served.current.get(id) !== asked[id]))
+        : latest.current.showNow;
       setSchedule((prev) => {
         const s = prev.slots.length === slotsRef.current ? prev : emptySchedule(slotsRef.current);
         return stepSchedule(s, {
@@ -555,7 +605,8 @@ export function WallApp({
           ready: new Set(latest.current.images.keys()),
           timings: { ...WALL_CONFIG, visibleMs: latest.current.visibleMs },
           ordering: latest.current.ordering,
-          showNow: latest.current.showNow,
+          showNow,
+          effects: latest.current.effects,
           debut: latest.current.debut,
           pairable: latest.current.pairable,
           priority: latest.current.priority,
@@ -571,6 +622,18 @@ export function WallApp({
       clearInterval(id);
     };
   }, []);
+  // A show-now photo that has gone up on the public wall is served: mark that asking, and forget
+  // askings the feed no longer lists (declared before the extra step below, which reads it).
+  useEffect(() => {
+    if (!showNowAt) {
+      served.current.clear();
+      return;
+    }
+    for (const id of [...served.current.keys()])
+      if (showNowAt[id] === undefined) served.current.delete(id);
+    for (const id of photosOnWall(schedule))
+      if (showNowAt[id] !== undefined) served.current.set(id, showNowAt[id]!);
+  }, [schedule, showNowAt]);
   // D131: a just-approved photo whose picture has arrived does not wait for the next tick. One
   // extra step only when a debut or show-now image becomes ready; the 1 s tick stays the pace.
   const urgentReady = useMemo(() => {
@@ -755,6 +818,12 @@ export function WallApp({
                 // A phone photo put in a booth frame (D93) hangs exactly like that booth frame.
                 const hung = (id: string, box: Rect, originX: number, src: string) => {
                   const frame = framedPhotoFrame(photoFrames.get(id) ?? "");
+                  // 「등장 효과」 (D133): one photo arriving alone, until it starts to leave.
+                  const fx =
+                    slot.fx && !slot.partner && slot.phase !== "EXIT"
+                      ? playableEffect(slot.fx, frame)
+                      : null;
+                  const padTop = box.y - place.y;
                   return (
                     <figure
                       key={`${i}-${id}`}
@@ -763,8 +832,11 @@ export function WallApp({
                       data-phase={slot.phase}
                       data-frame-id={frame.id}
                       data-pair={slot.partner ? "" : undefined}
+                      data-entrance={fx?.effect}
                       className="absolute"
                       style={{
+                        // The light crosses the photos already hanging.
+                        zIndex: fx ? 3 : undefined,
                         left: box.x,
                         top: place.y,
                         width: box.width,
@@ -775,8 +847,16 @@ export function WallApp({
                       }}
                     >
                       <div
-                        className={`relative h-full w-full ${slot.phase === "EXIT" ? "wall-photo-exit" : "wall-photo-enter"}`}
-                        style={{ transformOrigin: `${originX - box.x}px 0` }}
+                        className={`relative h-full w-full ${slot.phase === "EXIT" ? "wall-photo-exit" : fx ? `wall-photo-fx wall-photo-fx-${fx.effect}` : "wall-photo-enter"}`}
+                        style={
+                          {
+                            transformOrigin: `${originX - box.x}px 0`,
+                            ...(fx && {
+                              "--fx-fly": `${ENTRANCE_TIMING.flyMs}ms`,
+                              "--fx-done": `${entranceDoneMs(fx.effect, fx.bands?.length)}ms`,
+                            }),
+                          } as React.CSSProperties
+                        }
                       >
                         <Clip theme={theme} slot={i} />
                         {/* Object URL of bytes from our own server; next/image cannot optimise blob: URLs. */}
@@ -785,13 +865,23 @@ export function WallApp({
                           src={src}
                           alt=""
                           data-testid="wall-photo-image"
-                          className="h-full w-full object-contain object-top"
+                          className="wall-fx-photo h-full w-full object-contain object-top"
                           style={{
-                            paddingTop: box.y - place.y,
+                            paddingTop: padTop,
                             filter: wallPhotoShadow("filter"),
                           }}
                         />
                       </div>
+                      {fx && (
+                        <WallEntrance
+                          effect={fx.effect}
+                          bands={fx.bands}
+                          src={src}
+                          padTop={padTop}
+                          originX={originX - box.x}
+                          unit={theme.scene.strip.width}
+                        />
+                      )}
                     </figure>
                   );
                 };

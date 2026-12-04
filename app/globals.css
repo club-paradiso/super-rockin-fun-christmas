@@ -534,15 +534,101 @@ body {
     opacity: 0;
   }
 }
+/* 「등장 효과」 (D133, components/wall/entrance.tsx): a new or called-up photo arrives out of a
+   light. The effect draws its own copy of the photo; the real one is held back here and takes
+   over when the copy is finished (`--fx-done`), so it ends up on the wall even if the script
+   never runs. Transform and opacity only. Never in low-spec mode or with reduced motion: the
+   wall gives those no effect at all, and the rules below make sure of it. */
+.wall-photo-fx {
+  transform-origin: 50% 0;
+}
+.wall-photo-fx-carry {
+  animation: wall-fx-land 2.4s linear var(--fx-fly, 1450ms) both;
+}
+.wall-photo-fx-wipe > .wall-fx-photo,
+.wall-photo-fx-cuts > .wall-fx-photo {
+  animation: wall-fade-in 0.22s linear var(--fx-done, 3000ms) both;
+}
+.wall-photo-fx-wipe > .wall-clip,
+.wall-photo-fx-cuts > .wall-clip {
+  animation: wall-fade-in 0.22s ease-out var(--fx-fly, 1450ms) both;
+}
+/* 실려 옴: the photo is set on the line, the line gives a little, and it swings to rest. */
+@keyframes wall-fx-land {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  2% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  16% {
+    transform: translateY(1.6%) rotate(4.6deg);
+    animation-timing-function: ease-in-out;
+  }
+  36% {
+    transform: translateY(-0.4%) rotate(-2.7deg);
+    animation-timing-function: ease-in-out;
+  }
+  56% {
+    transform: rotate(1.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  76% {
+    transform: rotate(-0.7deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+}
+.wall-entrance-wash {
+  background: #fff4de;
+}
+.wall-entrance-flash {
+  background: #fffaf0;
+}
+.wall-entrance-leak {
+  height: 46%;
+  background: linear-gradient(
+    180deg,
+    rgb(255 214 150 / 0.95) 0%,
+    rgb(255 190 120 / 0.45) 38%,
+    rgb(255 180 110 / 0) 100%
+  );
+}
+.wall-entrance-edge {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: #fff6e2;
+}
 .wall-lite .wall-photo-enter {
   animation: wall-fade-in 1s ease-out both;
+}
+.wall-lite .wall-photo-fx,
+.wall-lite .wall-photo-fx > * {
+  animation: wall-fade-in 1s ease-out both;
+}
+.wall-lite .wall-entrance {
+  display: none;
 }
 .wall-lite .wall-photo-exit {
   animation: wall-fade-out 1s ease-in both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .wall-photo-enter {
+  .wall-photo-enter,
+  .wall-photo-fx,
+  .wall-photo-fx > * {
     animation: wall-fade-in 0.01s both;
+  }
+  .wall-entrance {
+    display: none;
   }
   .wall-background-in {
     animation: none;

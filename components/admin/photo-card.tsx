@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ENTRANCE_EFFECTS, ENTRANCE_INFO, type EntranceEffect } from "@/config/wall-entrance";
 import type { StaffPhotoView } from "@/lib/ops/admin";
 import type { ModerationAction } from "@/lib/ops/moderation";
 import { errorText, postJson } from "./api";
@@ -24,6 +25,8 @@ const ACTION_STYLE: Record<ModerationAction, string> = {
  * from the wall asks first and can be undone for a few seconds (Figma A2, A3).
  */
 const UNDO_HIDE_MS = 5_000;
+/** After 「지금 띄우기」 the button rests this long, then the photo can be called up again. */
+const SHOW_NOW_REST_MS = 8_000;
 
 export function PhotoCard({
   photo,
@@ -47,6 +50,14 @@ export function PhotoCard({
   const [confirmHide, setConfirmHide] = useState(false);
   const [undoHide, setUndoHide] = useState(false);
   const [shownNow, setShownNow] = useState(false);
+  // 「등장 효과」 (D133) for this one call; "" = the way this photo's template is set.
+  const [showEffect, setShowEffect] = useState<EntranceEffect | "">("");
+
+  useEffect(() => {
+    if (!shownNow) return;
+    const timer = setTimeout(() => setShownNow(false), SHOW_NOW_REST_MS);
+    return () => clearTimeout(timer);
+  }, [shownNow]);
 
   useEffect(() => {
     if (!undoHide) return;
@@ -81,7 +92,10 @@ export function PhotoCard({
 
   async function showNow() {
     setError(null);
-    const res = await postJson(`/api/admin/photos/${photo.id}/show-now`, {});
+    const res = await postJson(
+      `/api/admin/photos/${photo.id}/show-now`,
+      showEffect ? { effect: showEffect } : {},
+    );
     if (res.ok) setShownNow(true);
     else setError(errorText(res.error));
   }
@@ -206,7 +220,25 @@ export function PhotoCard({
               {busy === a ? "…" : ACTION_LABEL[a]}
             </button>
           ))}
-          {photo.wallEligible && !primaryOnly && (
+        </div>
+        {photo.wallEligible && !primaryOnly && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-backdrop p-2">
+            <label className="flex flex-1 items-center gap-2 text-base">
+              <span className="shrink-0">등장 효과</span>
+              <select
+                className="admin-input min-w-0 flex-1"
+                value={showEffect}
+                onChange={(e) => setShowEffect(e.target.value as EntranceEffect | "")}
+                data-testid="show-now-effect"
+              >
+                <option value="">틀 설정대로</option>
+                {ENTRANCE_EFFECTS.map((effect) => (
+                  <option key={effect} value={effect}>
+                    {ENTRANCE_INFO[effect].label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               disabled={busy !== null || shownNow}
@@ -216,8 +248,8 @@ export function PhotoCard({
             >
               {shownNow ? "곧 미디어월에 나와요" : "지금 띄우기"}
             </button>
-          )}
-        </div>
+          </div>
+        )}
         {undoHide && (
           <div
             role="status"
