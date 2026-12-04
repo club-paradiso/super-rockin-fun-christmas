@@ -248,9 +248,18 @@ test("D133 등장 효과: a new photo arrives the way its template is set; staff
   // 혜성 낙하 and 핵폭탄: only where staff choose them. Each ends with the photo on the wall
   // and the stage back where it was.
   for (const effect of ["comet", "nuke"] as const) {
-    const now = new Set(await shownIds(anon));
-    const pick = publicIds.find((id) => !now.has(id) && id !== polaroid)!;
-    expect(pick).toBeTruthy();
+    // One that is not hanging right now (every one may be, for a moment).
+    let pick = "";
+    await expect
+      .poll(
+        async () => {
+          const now = new Set(await shownIds(anon));
+          pick = publicIds.find((id) => !now.has(id) && id !== polaroid) ?? "";
+          return pick;
+        },
+        { timeout: 40_000 },
+      )
+      .not.toBe("");
     expect((await post(`/api/admin/photos/${pick}/show-now`, { effect })).status()).toBe(200);
     await expect(figure(pick)).toHaveAttribute("data-entrance", effect, { timeout: 30_000 });
     await film(effect);
@@ -877,11 +886,20 @@ test("staff turn on 「오래된 사진 내리기」 in 설정: checked, saved, 
 
   // 「등장 효과」 (D133) on the same page: one choice per template, saved and kept.
   const entrance = staff.getByTestId("wall-entrance");
-  await expect(entrance.getByTestId("wall-entrance-film")).toHaveValue("cuts");
-  await expect(entrance.getByTestId("wall-entrance-default")).toHaveValue("carry");
+  const box = (card: string, effect: string) =>
+    entrance.getByTestId(`wall-entrance-${card}-${effect}`);
+  const chosen = (card: string) => entrance.getByTestId(`wall-entrance-${card}`);
+  await expect(chosen("film")).toHaveAttribute("data-effects", "cuts");
+  await expect(chosen("default")).toHaveAttribute("data-effects", "carry");
   await expect(entrance.getByTestId("wall-entrance-save")).toBeDisabled();
-  await entrance.getByTestId("wall-entrance-film").selectOption("wipe");
-  await entrance.getByTestId("wall-entrance-default").selectOption("hang");
+  // Two or more for one template: each arrival draws one of them.
+  await box("film", "wipe").check();
+  await box("film", "comet").check();
+  await expect(entrance.getByTestId("wall-entrance-film-note")).toContainText("3개 중 하나");
+  await box("default", "carry").uncheck();
+  await expect(entrance.getByTestId("wall-entrance-default-note")).toContainText("하나 이상");
+  await expect(entrance.getByTestId("wall-entrance-save")).toBeDisabled();
+  await box("default", "hang").check();
   if (process.env.SCREENSHOTS === "1")
     await entrance.screenshot({
       path: "docs/screenshots/admin-820x1180-09-wall-entrance.jpg",
@@ -891,14 +909,19 @@ test("staff turn on 「오래된 사진 내리기」 in 설정: checked, saved, 
   await entrance.getByTestId("wall-entrance-save").click();
   await expect(entrance.getByTestId("wall-entrance-message")).toContainText("저장했어요");
   await staff.reload();
-  await expect(entrance.getByTestId("wall-entrance-film")).toHaveValue("wipe");
-  await expect(entrance.getByTestId("wall-entrance-default")).toHaveValue("hang");
-  await expect(entrance.getByTestId("wall-entrance-check2")).toHaveValue("wipe");
+  await expect(chosen("film")).toHaveAttribute("data-effects", "wipe,cuts,comet");
+  await expect(chosen("default")).toHaveAttribute("data-effects", "hang");
+  await expect(chosen("check2")).toHaveAttribute("data-effects", "wipe");
+  // A new strip arrives with one of the three, and nothing else.
+  const drawn = await approvedPhoto("film4-cream", "public");
+  publicIds.push(drawn);
+  const hung = anon.locator(`[data-testid="wall-photo"][data-photo-id="${drawn}"]`);
+  await expect(hung).toHaveAttribute("data-entrance", /^(wipe|cuts|comet)$/, { timeout: 15_000 });
   await entrance.getByTestId("wall-entrance-reset").click();
   await entrance.getByTestId("wall-entrance-save").click();
   await expect(entrance.getByTestId("wall-entrance-message")).toContainText("저장했어요");
   await staff.reload();
-  await expect(entrance.getByTestId("wall-entrance-film")).toHaveValue("cuts");
+  await expect(chosen("film")).toHaveAttribute("data-effects", "cuts");
   await staff.context().close();
   await anon.context().close();
 });

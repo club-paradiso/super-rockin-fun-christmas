@@ -170,10 +170,16 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
     const otherEmpty = slots.filter((s, i) => !s.photoId && i !== free).length;
     const pairs = input.pairable;
     let partner: string | null = null;
-    // A photo staff asked for arrives alone, with its own entrance (D133): it takes no partner
-    // and is nobody's partner; it waits for a place of its own.
+    // An entrance effect is for one photo arriving alone (D133). A photo staff asked for takes
+    // no partner and is nobody's partner; a debut whose template has an effect takes none
+    // either. Both wait for a place of their own.
     const asked = input.showNow;
-    if (next && pairs?.has(next) && !asked?.has(next) && hanging + 2 + otherEmpty <= max) {
+    const arriving =
+      next && (asked?.has(next) || isDebut(next, input, lastShown))
+        ? input.effects?.get(next)
+        : undefined;
+    const alone = !!next && (!!asked?.has(next) || (!!arriving && arriving !== "hang"));
+    if (next && pairs?.has(next) && !alone && hanging + 2 + otherEmpty <= max) {
       const withNext = [...slots, { photoId: next, phase: "ENTER" as const, since: now }];
       const only = asked?.size ? new Set([...pairs].filter((id) => !asked.has(id))) : pairs;
       partner =
@@ -186,11 +192,7 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
       const debut = [next, partner].some(
         (id) => !!id && !input.showNow?.has(id) && isDebut(id, input, lastShown),
       );
-      // An entrance effect is for one photo arriving alone, as a request or on its debut.
-      const fx =
-        !partner && (input.showNow?.has(next) || isDebut(next, input, lastShown))
-          ? input.effects?.get(next)
-          : undefined;
+      const fx = partner ? undefined : arriving;
       slots[free] = {
         photoId: next,
         phase: "ENTER",

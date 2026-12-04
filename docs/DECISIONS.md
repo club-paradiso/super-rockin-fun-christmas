@@ -2388,6 +2388,15 @@ User requests: "사진이 올라갈 때, 미디어월 오른쪽 구석에서 마
   call at the venue. Merged without waiting for CI at the user's word ("ci 없이"); checked
   locally (typecheck, lint, unit, the 「D133」 E2E with frames looked through).
 
+- **A template may have several effects, drawn at random** (the same day, the user: "각 템플릿
+  별로 선택한 2개 이상의 효과가 랜덤으로 나오는 기능도 추가해줘"). `entrance.default` and each
+  `entrance.cards[id]` are lists (one effect stored before this reads as a list of one; the API
+  takes either). /admin → 설정 「등장 효과」 has a tick per effect for every template; at least one.
+  With two or more, each arrival draws one (`pickEffect`): a debut by the photo's id, a
+  「지금 띄우기」 by the id and the time staff asked, so every poll of the feed agrees about one
+  arrival and calling a photo up again may bring another effect. An effect staff choose for one
+  call still wins. No migration (`wall_look` is jsonb).
+
 Measured: unit tests (`tests/unit/wall-entrance.test.ts`, the wall repository contract, the hub
 routes) and Chromium E2E (`e2e/wall-themes.spec.ts` 「D133」, `e2e/hub.spec.ts`), with frames of
 each effect looked through by eye. Not measured: the church LED, its PC's frame rate, Millumin.

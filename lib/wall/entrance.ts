@@ -1,8 +1,9 @@
 /**
  * 「등장 효과」 (D133): which entrance a photo gets on the media wall. Pure: no clock, no storage.
  *
- * - The staff setting (`wallLook.entrance`): one effect per template (a frame card of
- *   `config/frames/v2.ts`) and a default for everything else (older frames, phone photos).
+ * - The staff setting (`wallLook.entrance`): one or more effects per template (a frame card of
+ *   `config/frames/v2.ts`) and for everything else (older frames, phone photos). With two or
+ *   more, each arrival draws one of them.
  * - A 「지금 띄우기」 request may carry its own effect; without one the template's is used.
  * - Only a photo's debut or a show-now entrance plays an effect; the server lists those in the
  *   feed's `effects`, and the wall records it on the slot when the photo goes up
@@ -23,10 +24,13 @@ import type { FrameDefinition } from "@/lib/compositor/types";
 export type { EntranceEffect };
 
 export interface WallEntrance {
-  /** Frames no card below covers: retired and earlier frames, plain phone photos. */
-  default: EntranceEffect;
-  /** Frame card id → effect. A card that is not listed uses `default`. */
-  cards: Record<string, EntranceEffect>;
+  /**
+   * Frames no card below covers: retired and earlier frames, plain phone photos. One effect, or
+   * several: with two or more, each arrival draws one of them (`pickEffect`).
+   */
+  default: EntranceEffect[];
+  /** Frame card id → its effects, never empty. A card that is not listed uses `default`. */
+  cards: Record<string, EntranceEffect[]>;
 }
 
 export function isEntranceEffect(v: unknown): v is EntranceEffect {
@@ -39,38 +43,67 @@ const CARD_IDS: ReadonlySet<string> = new Set(FRAME_CARDS.map((c) => c.id));
 export const ENTRANCE_CARD_IDS: readonly string[] = OFFERED_CARDS.map((c) => c.id);
 
 export function defaultEntrance(): WallEntrance {
-  return { default: DEFAULT_ENTRANCE.default, cards: { ...DEFAULT_ENTRANCE.cards } };
+  return {
+    default: [DEFAULT_ENTRANCE.default],
+    cards: Object.fromEntries(Object.entries(DEFAULT_ENTRANCE.cards).map(([id, e]) => [id, [e]])),
+  };
+}
+
+/**
+ * One effect (how it was stored before the random choice) or a list → the effects that can be
+ * read, each once, in the catalogue's order. Null when none can.
+ */
+function effectList(raw: unknown): EntranceEffect[] | null {
+  const given = Array.isArray(raw) ? raw : [raw];
+  const list = ENTRANCE_EFFECTS.filter((e) => given.includes(e));
+  return list.length ? list : null;
 }
 
 /**
  * Anything stored → a usable setting. Missing (a look saved before D133) is the default
- * matching. An unknown effect or card is dropped, never guessed: that card then uses `default`.
+ * matching. An unknown effect or card is dropped, never guessed: a card left with no effect
+ * uses `default`.
  */
 export function normalizeEntrance(raw: unknown): WallEntrance {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return defaultEntrance();
   const r = raw as Record<string, unknown>;
-  const cards: Record<string, EntranceEffect> = {};
+  const cards: Record<string, EntranceEffect[]> = {};
   const given = r.cards && typeof r.cards === "object" && !Array.isArray(r.cards) ? r.cards : {};
-  for (const [id, effect] of Object.entries(given as Record<string, unknown>))
-    if (CARD_IDS.has(id) && isEntranceEffect(effect)) cards[id] = effect;
-  return { default: isEntranceEffect(r.default) ? r.default : DEFAULT_ENTRANCE.default, cards };
+  for (const [id, effects] of Object.entries(given as Record<string, unknown>)) {
+    const list = CARD_IDS.has(id) ? effectList(effects) : null;
+    if (list) cards[id] = list;
+  }
+  return { default: effectList(r.default) ?? [DEFAULT_ENTRANCE.default], cards };
 }
 
-/** Strict check for the admin API: `{"default": effect, "cards": {cardId: effect}}`, nothing else. */
+/** Strict: one effect, or a list of different effects with at least one in it. */
+function effectsProblem(raw: unknown, name: string): string | null {
+  const wanted = `one of ${ENTRANCE_EFFECTS.join(", ")}, or a list of different ones`;
+  if (isEntranceEffect(raw)) return null;
+  if (!Array.isArray(raw) || !raw.length) return `${name} must be ${wanted}`;
+  if (!raw.every(isEntranceEffect) || new Set(raw).size !== raw.length)
+    return `${name} must be ${wanted}`;
+  return null;
+}
+
+/**
+ * Strict check for the admin API: `{"default": effects, "cards": {cardId: effects}}`, where
+ * `effects` is one effect or a list of different effects, and nothing else.
+ */
 export function entranceProblem(raw: unknown): string | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     return "wallEntrance must be an object";
   const r = raw as Record<string, unknown>;
   for (const key of Object.keys(r))
     if (key !== "default" && key !== "cards") return `wallEntrance.${key} is not a setting`;
-  if (!isEntranceEffect(r.default))
-    return `wallEntrance.default must be one of ${ENTRANCE_EFFECTS.join(", ")}`;
+  const problem = effectsProblem(r.default, "wallEntrance.default");
+  if (problem) return problem;
   if (!r.cards || typeof r.cards !== "object" || Array.isArray(r.cards))
     return "wallEntrance.cards must be an object";
-  for (const [id, effect] of Object.entries(r.cards as Record<string, unknown>)) {
+  for (const [id, effects] of Object.entries(r.cards as Record<string, unknown>)) {
     if (!CARD_IDS.has(id)) return `wallEntrance.cards.${id} is not a template`;
-    if (!isEntranceEffect(effect))
-      return `wallEntrance.cards.${id} must be one of ${ENTRANCE_EFFECTS.join(", ")}`;
+    const bad = effectsProblem(effects, `wallEntrance.cards.${id}`);
+    if (bad) return bad;
   }
   return null;
 }
@@ -81,33 +114,59 @@ export function entranceCardId(frameId: string): string | null {
   return cardOfFrame(id)?.id ?? null;
 }
 
-/** The staff setting's effect for a photo in this frame. */
-export function effectForFrame(entrance: WallEntrance, frameId: string): EntranceEffect {
+/** The effects the staff setting allows for a photo in this frame (one or more). */
+export function effectsForFrame(entrance: WallEntrance, frameId: string): EntranceEffect[] {
   const card = entranceCardId(frameId);
-  return (card && entrance.cards[card]) || entrance.default;
+  const list = card ? entrance.cards[card] : undefined;
+  return list?.length ? list : entrance.default;
+}
+
+/**
+ * One of `effects`, drawn by `key`: the same key always gives the same one (every poll of the
+ * feed agrees about a photo's arrival), different keys spread evenly over the list. FNV-1a.
+ */
+export function pickEffect(effects: readonly EntranceEffect[], key: string): EntranceEffect {
+  if (effects.length <= 1) return effects[0] ?? DEFAULT_ENTRANCE.default;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  // The low bits of FNV are weak for short lists: fold the high bits in.
+  h ^= h >>> 15;
+  return effects[(h >>> 0) % effects.length]!;
+}
+
+/** The staff setting's effect for one arrival of a photo in this frame (`key` names the arrival). */
+export function effectForFrame(entrance: WallEntrance, frameId: string, key = ""): EntranceEffect {
+  return pickEffect(effectsForFrame(entrance, frameId), key);
 }
 
 /**
  * The feed's `effects`: one entry per photo that may arrive with an effect now (show-now
  * requests and debuts). A request's own effect wins over the template's; anything unreadable
- * falls back to the template's.
+ * falls back to the template's. Where the template has several effects, a debut draws by the
+ * photo and a request by the photo and the time staff asked, so calling a photo up again may
+ * bring another one.
  */
 export function feedEffects(input: {
   entrance: WallEntrance;
   photos: readonly { id: string; frameId: string }[];
-  showNow: readonly { photoId: string; effect?: string | null }[];
+  showNow: readonly { photoId: string; effect?: string | null; askedAt?: string }[];
   debut: readonly string[];
 }): Record<string, EntranceEffect> {
   const frames = new Map(input.photos.map((p) => [p.id, p.frameId]));
   const out: Record<string, EntranceEffect> = {};
   for (const id of input.debut) {
     const frame = frames.get(id);
-    if (frame !== undefined) out[id] = effectForFrame(input.entrance, frame);
+    if (frame !== undefined) out[id] = effectForFrame(input.entrance, frame, id);
   }
   for (const r of input.showNow) {
     const frame = frames.get(r.photoId);
     if (frame === undefined) continue;
-    out[r.photoId] = isEntranceEffect(r.effect) ? r.effect : effectForFrame(input.entrance, frame);
+    out[r.photoId] = isEntranceEffect(r.effect)
+      ? r.effect
+      : effectForFrame(input.entrance, frame, `${r.photoId}:${r.askedAt ?? ""}`);
   }
   return out;
 }

@@ -663,8 +663,8 @@ export function opsContract(name: string, make: () => Promise<OpsFixture>) {
         maxAgeDays: 2.5,
         // 「등장 효과」 (D133): stored with the look and audited with it.
         entrance: {
-          default: "wipe" as const,
-          cards: { film: "cuts" as const, polaroid1: "hang" as const },
+          default: ["wipe" as const],
+          cards: { film: ["carry" as const, "cuts" as const], polaroid1: ["hang" as const] },
         },
       };
       const s = await backend.settings.update({ wallPublic: true, wallLook: look }, staffId);
