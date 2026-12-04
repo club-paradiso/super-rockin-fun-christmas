@@ -2359,7 +2359,7 @@ User requests: "사진이 올라갈 때, 미디어월 오른쪽 구석에서 마
   rows (`cutBands`); a one-photo frame plays 막 열림 instead.
 - **Staff choose it per call.** The photo card has 「등장 효과」 beside 「지금 띄우기」: 틀 설정대로 or
   one effect. `POST …/show-now {"effect"}`; stored with the request (migration
-  `20261204190000`: `wall_show_now_queue.effect`, `asked_at`, a three-argument
+  `20261204190000`: `wall_show_now_queue.effect`, `asked_at`, `done_at`, a three-argument
   `ftl_wall_show_now`; the two-argument one stays for code deployed before it), audited with
   the effect in `details`. The button rests 8 s and can then be pressed again.
 - **「지금 띄우기」 now reaches the public wall address.** Production showed six requests from
@@ -2367,7 +2367,10 @@ User requests: "사진이 올라갈 때, 미디어월 오른쪽 구석에서 마
   show-now and cannot acknowledge one (it only reads, D86). The public feed now lists a
   request for `WALL_CONFIG.showNowPublicWindowMs` (2 min) after staff asked (`asked_at`), only
   for photos that audience may see anyway, and the wall shows each asking once (it remembers
-  photo id + asking time). An enrolled display is unchanged: it reports, the server clears.
+  photo id + asking time). An enrolled display still reports, and its report now marks the
+  request fulfilled (`done_at`) instead of deleting it: it leaves the display queue as before,
+  and is kept 10 minutes so a display showing the photo first cannot take the request away from
+  the public wall (`recentShowNow`). A photo staff asked for arrives alone, never in a pair.
   A request made while that wall is closed or paused simply runs out.
 - **How it is drawn** (`components/wall/entrance.tsx`): the effect is a layer inside the photo's
   figure with its own copy of the photo, Web Animations, transform and opacity only. The real

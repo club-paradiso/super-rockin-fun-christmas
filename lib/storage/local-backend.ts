@@ -140,6 +140,7 @@ class FileDb {
         ...r,
         askedAt: r.askedAt ?? r.requestedAt,
         effect: r.effect ?? null,
+        doneAt: r.doneAt ?? null,
       });
     for (const u of db.aiUsage ?? []) this.mem.aiReviews.usage.set(u.day, u);
     for (const a of db.reviewAlerts ?? []) this.mem.reviewAlerts.rows.set(a.photoId, a);

@@ -286,7 +286,8 @@ looks:measure`). `/looks` is the comparison
   **Show-now on the public audience ends by time, not by acknowledgement**: the public feed
   lists a request for `WALL_CONFIG.showNowPublicWindowMs` after `askedAt`, only for photos that
   audience may see, and the wall shows each asking once; the public audience still sends
-  nothing. Whether the effect runs smoothly on the church LED is a person's check there.
+  nothing. A display's report marks a request fulfilled (`doneAt`, out of `showNowQueue`) and
+  never takes it from the public wall (`recentShowNow`). A photo staff asked for arrives alone. Whether the effect runs smoothly on the church LED is a person's check there.
 - **Old photos can be taken off the wall, and only taken off** (D132, a user request,
   `lib/wall/max-age.ts`): `maxAgeDays` inside the audited `wallLook` (0 = off, the default;
   `{"wallMaxAge": {"days"}}`). A photo taken more than that long ago (capture time, not approval)

@@ -76,20 +76,19 @@ export async function wallFeed(
   });
 
   if (publicOnly) {
-    const [all, queue] = await Promise.all([
+    const [all, recent] = await Promise.all([
       getPhotoService().wallPhotos(MAX_ELIGIBLE, true),
-      backend.wall.showNowQueue(),
+      backend.wall.recentShowNow(
+        new Date(now.getTime() - WALL_CONFIG.showNowPublicWindowMs).toISOString(),
+      ),
     ]);
     const eligible = young(all);
     const byId = new Map(eligible.map((p) => [p.id, p]));
     // 「지금 띄우기」 on the public address (D133): this audience cannot acknowledge a request
     // (it only reads, D86), so a request counts for a short while after staff asked and the
     // wall shows each asking once. Only photos this audience may see anyway.
-    const requests = queue.filter(
-      (r) =>
-        byId.has(r.photoId) &&
-        now.getTime() - Date.parse(r.askedAt) < WALL_CONFIG.showNowPublicWindowMs,
-    );
+    // Whether an enrolled display has shown it meanwhile makes no difference here.
+    const requests = recent.filter((r) => byId.has(r.photoId));
     const showNow = requests.map((r) => r.photoId);
     const regular = cloudFeedPhotos(eligible, now.getTime(), priority);
     const listed = new Set(regular.map((p) => p.id));

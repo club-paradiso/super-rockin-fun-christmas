@@ -46,7 +46,7 @@ import { defaultWallLook } from "@/config/wall-themes";
 import { defaultCameraEngine } from "@/lib/camera-engine/settings";
 import { REVIEW_ALERT_MINUTES } from "@/config/notify";
 import { isPublicWallEligible, isWallEligible } from "@/lib/ops/moderation";
-import { AI_REVIEW_STATES, MODERATION_STATES } from "./types";
+import { AI_REVIEW_STATES, MODERATION_STATES, SHOW_NOW_KEEP_MS } from "./types";
 
 /**
  * In-memory backend. Used by tests, wrapped by the local-file backend, and the reference
@@ -834,17 +834,27 @@ export class MemoryWallRepository implements WallRepository {
         lastShownAt: input.at,
       });
     }
-    for (const id of [...input.shown, ...input.onWall]) this.showNow.delete(id);
+    for (const id of [...input.shown, ...input.onWall]) {
+      const r = this.showNow.get(id);
+      if (r && !r.doneAt && r.askedAt <= input.at) r.doneAt = input.at;
+    }
+    // Fulfilled requests are kept a short while for walls that cannot report (D133).
+    const keepFrom = Date.parse(input.at) - SHOW_NOW_KEEP_MS;
+    for (const [id, r] of this.showNow)
+      if (r.doneAt && Date.parse(r.askedAt) < keepFrom) this.showNow.delete(id);
   }
   async requestShowNow(photoId: string, staffUserId: string, effect: string | null = null) {
     const at = now();
+    // A request already fulfilled starts again; one still waiting keeps its place.
     const old = this.showNow.get(photoId);
+    const waiting = old && !old.doneAt ? old : undefined;
     const request: WallShowNow = {
       photoId,
-      requestedAt: old?.requestedAt ?? at,
-      requestedBy: old?.requestedBy ?? staffUserId,
+      requestedAt: waiting?.requestedAt ?? at,
+      requestedBy: waiting?.requestedBy ?? staffUserId,
       askedAt: at,
       effect,
+      doneAt: null,
     };
     this.showNow.set(photoId, request);
     this.audit.append({
@@ -859,7 +869,14 @@ export class MemoryWallRepository implements WallRepository {
   }
   async showNowQueue() {
     return [...this.showNow.values()]
+      .filter((r) => !r.doneAt)
       .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))
+      .map((r) => ({ ...r }));
+  }
+  async recentShowNow(sinceIso: string) {
+    return [...this.showNow.values()]
+      .filter((r) => r.askedAt >= sinceIso)
+      .sort((a, b) => a.askedAt.localeCompare(b.askedAt))
       .map((r) => ({ ...r }));
   }
 }

@@ -71,6 +71,21 @@ function wallContract(name: string, make: () => Promise<StorageBackend>) {
       ]);
       // Asking without an effect goes back to the template's.
       expect((await b.wall.requestShowNow(a, staff))?.effect).toBeNull();
+
+      // A display's report fulfils it: out of the queue, still among the recent askings (the
+      // public wall cannot report and goes by the time staff asked).
+      const since = new Date(Date.now() - 60_000).toISOString();
+      await b.wall.report({ shown: [a], onWall: [], at: new Date(Date.now() + 5).toISOString() });
+      expect((await b.wall.showNowQueue()).map((r) => r.photoId)).toEqual([c]);
+      const recent = await b.wall.recentShowNow(since);
+      expect(recent.map((r) => r.photoId).sort()).toEqual([a, c].sort());
+      expect(recent.find((r) => r.photoId === a)?.doneAt).not.toBeNull();
+      expect(await b.wall.recentShowNow(new Date(Date.now() + 60_000).toISOString())).toEqual([]);
+      // Asked again after it was shown: a new request, at the back of the queue.
+      const back = await b.wall.requestShowNow(a, staff, "carry");
+      expect(back).toMatchObject({ doneAt: null, effect: "carry" });
+      expect(back!.requestedAt).not.toBe(first!.requestedAt);
+      expect((await b.wall.showNowQueue()).map((r) => r.photoId)).toEqual([c, a]);
     });
   });
 }

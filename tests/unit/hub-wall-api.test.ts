@@ -234,6 +234,11 @@ describe("show-now", () => {
       expect(Object.keys(f.showNowAt ?? {})).toEqual([open]);
       expect(JSON.stringify(f)).not.toMatch(/objectPath|tokenHash|kioskId|requestedBy|\.jpg/);
 
+      // An enrolled display showing it does not take it away from this audience.
+      await report([open], [open]);
+      expect((await feed()).showNow).not.toContain(open);
+      expect((await wallFeed([], WALL_CONFIG.slots, "public")).showNow).toEqual([open]);
+
       // Nothing acknowledges it here: it ends by time, and asking again starts it again.
       const asked = Date.parse(f.showNowAt![open]!);
       vi.useFakeTimers({ toFake: ["Date"], now: asked + WALL_CONFIG.showNowPublicWindowMs + 1000 });

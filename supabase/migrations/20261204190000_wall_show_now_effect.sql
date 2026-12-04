@@ -3,9 +3,13 @@
 -- an enrolled display, which acknowledges what it showed; the public wall address cannot
 -- acknowledge anything, so it goes by `asked_at` (a short window, lib/wall/server.ts).
 -- Additive: the two-argument function stays for code deployed before this migration.
+-- (Code from before it deletes a fulfilled request instead of marking it; both are fine.)
 alter table public.wall_show_now_queue
   add column if not exists asked_at timestamptz not null default clock_timestamp(),
-  add column if not exists effect text;
+  add column if not exists effect text,
+  -- When an enrolled display reported it shown. A fulfilled request is kept a short while (the
+  -- app removes it): the public address goes by `asked_at`, whatever a display reported.
+  add column if not exists done_at timestamptz;
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'wall_show_now_queue_effect_check') then
     alter table public.wall_show_now_queue
@@ -31,7 +35,13 @@ begin
   insert into public.wall_show_now_queue(photo_id, requested_by, effect)
     values (p_photo_id, p_actor_id, p_effect)
     on conflict (photo_id) do update
-      set asked_at = clock_timestamp(), effect = excluded.effect
+      set asked_at = clock_timestamp(), effect = excluded.effect,
+          -- one already fulfilled starts again at the back; one still waiting keeps its place
+          requested_at = case when public.wall_show_now_queue.done_at is null
+            then public.wall_show_now_queue.requested_at else clock_timestamp() end,
+          requested_by = case when public.wall_show_now_queue.done_at is null
+            then public.wall_show_now_queue.requested_by else excluded.requested_by end,
+          done_at = null
     returning * into v_request;
   insert into public.audit_events(actor_type, actor_id, action, subject_type, subject_id, details)
     values ('staff', p_actor_id, 'wall_show_now', 'photo', p_photo_id::text,

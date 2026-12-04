@@ -193,11 +193,6 @@ test("D133 등장 효과: a new photo arrives the way its template is set; staff
   // a photo that is resting comes back with that effect, once.
   const onWall = new Set(await shownIds(anon));
   const called = publicIds.find((id) => !onWall.has(id))!;
-  console.log(
-    "D133 called",
-    publicIds.indexOf(called),
-    [...onWall].map((id) => publicIds.indexOf(id)),
-  );
   expect(called).toBeTruthy();
   const ask = await post(`/api/admin/photos/${called}/show-now`, { effect: "carry" });
   expect(ask.status(), await ask.text()).toBe(200);

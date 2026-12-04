@@ -97,7 +97,11 @@ describe.skipIf(!enabled)("Supabase backend (integration)", () => {
       at: new Date(Date.now() + 1000).toISOString(),
     });
     expect((await backend.wall.showNowQueue()).some((r) => r.photoId === id)).toBe(false);
-    expect(await backend.wall.requestShowNow(id, staffId)).not.toBeNull();
+    // Fulfilled, and still among the recent askings for the public wall (D133).
+    const recent = await backend.wall.recentShowNow(new Date(Date.now() - 60_000).toISOString());
+    expect(recent.find((r) => r.photoId === id)).toMatchObject({ effect: "wipe" });
+    expect(recent.find((r) => r.photoId === id)?.doneAt).not.toBeNull();
+    expect(await backend.wall.requestShowNow(id, staffId)).toMatchObject({ doneAt: null });
     expect((await svc.moderate(id, "hide", staffId, null)).ok).toBe(true);
     expect((await backend.wall.showNowQueue()).some((r) => r.photoId === id)).toBe(false);
     expect(await backend.wall.requestShowNow(id, staffId)).toBeNull();
