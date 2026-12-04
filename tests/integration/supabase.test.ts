@@ -78,9 +78,16 @@ describe.skipIf(!enabled)("Supabase backend (integration)", () => {
     expect((await svc.moderate(id, "approve", staffId, null)).ok).toBe(true);
     const request = await backend.wall.requestShowNow(id, staffId);
     expect(request).toMatchObject({ photoId: id, requestedBy: staffId });
-    expect(await backend.wall.requestShowNow(id, staffId)).toEqual(request);
+    expect(request).toMatchObject({ effect: null, askedAt: request!.requestedAt });
+    // Asked again with an entrance (D133): same place in the queue, new time and effect.
+    const again = await backend.wall.requestShowNow(id, staffId, "wipe");
+    expect(again).toMatchObject({ requestedAt: request!.requestedAt, effect: "wipe" });
+    expect(Date.parse(again!.askedAt)).toBeGreaterThan(Date.parse(request!.askedAt));
     const fresh = createSupabaseBackend({ url: URL_!, serviceRoleKey: SERVICE!, bucket: "photos" });
-    expect(await fresh.wall.showNowQueue()).toContainEqual(request);
+    expect(await fresh.wall.showNowQueue()).toContainEqual(again);
+    expect(
+      (await fresh.audit.list({ subjectType: "photo", subjectId: id, limit: 1 }))[0],
+    ).toMatchObject({ action: "wall_show_now", details: { effect: "wipe" } });
     expect(
       (await fresh.audit.list({ subjectType: "photo", subjectId: id, limit: 1 }))[0],
     ).toMatchObject({ action: "wall_show_now", actorId: staffId });
@@ -90,7 +97,11 @@ describe.skipIf(!enabled)("Supabase backend (integration)", () => {
       at: new Date(Date.now() + 1000).toISOString(),
     });
     expect((await backend.wall.showNowQueue()).some((r) => r.photoId === id)).toBe(false);
-    expect(await backend.wall.requestShowNow(id, staffId)).not.toBeNull();
+    // Fulfilled, and still among the recent askings for the public wall (D133).
+    const recent = await backend.wall.recentShowNow(new Date(Date.now() - 60_000).toISOString());
+    expect(recent.find((r) => r.photoId === id)).toMatchObject({ effect: "wipe" });
+    expect(recent.find((r) => r.photoId === id)?.doneAt).not.toBeNull();
+    expect(await backend.wall.requestShowNow(id, staffId)).toMatchObject({ doneAt: null });
     expect((await svc.moderate(id, "hide", staffId, null)).ok).toBe(true);
     expect((await backend.wall.showNowQueue()).some((r) => r.photoId === id)).toBe(false);
     expect(await backend.wall.requestShowNow(id, staffId)).toBeNull();

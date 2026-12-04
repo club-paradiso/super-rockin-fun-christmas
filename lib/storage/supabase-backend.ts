@@ -39,8 +39,9 @@ import type {
   StorageBackend,
   WallEligibleRow,
   WallRepository,
+  WallShowNow,
 } from "./types";
-import { AI_REVIEW_STATES, MODERATION_STATES } from "./types";
+import { AI_REVIEW_STATES, MODERATION_STATES, SHOW_NOW_KEEP_MS } from "./types";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { normalizeLook } from "@/lib/wall/themes";
 import { normalizeCameraEngine } from "@/lib/camera-engine/settings";
@@ -758,41 +759,68 @@ class SupabaseWallRepository implements WallRepository {
   async report(input: { shown: string[]; onWall: string[]; at: string }) {
     const ids = [...new Set([...input.shown, ...input.onWall])];
     if (!ids.length) return;
+    // Fulfilled, not deleted: the public audience cannot report and goes by the time staff
+    // asked (`recentShowNow`, D133). Kept a short while, then removed.
     const { error } = await this.db
       .from("wall_show_now_queue")
-      .delete()
+      .update({ done_at: input.at })
       .in("photo_id", ids)
-      .lte("requested_at", input.at);
+      .is("done_at", null)
+      .lte("asked_at", input.at);
     if (error) throw new SupabaseError("fulfil wall show-now", error);
+    const { error: pruneError } = await this.db
+      .from("wall_show_now_queue")
+      .delete()
+      .not("done_at", "is", null)
+      .lt("asked_at", new Date(Date.parse(input.at) - SHOW_NOW_KEEP_MS).toISOString());
+    if (pruneError) throw new SupabaseError("prune wall show-now", pruneError);
   }
 
-  async requestShowNow(photoId: string, staffUserId: string) {
+  async requestShowNow(photoId: string, staffUserId: string, effect: string | null = null) {
     const { data, error } = await this.db.rpc("ftl_wall_show_now", {
       p_photo_id: photoId,
       p_actor_id: staffUserId,
+      p_effect: effect,
     });
     if (error) throw new SupabaseError("request wall show-now", error);
     if (!data) return null;
-    return {
-      photoId: data.photo_id as string,
-      requestedAt: iso(data.requested_at)!,
-      requestedBy: data.requested_by as string,
-    };
+    return showNowRow(data);
   }
 
   async showNowQueue() {
     const { data, error } = await this.db
       .from("wall_show_now_queue")
-      .select("photo_id,requested_at,requested_by")
+      .select(SHOW_NOW_COLUMNS)
+      .is("done_at", null)
       .order("requested_at")
       .order("photo_id");
     if (error) throw new SupabaseError("read wall show-now queue", error);
-    return (data ?? []).map((row) => ({
-      photoId: row.photo_id as string,
-      requestedAt: iso(row.requested_at)!,
-      requestedBy: row.requested_by as string,
-    }));
+    return (data ?? []).map(showNowRow);
   }
+
+  async recentShowNow(sinceIso: string) {
+    const { data, error } = await this.db
+      .from("wall_show_now_queue")
+      .select(SHOW_NOW_COLUMNS)
+      .gte("asked_at", sinceIso)
+      .order("asked_at")
+      .order("photo_id");
+    if (error) throw new SupabaseError("read recent wall show-now", error);
+    return (data ?? []).map(showNowRow);
+  }
+}
+
+const SHOW_NOW_COLUMNS = "photo_id,requested_at,requested_by,asked_at,effect,done_at";
+
+function showNowRow(row: Record<string, unknown>): WallShowNow {
+  return {
+    photoId: row.photo_id as string,
+    requestedAt: iso(row.requested_at as string)!,
+    requestedBy: row.requested_by as string,
+    askedAt: iso((row.asked_at ?? row.requested_at) as string)!,
+    effect: typeof row.effect === "string" ? row.effect : null,
+    doneAt: iso(row.done_at),
+  };
 }
 
 class SupabaseRetentionRunRepository implements RetentionRunRepository {

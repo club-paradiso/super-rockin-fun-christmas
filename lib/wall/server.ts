@@ -2,11 +2,13 @@ import "server-only";
 import { WALL_CONFIG } from "@/config/wall";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
+import { feedEffects } from "./entrance";
 import { wallOpen } from "./hours";
 import { filterByMaxAge, maxAgeCutoffMs } from "./max-age";
 import type { WallPriority } from "./priority";
 import { cloudFeedPhotos, debutIds, feedSize, rotationOrder } from "./rotation";
 import type { WallAudience, WallFeed } from "./states";
+import type { WallShowNow } from "@/lib/storage/types";
 import { activeThemeId, normalizeLook, type WallLook } from "./themes";
 
 /** Upper bound on eligible photos read per poll (the event expects ~5,000 in total). */
@@ -63,18 +65,46 @@ export async function wallFeed(
   const young = <T extends { createdAt: string }>(photos: T[]) =>
     filterByMaxAge(photos, look.maxAgeDays, now.getTime());
 
+  // 「등장 효과」 (D133): how each show-now photo and each debut arrives.
+  const arrivals = (
+    photos: { id: string; frameId: string }[],
+    requests: WallShowNow[],
+    debut: string[],
+  ) => ({
+    effects: feedEffects({ entrance: look.entrance, photos, showNow: requests, debut }),
+    showNowAt: Object.fromEntries(requests.map((r) => [r.photoId, r.askedAt])),
+  });
+
   if (publicOnly) {
-    const photos = cloudFeedPhotos(
-      young(await getPhotoService().wallPhotos(MAX_ELIGIBLE, true)),
-      now.getTime(),
-      priority,
-    );
+    const [all, recent] = await Promise.all([
+      getPhotoService().wallPhotos(MAX_ELIGIBLE, true),
+      backend.wall.recentShowNow(
+        new Date(now.getTime() - WALL_CONFIG.showNowPublicWindowMs).toISOString(),
+      ),
+    ]);
+    const eligible = young(all);
+    const byId = new Map(eligible.map((p) => [p.id, p]));
+    // 「지금 띄우기」 on the public address (D133): this audience cannot acknowledge a request
+    // (it only reads, D86), so a request counts for a short while after staff asked and the
+    // wall shows each asking once. Only photos this audience may see anyway.
+    // Whether an enrolled display has shown it meanwhile makes no difference here.
+    const requests = recent.filter((r) => byId.has(r.photoId));
+    const showNow = requests.map((r) => r.photoId);
+    const regular = cloudFeedPhotos(eligible, now.getTime(), priority);
+    const listed = new Set(regular.map((p) => p.id));
+    const photos = [
+      ...showNow.filter((id) => !listed.has(id)).map((id) => byId.get(id)!),
+      ...regular,
+    ];
+    const debut = debutIds(photos, null, now.getTime(), WALL_CONFIG.debutWindowMs);
     return {
       ...base,
       mode: "live",
       ordering: "newest",
       photos,
-      debut: debutIds(photos, null, now.getTime(), WALL_CONFIG.debutWindowMs),
+      showNow,
+      debut,
+      ...arrivals(photos, requests, debut),
     };
   }
 
@@ -95,18 +125,21 @@ export async function wallFeed(
     return ids.map((id) => byId.get(id)!);
   };
 
-  const showNow = queue.map((r) => r.photoId).filter((id) => byId.has(id));
+  const requests = queue.filter((r) => byId.has(r.photoId));
+  const showNow = requests.map((r) => r.photoId);
   if (!exposures) {
     // Include eligible urgent requests even outside the normal recent/sample feed.
     const regular = cloudFeedPhotos(eligible, now.getTime(), priority).map((p) => p.id);
     const photos = withOnWall([...new Set([...showNow, ...regular])]);
+    const debut = debutIds(photos, null, now.getTime(), WALL_CONFIG.debutWindowMs);
     return {
       ...base,
       mode: "live",
       ordering: "newest",
       photos,
       showNow,
-      debut: debutIds(photos, null, now.getTime(), WALL_CONFIG.debutWindowMs),
+      debut,
+      ...arrivals(photos, requests, debut),
     };
   }
   const exposureMap = new Map(exposures.map((e) => [e.photoId, e]));
@@ -120,13 +153,15 @@ export async function wallFeed(
     limit: feedSize(slots),
   });
   const photos = withOnWall(order.slice(0, feedSize(slots)));
+  const debut = debutIds(photos, exposureMap, now.getTime(), WALL_CONFIG.debutWindowMs);
   return {
     ...base,
     mode: "live",
     ordering: "fair",
     photos,
     showNow,
-    debut: debutIds(photos, exposureMap, now.getTime(), WALL_CONFIG.debutWindowMs),
+    debut,
+    ...arrivals(photos, requests, debut),
   };
 }
 

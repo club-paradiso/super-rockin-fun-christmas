@@ -61,6 +61,16 @@ export interface WallFeed {
    * them as soon as one it shows has been up a few seconds. Absent from an older server.
    */
   debut?: string[];
+  /**
+   * 「등장 효과」 (D133, lib/wall/entrance.ts): the entrance of each photo that may arrive with
+   * one now, the show-now requests and the debuts. Absent or unknown = the ordinary hang.
+   */
+  effects?: Record<string, string>;
+  /**
+   * When staff last asked for each show-now photo (D133). The public audience cannot
+   * acknowledge a request, so it shows each asking once and tells them apart by this time.
+   */
+  showNowAt?: Record<string, string>;
   /** Staff pace setting (D92): how long a photo stays up. */
   pace: { visibleMs: number };
   /**

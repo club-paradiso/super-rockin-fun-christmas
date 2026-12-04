@@ -39,6 +39,13 @@ export interface WallSlot {
   debut?: boolean;
   /** A second strip hanging beside `photoId` in the same slot, in the same phase. */
   partner?: string;
+  /**
+   * 「등장 효과」 (D133): the entrance this photo was given when it went up, as a show-now request
+   * or a debut hanging alone. Recorded here so a later feed cannot change an entrance under way.
+   */
+  fx?: string;
+  /** Put up because staff asked for it now (it was in `showNow` when it was picked). */
+  asked?: boolean;
 }
 
 /** Every photo a slot holds (none, one, or a pair of strips). */
@@ -115,6 +122,11 @@ export interface StepInput {
   createdAt?: ReadonlyMap<string, number>;
   /** `newest` ordering only: the first seed of the random draw. Default 1. */
   seed?: number;
+  /**
+   * 「등장 효과」 (D133): photo id → entrance, for photos that go up as a show-now request or a
+   * debut. Absent = every photo hangs the ordinary way (low-spec mode, reduced motion).
+   */
+  effects?: ReadonlyMap<string, string>;
 }
 
 export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedule {
@@ -158,24 +170,35 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
     const otherEmpty = slots.filter((s, i) => !s.photoId && i !== free).length;
     const pairs = input.pairable;
     let partner: string | null = null;
-    if (next && pairs?.has(next) && hanging + 2 + otherEmpty <= max) {
+    // A photo staff asked for arrives alone, with its own entrance (D133): it takes no partner
+    // and is nobody's partner; it waits for a place of its own.
+    const asked = input.showNow;
+    if (next && pairs?.has(next) && !asked?.has(next) && hanging + 2 + otherEmpty <= max) {
       const withNext = [...slots, { photoId: next, phase: "ENTER" as const, since: now }];
+      const only = asked?.size ? new Set([...pairs].filter((id) => !asked.has(id))) : pairs;
       partner =
-        pickNext({ ...input, slots: withNext, lastShown, memory, only: pairs }) ??
+        pickNext({ ...input, slots: withNext, lastShown, memory, only }) ??
         // As many as the wall can hang (D126): no rested strip is free, so the strip that has
         // been off the wall longest pairs up, if it has been off `partnerRestMs`.
-        longestRested({ ...input, slots: withNext, lastShown, only: pairs });
+        longestRested({ ...input, slots: withNext, lastShown, only });
     }
     if (next) {
       const debut = [next, partner].some(
         (id) => !!id && !input.showNow?.has(id) && isDebut(id, input, lastShown),
       );
+      // An entrance effect is for one photo arriving alone, as a request or on its debut.
+      const fx =
+        !partner && (input.showNow?.has(next) || isDebut(next, input, lastShown))
+          ? input.effects?.get(next)
+          : undefined;
       slots[free] = {
         photoId: next,
         phase: "ENTER",
         since: now,
         ...(debut ? { debut: true } : {}),
         ...(partner ? { partner } : {}),
+        ...(fx ? { fx } : {}),
+        ...(input.showNow?.has(next) ? { asked: true } : {}),
       };
     }
     if (memory)

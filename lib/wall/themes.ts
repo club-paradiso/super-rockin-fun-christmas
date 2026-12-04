@@ -1,5 +1,6 @@
 import { PHONE_CARD, type WallSceneConfig } from "./layout";
 import { normalizeMaxAgeDays } from "./max-age";
+import { normalizeEntrance, type WallEntrance } from "./entrance";
 import {
   PRIORITY_FIELDS,
   resolvePriority,
@@ -295,6 +296,8 @@ export interface WallLook {
    * 0 = off, the default.
    */
   maxAgeDays: number;
+  /** Which entrance each template's photos get (D133, lib/wall/entrance.ts). */
+  entrance: WallEntrance;
 }
 
 export const ROTATE_MINUTES = { min: 5, max: 120, default: 15 } as const;
@@ -347,6 +350,7 @@ export function normalizeLook(
     showSeconds: clampInt(r.showSeconds, SHOW_SECONDS),
     priority: resolved.value,
     maxAgeDays: normalizeMaxAgeDays(r.maxAgeDays),
+    entrance: normalizeEntrance(r.entrance),
     ...(problems.length ? { priorityProblems: problems } : {}),
   };
 }
@@ -355,7 +359,12 @@ export function normalizeLook(
 export function storableLook(look: WallLook): WallLook {
   const { priorityProblems: _read, ...rest } = look;
   void _read;
-  return { ...rest, rotation: [...rest.rotation], priority: { ...rest.priority } };
+  return {
+    ...rest,
+    rotation: [...rest.rotation],
+    priority: { ...rest.priority },
+    entrance: { default: rest.entrance.default, cards: { ...rest.entrance.cards } },
+  };
 }
 
 /**

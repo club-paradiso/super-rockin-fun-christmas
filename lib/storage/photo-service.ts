@@ -791,11 +791,13 @@ export class PhotoService {
   async requestShowNow(
     photoId: string,
     staffUserId: string,
+    /** The entrance for this one request (D133); null = the template's. */
+    effect: string | null = null,
   ): Promise<{ ok: true } | { ok: false; reason: "not_found" | "not_on_wall" }> {
     const row = await this.backend.photos.getById(photoId);
     if (!row || isGone(row)) return { ok: false, reason: "not_found" };
     if (!isWallEligible(row)) return { ok: false, reason: "not_on_wall" };
-    const request = await this.backend.wall.requestShowNow(photoId, staffUserId);
+    const request = await this.backend.wall.requestShowNow(photoId, staffUserId, effect);
     if (!request) return { ok: false, reason: "not_on_wall" };
     return { ok: true };
   }
