@@ -363,7 +363,12 @@ export function storableLook(look: WallLook): WallLook {
     ...rest,
     rotation: [...rest.rotation],
     priority: { ...rest.priority },
-    entrance: { default: rest.entrance.default, cards: { ...rest.entrance.cards } },
+    entrance: {
+      default: [...rest.entrance.default],
+      cards: Object.fromEntries(
+        Object.entries(rest.entrance.cards).map(([id, effects]) => [id, [...effects]]),
+      ),
+    },
   };
 }
 

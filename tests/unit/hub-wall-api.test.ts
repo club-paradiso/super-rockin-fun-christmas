@@ -184,7 +184,7 @@ describe("show-now", () => {
     expect(f.effects?.[chosen]).toBe("wipe");
     // "starlight-strip" belongs to no template of today: the setting's default.
     const { defaultEntrance } = await import("@/lib/wall/entrance");
-    expect(f.effects?.[plain]).toBe(defaultEntrance().default);
+    expect(f.effects?.[plain]).toBe(defaultEntrance().default[0]);
     const { getBackend } = await import("@/lib/storage/server");
     const [event] = await getBackend().audit.list({
       subjectType: "photo",

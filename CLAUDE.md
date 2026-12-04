@@ -278,7 +278,9 @@ looks:measure`). `/looks` is the comparison
   혜성 낙하 `comet` and 핵폭탄 `nuke`, a user request, are in no default matching and play only
   where staff choose them: they shake the stage and throw the hanging photos for a moment);
   걸림 `hang` is the ordinary entrance. Which template gets which is the staff setting `entrance`
-  inside the audited `wallLook` (`{"wallEntrance"}`), and a show-now request may carry its own
+  inside the audited `wallLook` (`{"wallEntrance"}`): one effect or several per template, and
+  with several each arrival draws one (`pickEffect`, by the photo and, for a request, the time
+  staff asked: never `Math.random` on the server, so every poll agrees about one arrival), and a show-now request may carry its own
   (`{"effect"}`, stored with the request, audited). Effects are data: never branch on a theme or
   frame id in the component; 네 컷 takes its bands from the frame's slots. The feed lists
   `effects` for show-now ∪ debut only, and the scheduler records it on the slot (`WallSlot.fx`).

@@ -41,7 +41,8 @@ export const GET = staffRoute("admin_settings", async () =>
  * look; the walls take it up at their next poll),
  * "wallMaxAge": {"days"} (D132, lib/wall/max-age.ts; 0 = off, 0–30 in steps of 0.5; stored
  * inside the look: a photo taken more than that long ago is off the wall at the next poll),
- * "wallEntrance": {"default": effect, "cards": {template id: effect}} (D133,
+ * "wallEntrance": {"default": effects, "cards": {template id: effects}} (D133; `effects` is one
+ * effect or a list of different ones, and with two or more each arrival draws one;
  * lib/wall/entrance.ts; stored inside the look: how a new or called-up photo arrives),
  * "moderationMode": "manual" | "auto" (D95; "auto" is refused with 409 while no AI provider is
  * configured on this server, so the switch can never promise a check that is not there),
@@ -177,8 +178,10 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
       wallPriority: Object.values(wallLook.priority).join("/"),
       wallMaxAgeDays: wallLook.maxAgeDays,
       wallEntrance: [
-        wallLook.entrance.default,
-        ...Object.entries(wallLook.entrance.cards).map(([card, effect]) => `${card}=${effect}`),
+        wallLook.entrance.default.join("|"),
+        ...Object.entries(wallLook.entrance.cards).map(
+          ([card, effects]) => `${card}=${effects.join("|")}`,
+        ),
       ].join(","),
     }),
     ...(wallHours !== undefined && {

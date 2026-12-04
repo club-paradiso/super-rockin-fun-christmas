@@ -18,6 +18,8 @@ import {
   entranceProblem,
   feedEffects,
   normalizeEntrance,
+  pickEffect,
+  type WallEntrance,
   playableEffect,
 } from "@/lib/wall/entrance";
 import { emptySchedule, stepSchedule } from "@/lib/wall/scheduler";
@@ -45,10 +47,13 @@ describe("the staff setting", () => {
     expect(look.entrance).toEqual(defaultEntrance());
     const stored = { default: "hang", cards: { film: "wipe" } };
     const read = normalizeLook({ entrance: stored }, WALL_THEMES, DEFAULT_WALL_THEME);
-    expect(read.entrance).toEqual(stored);
+    // One effect per template is how it was stored before the random choice: read as a list of one.
+    const lists = { default: ["hang"], cards: { film: ["wipe"] } };
+    expect(read.entrance).toEqual(lists);
     // Written back whole, as its own copy.
     const out = storableLook(read);
-    expect(out.entrance).toEqual(stored);
+    expect(out.entrance).toEqual(lists);
+    expect(out.entrance.cards.film).not.toBe(read.entrance.cards.film);
     expect(out.entrance.cards).not.toBe(read.entrance.cards);
   });
 
@@ -60,7 +65,14 @@ describe("the staff setting", () => {
         default: "explode",
         cards: { film: "lasers", nope: "wipe", check2: "cuts" },
       }),
-    ).toEqual({ default: DEFAULT_ENTRANCE.default, cards: { check2: "cuts" } });
+    ).toEqual({ default: [DEFAULT_ENTRANCE.default], cards: { check2: ["cuts"] } });
+    // Lists: each effect once, in the catalogue's order; a list with nothing readable is dropped.
+    expect(
+      normalizeEntrance({
+        default: ["wipe", "carry", "wipe", "lasers"],
+        cards: { film: ["nuke", "cuts"], check2: ["lasers"], polaroid1: [] },
+      }),
+    ).toEqual({ default: ["carry", "wipe"], cards: { film: ["cuts", "nuke"] } });
   });
 
   it("the admin API is strict: every field, known templates, known effects, nothing else", () => {
@@ -68,6 +80,15 @@ describe("the staff setting", () => {
     expect(
       entranceProblem({ default: "carry", cards: { film: "cuts", polaroid3: "hang" } }),
     ).toBeNull();
+    expect(
+      entranceProblem({ default: ["carry", "wipe"], cards: { film: ["cuts", "comet", "nuke"] } }),
+    ).toBeNull();
+    expect(entranceProblem({ default: [], cards: {} })).toMatch(/default/);
+    expect(entranceProblem({ default: ["carry", "carry"], cards: {} })).toMatch(/default/);
+    expect(entranceProblem({ default: "carry", cards: { film: ["cuts", "lasers"] } })).toMatch(
+      /film/,
+    );
+    expect(entranceProblem({ default: "carry", cards: { film: [] } })).toMatch(/film/);
     expect(entranceProblem(null)).toMatch(/object/);
     expect(entranceProblem({ cards: {} })).toMatch(/default/);
     expect(entranceProblem({ default: "carry" })).toMatch(/cards/);
@@ -79,10 +100,7 @@ describe("the staff setting", () => {
 });
 
 describe("which effect a photo gets", () => {
-  const entrance = {
-    default: "hang" as const,
-    cards: { film: "cuts" as const, check2: "wipe" as const },
-  };
+  const entrance: WallEntrance = { default: ["hang"], cards: { film: ["cuts"], check2: ["wipe"] } };
 
   it("goes by the photo's template; a phone photo in a booth frame counts as that frame", () => {
     expect(effectForFrame(entrance, "film4-cream")).toBe("cuts");
@@ -115,6 +133,62 @@ describe("which effect a photo gets", () => {
         ],
       }),
     ).toEqual({ a: "cuts", b: "carry", c: "hang" });
+  });
+});
+
+describe("several effects for one template: each arrival draws one", () => {
+  const entrance: WallEntrance = {
+    default: ["hang"],
+    cards: { film: ["carry", "wipe", "cuts"], check2: ["wipe"] },
+  };
+  const ids = Array.from({ length: 300 }, (_, i) => `photo-${i.toString(16)}-${i * 7919}`);
+
+  it("the same arrival always gets the same effect; arrivals spread over the whole list", () => {
+    const seen: Record<string, number> = {};
+    for (const id of ids) {
+      const effect = effectForFrame(entrance, "film4-cream", id);
+      expect(effectForFrame(entrance, "film4-cream", id)).toBe(effect);
+      expect(entrance.cards.film).toContain(effect);
+      seen[effect] = (seen[effect] ?? 0) + 1;
+    }
+    // Every chosen effect comes up, none crowding the others out (300 draws over three).
+    expect(Object.keys(seen).sort()).toEqual(["carry", "cuts", "wipe"]);
+    for (const n of Object.values(seen)) expect(n).toBeGreaterThan(60);
+    // One effect chosen: always that one, whatever the arrival.
+    for (const id of ids.slice(0, 20))
+      expect(effectForFrame(entrance, "check2-red", id)).toBe("wipe");
+    expect(pickEffect([], "x")).toBe(DEFAULT_ENTRANCE.default);
+  });
+
+  it("in the feed: a debut draws by the photo, a request by the photo and when staff asked", () => {
+    const photos = ids.slice(0, 40).map((id) => ({ id, frameId: "film4-red" }));
+    const debut = photos.map((p) => p.id);
+    const first = feedEffects({ entrance, photos, debut, showNow: [] });
+    expect(feedEffects({ entrance, photos, debut, showNow: [] })).toEqual(first);
+    expect(new Set(Object.values(first)).size).toBeGreaterThan(1);
+    // The same photo called up at different times is not tied to one effect.
+    const asked = (at: string) =>
+      feedEffects({
+        entrance,
+        photos,
+        debut: [],
+        showNow: [{ photoId: photos[0]!.id, askedAt: at }],
+      })[photos[0]!.id];
+    const times = Array.from(
+      { length: 30 },
+      (_, i) => `2026-12-04T12:${String(i).padStart(2, "0")}:00.000Z`,
+    );
+    expect(new Set(times.map(asked)).size).toBeGreaterThan(1);
+    expect(asked(times[0]!)).toBe(asked(times[0]!));
+    // An effect chosen for that one call still wins over the draw.
+    expect(
+      feedEffects({
+        entrance,
+        photos,
+        debut: [],
+        showNow: [{ photoId: photos[0]!.id, effect: "nuke", askedAt: times[0] }],
+      })[photos[0]!.id],
+    ).toBe("nuke");
   });
 });
 
@@ -244,17 +318,21 @@ describe("the wall records the effect when the photo goes up", () => {
     expect(s.slots[0]!.fx).toBeUndefined();
   });
 
-  it("a pair of strips hangs the ordinary way", () => {
-    const s = stepSchedule(emptySchedule(1), {
-      ...base,
-      now: 0,
-      eligible: ["new", "old"],
-      ready: new Set(["new", "old"]),
-      debut: new Set(["new"]),
-      pairable: new Set(["new", "old"]),
+  it("a debut with an effect arrives alone; with 걸림 (or no effects) strips still pair up", () => {
+    const strips = new Set(["new", "old"]);
+    const input = { now: 0, timings: T, eligible: ["new", "old"], ready: strips, pairable: strips };
+    const debut = new Set(["new"]);
+    const alone = stepSchedule(emptySchedule(1), { ...input, debut, effects });
+    expect(alone.slots[0]).toMatchObject({ photoId: "new", fx: "cuts" });
+    expect(alone.slots[0]!.partner).toBeUndefined();
+    const plain = stepSchedule(emptySchedule(1), {
+      ...input,
+      debut,
+      effects: new Map([["new", "hang"]]),
     });
-    expect(s.slots[0]!.partner).toBeDefined();
-    expect(s.slots[0]!.fx).toBeUndefined();
+    expect(plain.slots[0]!.partner).toBe("old");
+    expect(plain.slots[0]!.fx).toBeUndefined();
+    expect(stepSchedule(emptySchedule(1), { ...input, debut }).slots[0]!.partner).toBe("old");
   });
 
   it("a photo staff asked for arrives alone: it takes no partner and is nobody's partner", () => {
