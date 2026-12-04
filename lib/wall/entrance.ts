@@ -154,6 +154,8 @@ export function playableEffect(
 export function entranceDoneMs(effect: Exclude<EntranceEffect, "hang">, bands = 4): number {
   const t = ENTRANCE_TIMING;
   if (effect === "carry") return t.flyMs;
+  if (effect === "comet") return t.comet.flyMs;
+  if (effect === "nuke") return t.nuke.flyMs + 60;
   if (effect === "wipe") return t.flyMs + t.wipe.delayMs + t.wipe.openMs + t.wipe.settleMs;
   return t.flyMs + t.cuts.delayMs + (bands - 1) * t.cuts.gapMs + t.cuts.settleMs;
 }

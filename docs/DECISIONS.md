@@ -2380,6 +2380,14 @@ User requests: "사진이 올라갈 때, 미디어월 오른쪽 구석에서 마
   (`WallSlot.fx`), so a later feed cannot change an entrance under way.
 - It only changes how a photo arrives: never which photo is eligible, its state, consent or QR.
 
+- **혜성 낙하 `comet` and 핵폭탄 `nuke` are on the wall too** (the same day, the user: "엥 혜성이랑
+  핵폭탄 효과는?" … "넣어줘"). They are in no default matching: they play only where staff choose
+  them, for a template or for one 「지금 띄우기」. The photo is simply there when the light lands;
+  the stage shakes, the photos already hanging are thrown and settle, and 핵폭탄 adds a flash over
+  the whole stage and a cloud behind the new photo. Whether that suits the room is the user's
+  call at the venue. Merged without waiting for CI at the user's word ("ci 없이"); checked
+  locally (typecheck, lint, unit, the 「D133」 E2E with frames looked through).
+
 Measured: unit tests (`tests/unit/wall-entrance.test.ts`, the wall repository contract, the hub
 routes) and Chromium E2E (`e2e/wall-themes.spec.ts` 「D133」, `e2e/hub.spec.ts`), with frames of
 each effect looked through by eye. Not measured: the church LED, its PC's frame rate, Millumin.

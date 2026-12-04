@@ -553,6 +553,89 @@ body {
 .wall-photo-fx-cuts > .wall-clip {
   animation: wall-fade-in 0.22s ease-out var(--fx-fly, 1450ms) both;
 }
+/* 혜성 낙하 · 핵폭탄: the photo is simply there when the light lands, thrown, and settles. */
+.wall-photo-fx-comet,
+.wall-entrance[data-effect="comet"] > [data-fx="body"] {
+  animation: wall-fx-impact 2.7s linear var(--fx-done, 950ms) both;
+}
+.wall-photo-fx-nuke,
+.wall-entrance[data-effect="nuke"] > [data-fx="body"] {
+  animation: wall-fx-blast 3.4s linear var(--fx-done, 660ms) both;
+}
+@keyframes wall-fx-impact {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  3% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: ease-in-out;
+  }
+  18% {
+    transform: rotate(-6.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  36% {
+    transform: rotate(4.2deg);
+    animation-timing-function: ease-in-out;
+  }
+  54% {
+    transform: rotate(-2.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  70% {
+    transform: rotate(1.3deg);
+    animation-timing-function: ease-in-out;
+  }
+  86% {
+    transform: rotate(-0.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+}
+@keyframes wall-fx-blast {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  5% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: ease-in-out;
+  }
+  17% {
+    transform: rotate(-11deg);
+    animation-timing-function: ease-in-out;
+  }
+  31% {
+    transform: rotate(7.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  45% {
+    transform: rotate(-4.6deg);
+    animation-timing-function: ease-in-out;
+  }
+  59% {
+    transform: rotate(2.6deg);
+    animation-timing-function: ease-in-out;
+  }
+  73% {
+    transform: rotate(-1.2deg);
+    animation-timing-function: ease-in-out;
+  }
+  87% {
+    transform: rotate(0.4deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+}
 /* 실려 옴: the photo is set on the line, the line gives a little, and it swings to rest. */
 @keyframes wall-fx-land {
   0% {

@@ -176,7 +176,7 @@ describe("show-now", () => {
 
   it("등장 효과 (D133): a request's effect reaches the wall; without one the template's does", async () => {
     const [chosen, plain] = [approved[8]!, approved[9]!];
-    expect((await showNow(chosen, staff, { effect: "nuke" })).status).toBe(400);
+    expect((await showNow(chosen, staff, { effect: "lasers" })).status).toBe(400);
     expect((await showNow(chosen, staff, { effect: "wipe" })).status).toBe(200);
     expect((await showNow(plain)).status).toBe(200);
     const f = await feed();

@@ -58,7 +58,7 @@ describe("the staff setting", () => {
     expect(
       normalizeEntrance({
         default: "explode",
-        cards: { film: "nuke", nope: "wipe", check2: "cuts" },
+        cards: { film: "lasers", nope: "wipe", check2: "cuts" },
       }),
     ).toEqual({ default: DEFAULT_ENTRANCE.default, cards: { check2: "cuts" } });
   });
@@ -71,8 +71,8 @@ describe("the staff setting", () => {
     expect(entranceProblem(null)).toMatch(/object/);
     expect(entranceProblem({ cards: {} })).toMatch(/default/);
     expect(entranceProblem({ default: "carry" })).toMatch(/cards/);
-    expect(entranceProblem({ default: "comet", cards: {} })).toMatch(/default/);
-    expect(entranceProblem({ default: "carry", cards: { film: "nuke" } })).toMatch(/film/);
+    expect(entranceProblem({ default: "lasers", cards: {} })).toMatch(/default/);
+    expect(entranceProblem({ default: "carry", cards: { film: "lasers" } })).toMatch(/film/);
     expect(entranceProblem({ default: "carry", cards: { nope: "wipe" } })).toMatch(/template/);
     expect(entranceProblem({ default: "carry", cards: {}, speed: 2 })).toMatch(/speed/);
   });
@@ -164,15 +164,27 @@ describe("네 컷: the bands come from the frame's own slots", () => {
     expect(playableEffect("cuts", strip)!.bands).toHaveLength(4);
     expect(playableEffect("cuts", single)).toEqual({ effect: "wipe", bands: null });
     expect(playableEffect("carry", single)).toEqual({ effect: "carry", bands: null });
+    // 혜성 낙하 and 핵폭탄 play on any frame, and only where staff chose them.
+    expect(playableEffect("comet", single)).toEqual({ effect: "comet", bands: null });
+    expect(playableEffect("nuke", strip)).toEqual({ effect: "nuke", bands: null });
+    expect(Object.values(DEFAULT_ENTRANCE.cards)).not.toContain("nuke");
+    expect(Object.values(DEFAULT_ENTRANCE.cards)).not.toContain("comet");
+    expect(["comet", "nuke"]).not.toContain(DEFAULT_ENTRANCE.default);
     expect(playableEffect("hang", strip)).toBeNull();
-    expect(playableEffect("nuke", strip)).toBeNull();
+    expect(playableEffect("lasers", strip)).toBeNull();
     expect(playableEffect(undefined, strip)).toBeNull();
   });
 
   it("the real photo takes over after the light has landed, and within a few seconds", () => {
-    for (const effect of ["carry", "wipe", "cuts"] as const) {
+    for (const effect of ["carry", "wipe", "cuts", "comet", "nuke"] as const) {
       const done = entranceDoneMs(effect, 4);
-      expect(done).toBeGreaterThanOrEqual(ENTRANCE_TIMING.flyMs);
+      const lands =
+        effect === "comet"
+          ? ENTRANCE_TIMING.comet.flyMs
+          : effect === "nuke"
+            ? ENTRANCE_TIMING.nuke.flyMs
+            : ENTRANCE_TIMING.flyMs;
+      expect(done).toBeGreaterThanOrEqual(lands);
       expect(done).toBeLessThan(4000);
     }
     expect(entranceDoneMs("cuts", 4)).toBeGreaterThan(entranceDoneMs("cuts", 2));

@@ -5,6 +5,7 @@ import { readJson, staffRoute } from "@/lib/server/staff-route";
 import { isUuid } from "@/lib/server/validate";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
 import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
+import { ENTRANCE_EFFECTS } from "@/config/wall-entrance";
 import { isEntranceEffect } from "@/lib/wall/entrance";
 import { withinMaxAge } from "@/lib/wall/max-age";
 import { normalizeLook } from "@/lib/wall/themes";
@@ -13,7 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * POST {} or {"effect": "hang" | "carry" | "wipe" | "cuts"} — "지금 띄우기": the wall makes room
+ * POST {} or {"effect": one of `ENTRANCE_EFFECTS`} — "지금 띄우기": the wall makes room
  * for this photo on its next poll (≤ 10 s, F1). `effect` (D133) is the entrance for this one
  * request; without it the photo arrives the way its template is set to. Only approved photos
  * with wall consent. Audited as `wall_show_now`. A photo past
@@ -27,7 +28,7 @@ export const POST = staffRoute<{ id: string }>(
     const body = await readJson<Record<string, unknown>>(request);
     const asked = body?.effect;
     if (asked !== undefined && asked !== null && !isEntranceEffect(asked))
-      return jsonError(400, "effect must be hang, carry, wipe or cuts");
+      return jsonError(400, `effect must be one of ${ENTRANCE_EFFECTS.join(", ")}`);
     const effect = isEntranceEffect(asked) ? asked : null;
     const backend = getBackend();
     const [row, settings] = await Promise.all([backend.photos.getById(id), backend.settings.get()]);

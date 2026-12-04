@@ -274,7 +274,9 @@ looks:measure`). `/looks` is the comparison
   stored); never silently. D92's half-life in minutes is gone (D125).
 - **「등장 효과」 only changes how a photo arrives** (D133, a user request, `lib/wall/entrance.ts`,
   `config/wall-entrance.ts`, `components/wall/entrance.tsx`): a photo's debut and a 「지금 띄우기」
-  entrance, one photo alone, may arrive out of a light (실려 옴 `carry`, 막 열림 `wipe`, 네 컷 `cuts`);
+  entrance, one photo alone, may arrive out of a light (실려 옴 `carry`, 막 열림 `wipe`, 네 컷 `cuts`;
+  혜성 낙하 `comet` and 핵폭탄 `nuke`, a user request, are in no default matching and play only
+  where staff choose them: they shake the stage and throw the hanging photos for a moment);
   걸림 `hang` is the ordinary entrance. Which template gets which is the staff setting `entrance`
   inside the audited `wallLook` (`{"wallEntrance"}`), and a show-now request may carry its own
   (`{"effect"}`, stored with the request, audited). Effects are data: never branch on a theme or
