@@ -56,7 +56,8 @@ export function aiReviewContract(name: string, make: () => Promise<AiFixture>) {
       const f = await make();
       const { photos, aiReviews, settings, audit } = f.backend;
       const day = freshDay();
-      const mode = (m: "auto" | "manual" | "direct") => settings.update({ moderationMode: m }, f.staffId);
+      const mode = (m: "auto" | "manual" | "direct") =>
+        settings.update({ moderationMode: m }, f.staffId);
       const move = async (
         id: string,
         from: ModerationStatus,
