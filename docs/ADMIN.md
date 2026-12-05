@@ -241,3 +241,11 @@ shows the AI's state as a chip and, for a flagged photo, what it named, in fixed
 provider's text, never a score. Every staff action works on every photo regardless of what the AI
 said. Volunteer instructions: `docs/STAFF_GUIDE.md`. Design, provider, privacy, activation and
 rollback: `docs/AI_MODERATION.md`.
+
+### Direct posting mode (2026-12-05)
+
+`AI 끄기 · 즉시 게시` selects `direct` after confirmation. Newly consented booth photos are
+approved atomically with their consent, without external AI or a human pre-review. `manual`
+remains a separate mode, and existing pending photos and phone uploads stay in review. The
+wall still enforces consent scope, emergency controls and staff hide/delete. Do not automatically
+select direct on an AI failure. Deploy the new DB migration before enabling direct on production.
