@@ -2525,3 +2525,90 @@ fail), `tests/helpers/photo-contract.ts` on every backend, and `e2e/delivery-int
 in Chromium: the QR on the screen is photographed and decoded, and the bytes downloaded from the
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
+
+## D136 · With few photos the wall is composed from its middle, and is never emptied for nobody (2026-12-05)
+
+The user asked for a wall that is not clustered at the left, does not always fill from the left,
+stays stable, and shows its photos; after #147 (which shrank and moved the picture to make room
+and left a band at the right, reverted in #148) the picture itself is not to be touched again.
+
+Measured first (192 screenshots of the real page and the pure functions, at 3096 × 1290 and nine
+other sizes):
+
+- On the LED board the fit has nothing left to decide: every theme is full-bleed at the cover
+  scale with every place of its cut, and `?photos=4` changes nothing there. Size and horizontal
+  position are theme data. The four cross themes hang their photos left of the middle (group
+  centre 8.7 to 15.4 % of the width left of the screen's) because the cross stands in the right
+  18 %: the run is packed between the left edge and the cross (7 to 57 px to spare).
+- The clustering came from the scheduler. The next photo went to the first empty place from the
+  left, and a strip took a partner into the SAME place while other places were empty: four
+  strips hung as two pairs in the two left places (group centre 31 % left of the middle on peace
+  wall, 34 % on snowy chapel, 24 % on winter sea).
+- A photo left when its time was up whether or not anything could take its place, then rested
+  60 s. At the venue's pace (10 s) a wall with 20 strips was empty 42 % of the time, with 10
+  empty 63 %, with 8 or fewer about 80 %.
+
+Three ways were compared:
+
+1. **Tune the fit** (`WALL_FIT` weights, margins). Rejected: on the board no constant changes the
+   plan, and the one lever that moves photos (a smaller or shifted picture) is #147.
+2. **Compose the occupancy** (which place the next photo takes, when two share one, when one
+   leaves). Chosen: it is where the fault was, it changes no picture, no place and no size, and
+   with plenty of photos it changes nothing at all.
+3. **Photos on their own coordinates, apart from the picture.** Rejected: the photos hang from a
+   rope or a string of lights that is painted in (or laid along) the picture; free coordinates
+   take them off the line, and every theme's cross and logo clearance would have to be proven
+   again for positions no test knows.
+
+Decided (all in `lib/wall/scheduler.ts`, pure):
+
+- **The next photo takes the empty place that keeps the wall balanced** about the middle of its
+  run of places (`balancedPlace`): then the place nearest that middle, then the left one. One
+  photo hangs in the middle, two side by side, three about the middle. It is a function of what
+  hangs now: the same wall gives the same answer, and no photo is ever moved to even things
+  out. The middle is the middle of the places, not of the screen: on a cross theme a single
+  photo hangs at 41 % of the width, under the logo, with the cross as its counterweight.
+- **Empty places come first.** A strip doubles up only when the photos that could go up now are
+  enough for every other empty place too (the count D124 already described and the code did not
+  check). Four strips on four places are four single strips; five are one pair in the middle and
+  three singles; eight are four pairs, as before.
+- **Nobody is taken down for nobody.** A photo whose turn is over leaves only when another is
+  waiting for its place, the one up longest first, as many as the waiting photos need places
+  (`takeTurns`). With no more photos than the wall holds they stay. So 「보여 주는 시간」
+  (`showSeconds`) is how long a turn lasts at least, and exactly that whenever a photo is
+  waiting: simulated at 10 s on five places, with 20 strips a photo is on the wall 41 s a turn
+  on average (entering and leaving included; 14 s before, with the wall empty 42 % of the
+  time), with 30 strips 22 s, with 60 the same 14 s as before; with 10 strips eight hang and
+  one pair changes about once a minute. One exception keeps a staff
+  feature whole: a photo that is already hanging and that staff ask for with 「지금 띄우기」 leaves
+  when its turn is over and comes straight back with the entrance they chose, as it did before.
+
+What does not change: the picture, its cut, its scale, the places, the photo sizes, the logo, the
+crosses; show-now, debuts, the staff priority, hidden photos leaving at once; and, with more
+photos than about forty, anything at all (N = 500, 50, 300, 1260, 5000: every number of the F1–F6
+simulation is what it was). **So the venue's wall today (348 photos shown to the public) looks as
+it did; the change is for an event's first hours, a short `maxAgeDays`, or a small gathering.**
+
+F3 is now measured as the longest time a photo is off the wall plus one cycle, which is the old
+number wherever every turn is one cycle (`docs/ARCHITECTURE.md` 1.7). The tests that pinned "one
+photo goes up, leaves, and comes back alone" and "the left place first" were rewritten to the new
+rules, on purpose; no limit was loosened for the walls with plenty of photos.
+
+Looked at and left alone, with the reason:
+
+- **Photo size on the board.** Strips are 34.9 % of the height on Bethlehem and 39.5 % on star
+  of peace, against 44 to 51 % elsewhere. Bethlehem's fourth place hangs right above the manger:
+  a strip 60 px longer reaches its roof. A larger photo there needs a place fewer, and the user
+  asked for four at least. Not changed.
+- **Snowy chapel's pairs** are 160 × 480 beside single strips of 200 × 600: its five places are
+  385 px apart, which leaves 340 px for a pair. Fewer places or a narrower single strip would
+  fix it; neither was asked for.
+- **The cross themes' lean to the left** with a full wall: the cross is the right-hand weight.
+
+Measured: `tests/unit/wall.test.ts` (the order places are given out, on every wall up to nine
+places; nobody leaves for nobody; turns in order), `tests/unit/wall-pairs.test.ts` (singles
+before pairs for 1 to 8 strips on 4 and 5 places), `tests/unit/rotation.test.ts` (F1–F6), and
+Chromium screenshots of all eight themes at 3096 × 1290, 1548 × 645, 3840 × 1080 and 1920 × 1080
+with 0 to 10 photos, before and after. Simulated at the venue's pace on the board's real places
+(20 minutes, strips): with 4 photos 0.77 → 4 on the wall and empty 80 % → 0 % of the time; with
+10, 1.9 → 8 and 63 % → 0 %; with 150, 8 → 8. Not measured: the LED, the venue's PC, Millumin.

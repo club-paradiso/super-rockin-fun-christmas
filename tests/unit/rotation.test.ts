@@ -95,10 +95,11 @@ describe("pace (D92)", () => {
       let s: WallSchedule = emptySchedule(1);
       let from = -1;
       for (let now = 0; now <= 200_000; now += 1000) {
+        // b is waiting for the place: a's turn ends when its time is up.
         s = stepSchedule(s, {
           now,
-          eligible: ["a"],
-          ready: new Set(["a"]),
+          eligible: ["a", "b"],
+          ready: new Set(["a", "b"]),
           timings: { enterMs: 1000, visibleMs, exitMs: 1000, cooldownMs: 0 },
         });
         if (s.slots[0]!.phase === "VISIBLE" && from < 0) from = now;
@@ -213,8 +214,11 @@ describe("scheduler with fair ordering", () => {
   it("show-now ignores the cooldown and never pushes out another show-now photo", () => {
     let s = emptySchedule(1);
     const base = { ready: new Set(["a", "b"]), timings: T, ordering: "fair" as const };
-    for (let now = 0; now <= 7000; now += 1000)
-      s = stepSchedule(s, { ...base, now, eligible: ["a"] });
+    // c takes a's place, then is hidden: the place is empty and a is resting.
+    const first = { ...base, ready: new Set(["a", "b", "c"]) };
+    for (let now = 0; now <= 6000; now += 1000)
+      s = stepSchedule(s, { ...first, now, eligible: ["a", "c"] });
+    s = stepSchedule(s, { ...base, now: 7000, eligible: ["a"] });
     expect(onWall(s)).toEqual([null]); // a is resting
     s = stepSchedule(s, { ...base, now: 8000, eligible: ["a"], showNow: new Set(["a"]) });
     expect(onWall(s)).toEqual(["a"]);
@@ -252,6 +256,11 @@ interface SimEvent {
 interface SimResult {
   /** photo id → appearance start times (ms). */
   appearances: Map<string, number[]>;
+  /**
+   * photo id → the longest it was off the wall while eligible (ms): before its first turn,
+   * between two turns, and from its last turn to the end of the run.
+   */
+  absences: Map<string, number>;
   /** id → [eligible from, eligible until (null = still)]. */
   eligibleSpan: Map<string, [number, number | null]>;
   /** hide time → time the photo was last on a slot. */
@@ -285,6 +294,7 @@ function simulate(opts: {
   const showNowQueue: { id: string; at: number }[] = [];
   const result: SimResult = {
     appearances: new Map(),
+    absences: new Map(),
     eligibleSpan: new Map(),
     hiddenGoneAfter: [],
     showNowDelays: [],
@@ -300,14 +310,24 @@ function simulate(opts: {
     const waitingAhead = [...eligible].filter((p) => !exposures.has(p)).length;
     created.set(id, at);
     eligible.add(id);
+    offSince.set(id, at);
     result.eligibleSpan.set(id, [at, null]);
     pending.set(id, { at, waitingAhead });
+  };
+  /** Eligible photos that are off the wall, and since when. */
+  const offSince = new Map<string, number>();
+  const absent = (id: string, until: number) => {
+    const from = offSince.get(id);
+    if (from === undefined) return;
+    result.absences.set(id, Math.max(result.absences.get(id) ?? 0, until - from));
+    offSince.delete(id);
   };
   const pending = new Map<string, { at: number; waitingAhead: number }>();
   for (let i = 0; i < opts.initial; i++) {
     const id = `p${i}`;
     created.set(id, -opts.initial + i);
     eligible.add(id);
+    offSince.set(id, 0);
     result.eligibleSpan.set(id, [0, null]);
   }
 
@@ -329,6 +349,7 @@ function simulate(opts: {
       // "@onwall": hide whatever is on screen first, so F6 is exercised every time.
       const hideId = e.id === "@onwall" ? prevOnWall[0] : e.id;
       if (e.kind === "hide" && hideId && eligible.delete(hideId)) {
+        offSince.delete(hideId);
         changes++;
         result.eligibleSpan.get(hideId)![1] = now;
         hides.push({ id: hideId, at: now });
@@ -384,6 +405,9 @@ function simulate(opts: {
       debut: feed.debut,
     });
     const ids = schedule.slots.map((s) => s.photoId).filter((id): id is string => !!id);
+    for (const id of ids) absent(id, now);
+    for (const id of prevOnWall)
+      if (!ids.includes(id) && eligible.has(id) && !offSince.has(id)) offSince.set(id, now);
     for (const slot of schedule.slots) {
       const id = slot.photoId;
       if (!id || slot.phase !== "ENTER" || prevOnWall.includes(id)) continue;
@@ -408,6 +432,7 @@ function simulate(opts: {
     result.hidesOnWall = hides.length;
     prevOnWall = ids;
   }
+  for (const id of [...offSince.keys()]) absent(id, opts.durationMs);
   return result;
 }
 
@@ -415,7 +440,13 @@ function simulate(opts: {
 const CYCLE_MS = 18_000;
 const P = WALL_CONFIG.pollMs;
 
-/** F3: longest wait between two showings of a photo that stays eligible. */
+/**
+ * F3: longest wait between two showings of a photo that stays eligible, counted from the start
+ * of one turn to the start of the next when a turn is one cycle long. Since D136 a photo with
+ * nobody waiting for its place stays up longer than a cycle, so the steady walls measure what
+ * the criterion is about: the longest a photo is OFF the wall, plus one cycle (the same number
+ * wherever every turn is one cycle).
+ */
 const f3Bound = (n: number, slots: number) =>
   Math.max(Math.ceil(n / slots) * CYCLE_MS, CYCLE_MS + WALL_CONFIG.cooldownMs) + CYCLE_MS + P;
 
@@ -456,6 +487,7 @@ describe("fairness simulation (real WALL_CONFIG timings)", { timeout: 180_000 },
       const r = simulate({ initial: n, slots, durationMs: end });
       const bound = f3Bound(n, slots);
       let maxGap = 0;
+      let maxOff = 0;
       let minRepeat = Infinity;
       const counts: number[] = [];
       for (let i = 0; i < n; i++) {
@@ -463,18 +495,22 @@ describe("fairness simulation (real WALL_CONFIG timings)", { timeout: 180_000 },
         counts.push(times.length);
         // Window edges: first appearance after start, and the open gap at the end.
         maxGap = Math.max(maxGap, ...gaps(times, 0, end));
+        maxOff = Math.max(maxOff, r.absences.get(`p${i}`) ?? 0);
         for (let k = 1; k < times.length; k++)
           minRepeat = Math.min(minRepeat, times[k]! - times[k - 1]!);
       }
       report(`steady N=${n} S=${slots} ${hours}h`, {
         maxGapS: maxGap / 1000,
+        maxOffS: maxOff / 1000,
         boundS: bound / 1000,
         minCount: Math.min(...counts),
         maxCount: Math.max(...counts),
         minRepeatS: minRepeat / 1000,
       });
       expect(Math.min(...counts)).toBeGreaterThan(0);
-      expect(maxGap).toBeLessThanOrEqual(bound); // F3
+      expect(maxOff + CYCLE_MS).toBeLessThanOrEqual(bound); // F3
+      // With plenty of photos every turn is one cycle, and the old count holds as it did.
+      if (n >= 2 * slots) expect(maxGap).toBeLessThanOrEqual(bound);
       expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1); // F4
       expect(minRepeat).toBeGreaterThanOrEqual(WALL_CONFIG.cooldownMs); // F5
       expect(r.maxFeed).toBeLessThanOrEqual(feedSize(slots) + slots);
@@ -584,5 +620,8 @@ describe("fairness simulation (real WALL_CONFIG timings)", { timeout: 180_000 },
     const times = one.appearances.get("p0")!;
     for (let k = 1; k < times.length; k++)
       expect(times[k]! - times[k - 1]!).toBeGreaterThanOrEqual(WALL_CONFIG.cooldownMs);
+    // One photo and nobody waiting for its place: it goes up once and stays (D136).
+    expect(times).toHaveLength(1);
+    expect(one.absences.get("p0")).toBeLessThanOrEqual(P);
   });
 });
