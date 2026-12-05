@@ -580,9 +580,11 @@ export function WallApp({
     pairable,
     ordering: feed?.ordering ?? "fair",
   } as const;
-  const latest = useRef({ ...pace, visibleMs, priority, taken });
+  // Where the places hang, for the scheduler: it fills the wall from its middle (D136).
+  const places = useMemo(() => layout.slots.map((slot) => slot.x), [layout]);
+  const latest = useRef({ ...pace, visibleMs, priority, taken, places });
   useEffect(() => {
-    latest.current = { ...pace, visibleMs, priority, taken };
+    latest.current = { ...pace, visibleMs, priority, taken, places };
   });
   // One seed per page load: two walls on the cloud do not show the same photos in step.
   const seedRef = useRef(0);
@@ -609,6 +611,7 @@ export function WallApp({
           effects: latest.current.effects,
           debut: latest.current.debut,
           pairable: latest.current.pairable,
+          places: latest.current.places,
           priority: latest.current.priority,
           createdAt: latest.current.taken,
           seed: seedRef.current,

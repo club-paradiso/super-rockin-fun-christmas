@@ -626,7 +626,17 @@ looks:measure`). `/looks` is the comparison
   rule holds). A pair is taken only while the wall stays within `WALL_CONFIG.maxPhotos` (8) with
   every other empty slot still getting a photo; when no rested strip is free, the partner may be
   one resting at least `WALL_CONFIG.partnerRestMs` (D126), never the photo that leads the place; a
-  hidden photo leaves at once and its partner stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). Changing rotation means keeping F1–F6
+  hidden photo leaves at once and its partner stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). **With few photos the wall is
+  composed from its middle and is never emptied for nobody** (D136, 2026-12-05, a user request:
+  not clustered at the left, not always left first, stable): the next photo takes the empty
+  place that keeps the wall balanced about the middle of its run of places (`balancedPlace`, a
+  function of what hangs now: no photo ever moves to even the wall out); a strip doubles up only
+  when the photos waiting are enough for every other empty place; and a photo whose turn is over
+  leaves only when another is waiting for its place (`takeTurns`: the one up longest first; so
+  `showSeconds` is the least a turn lasts; a hanging photo staff ask for with 「지금 띄우기」 still
+  leaves when its turn is over and comes back as asked). With
+  plenty of photos every turn ends on time exactly as before. Never bring back "first empty
+  place from the left", and never take a photo down to leave its place empty. Changing rotation means keeping F1–F6
   (`docs/ARCHITECTURE.md` 1.7) green in `tests/unit/rotation.test.ts`.
 
 - **문의 채팅 never says what the FAQ does not, and never acts on a photo** (D128, 2026-11-29, a

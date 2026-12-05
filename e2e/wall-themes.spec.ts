@@ -233,35 +233,40 @@ test("D133 등장 효과: a new photo arrives the way its template is set; staff
     });
     throw error;
   }
-  // Without an effect of its own it follows the template (폴라로이드 → 막 열림 above).
+  // Without an effect of its own it follows the template (폴라로이드 → 막 열림 above). With this
+  // few photos nothing leaves the wall by itself (D136), so it may well be hanging: then it
+  // leaves when its turn is over and arrives again for the asking. Seen arriving, not just
+  // carrying the attribute: `called` above may be this very photo.
   const polaroid = publicIds[0]!;
-  await expect(figure(polaroid)).toHaveCount(0, { timeout: 60_000 });
+  const arriving = (id: string, effect: string) =>
+    anon.locator(
+      `[data-testid="wall-photo"][data-photo-id="${id}"][data-phase="ENTER"][data-entrance="${effect}"]`,
+    );
   expect((await post(`/api/admin/photos/${polaroid}/show-now`, {})).status()).toBe(200);
-  await expect(figure(polaroid)).toHaveAttribute("data-entrance", "wipe", { timeout: 20_000 });
+  await expect(arriving(polaroid, "wipe")).toHaveCount(1, { timeout: 45_000 });
   await film("wipe");
   await settled(polaroid);
-  // Served once: when it has left, the same asking does not bring it back as urgent.
-  await expect(figure(polaroid)).toHaveCount(0, { timeout: 60_000 });
-  await anon.waitForTimeout(4_000);
-  await expect(anon.locator(`[data-photo-id="${polaroid}"][data-entrance]`)).toHaveCount(0);
+  // Served once: the same asking does not bring it in a second time. Longer than a whole turn
+  // (14 s) with its leaving and arriving; a photo that left in its turn rests far longer.
+  const watchUntil = Date.now() + 24_000;
+  while (Date.now() < watchUntil) {
+    await expect(arriving(polaroid, "wipe")).toHaveCount(0);
+    await anon.waitForTimeout(400);
+  }
 
   // 혜성 낙하 and 핵폭탄: only where staff choose them. Each ends with the photo on the wall
   // and the stage back where it was.
+  const thrown: string[] = [];
   for (const effect of ["comet", "nuke"] as const) {
-    // One that is not hanging right now (every one may be, for a moment).
-    let pick = "";
-    await expect
-      .poll(
-        async () => {
-          const now = new Set(await shownIds(anon));
-          pick = publicIds.find((id) => !now.has(id) && id !== polaroid) ?? "";
-          return pick;
-        },
-        { timeout: 40_000 },
-      )
-      .not.toBe("");
+    // One that is not hanging right now if there is one; with few photos every one hangs
+    // (D136), and then the photo asked for leaves in its turn and arrives again.
+    const now = new Set(await shownIds(anon));
+    const others = publicIds.filter((id) => id !== polaroid && !thrown.includes(id));
+    const pick = others.find((id) => !now.has(id)) ?? others[0]!;
+    expect(pick).toBeTruthy();
+    thrown.push(pick);
     expect((await post(`/api/admin/photos/${pick}/show-now`, { effect })).status()).toBe(200);
-    await expect(figure(pick)).toHaveAttribute("data-entrance", effect, { timeout: 30_000 });
+    await expect(figure(pick)).toHaveAttribute("data-entrance", effect, { timeout: 45_000 });
     await film(effect);
     await expect(figure(pick).getByTestId("wall-entrance")).toHaveCount(0, { timeout: 10_000 });
     await expect

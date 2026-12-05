@@ -25,6 +25,11 @@ import type { WallPhotoPhase } from "./states";
  * When no rested strip is free, the partner may be one that has rested `partnerRestMs` (D126):
  * the wall hangs as many as it can, and nothing goes up alone inside its cooldown.
  *
+ * Few photos (D136): the wall is composed from its middle, not from its left edge. The next photo
+ * takes the empty place that keeps the wall balanced (`balancedPlace`); a strip doubles up only
+ * when every other empty place can still get a photo of its own from those waiting; and a photo
+ * whose turn is over stays up until another is waiting for its place (`takeTurns`).
+ *
  * Priority (D125, lib/wall/priority.ts): with `fair` the hub has already put the photos in the
  * staff's priority. With `newest` (the cloud, which keeps no exposure log) the wall applies it
  * itself, from its own memory of what it showed (`memory`): new photos first, then today's and
@@ -116,6 +121,12 @@ export interface StepInput {
    * (the one off longest). Default `WALL_CONFIG.partnerRestMs`.
    */
   partnerRestMs?: number;
+  /**
+   * Where each place hangs across the screen, left to right, one number per slot (any unit).
+   * The next photo goes to the empty place that keeps the wall balanced (`balancedPlace`).
+   * Absent, or not one per slot = evenly spaced.
+   */
+  places?: readonly number[];
   /** `newest` ordering only: the staff priority (D125). Absent = the defaults. */
   priority?: WallPriority;
   /** `newest` ordering only: when each photo was taken, ms. Photos without one are not today. */
@@ -149,8 +160,6 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
     const age = now - slot.since;
     if (slot.phase === "ENTER" && age >= timings.enterMs)
       return { ...slot, phase: "VISIBLE", since: now };
-    if (slot.phase === "VISIBLE" && age >= timings.visibleMs)
-      return { ...slot, phase: "EXIT", since: now };
     if (slot.phase === "EXIT" && age >= timings.exitMs) {
       for (const id of slotPhotos(slot)) lastShown[id] = now;
       return empty();
@@ -158,9 +167,13 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
     return slot;
   });
 
+  takeTurns(slots, input, lastShown);
   makeRoom(slots, input, lastShown);
 
-  const free = slots.findIndex((s) => !s.photoId);
+  const free = balancedPlace(
+    slots.map((s) => !!s.photoId),
+    input.places,
+  );
   const max = input.maxPhotos ?? WALL_CONFIG.maxPhotos;
   const hanging = photosOnWall({ slots }).length;
   if (free >= 0) {
@@ -179,7 +192,18 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
         ? input.effects?.get(next)
         : undefined;
     const alone = !!next && (!!asked?.has(next) || (!!arriving && arriving !== "hang"));
-    if (next && pairs?.has(next) && !alone && hanging + 2 + otherEmpty <= max) {
+    // Empty places come first: a strip doubles up only when the photos that could go up now,
+    // besides it and its partner, are enough for every other empty place.
+    const spare = otherEmpty
+      ? waitingPhotos({ ...input, slots, lastShown }).filter((id) => id !== next).length - 1
+      : 0;
+    if (
+      next &&
+      pairs?.has(next) &&
+      !alone &&
+      hanging + 2 + otherEmpty <= max &&
+      spare >= otherEmpty
+    ) {
       const withNext = [...slots, { photoId: next, phase: "ENTER" as const, since: now }];
       // Nobody's partner: a photo staff asked for, or a debut whose arrival has an effect.
       const withEffect = (id: string) => {
@@ -252,6 +276,89 @@ function withoutPartner(slot: WallSlot): WallSlot {
 /** A debut this wall has not shown yet (it may be on screen right now, taking that turn). */
 function isDebut(id: string, input: StepInput, lastShown: Record<string, number>) {
   return !!input.debut?.has(id) && lastShown[id] === undefined;
+}
+
+/**
+ * The empty place the next photo should take, or -1 when none is empty: the one that leaves the
+ * photos on the wall best balanced about the middle of the run of places, then the one nearest
+ * that middle, then the left one. So one photo hangs in the middle, two side by side there, and
+ * the wall grows outwards from it instead of from the left edge. A function of what is hanging
+ * now and nothing else: the same wall always gives the same answer, and no photo ever moves.
+ */
+export function balancedPlace(occupied: readonly boolean[], places?: readonly number[]): number {
+  const n = occupied.length;
+  const at = (i: number) => (places?.length === n ? places[i]! : i);
+  const middle = n ? (at(0) + at(n - 1)) / 2 : 0;
+  const span = Math.abs(at(n - 1) - at(0)) || 1;
+  let sum = 0;
+  let count = 0;
+  occupied.forEach((taken, i) => {
+    if (!taken) return;
+    sum += at(i);
+    count += 1;
+  });
+  // Whole thousandths of the run, so two places that balance equally well compare as equal.
+  const grain = (v: number) => Math.round((v / span) * 1000);
+  let best = -1;
+  let bestOff = Infinity;
+  let bestFar = Infinity;
+  occupied.forEach((taken, i) => {
+    if (taken) return;
+    const off = grain(Math.abs((sum + at(i)) / (count + 1) - middle));
+    const far = grain(Math.abs(at(i) - middle));
+    if (off < bestOff || (off === bestOff && far < bestFar)) {
+      best = i;
+      bestOff = off;
+      bestFar = far;
+    }
+  });
+  return best;
+}
+
+/** The photos that could go up this step: loaded, not on the wall, and not resting. */
+function waitingPhotos(
+  input: StepInput & { slots: WallSlot[]; lastShown: Record<string, number> },
+): string[] {
+  const { now, eligible, ready, timings, slots, lastShown, showNow } = input;
+  const onWall = new Set(slots.flatMap(slotPhotos));
+  return eligible.filter((id) => {
+    if (!ready.has(id) || onWall.has(id)) return false;
+    if (showNow?.has(id) || isDebut(id, input, lastShown)) return true;
+    return lastShown[id] === undefined || now - lastShown[id]! >= timings.cooldownMs;
+  });
+}
+
+/**
+ * A photo whose turn is over leaves only when another is waiting for its place: nobody is taken
+ * down for nobody. With fewer photos than the wall holds they simply stay; with more, the ones
+ * up longest leave first, as many as the waiting photos need places (two strips share one).
+ * With plenty of photos every turn ends on time, as before. So `visibleMs` is how long a turn
+ * lasts at least, and exactly that whenever somebody is waiting.
+ */
+function takeTurns(slots: WallSlot[], input: StepInput, lastShown: Record<string, number>) {
+  const { now, timings } = input;
+  const due = slots
+    .map((slot, i) => ({ slot, i }))
+    .filter(({ slot }) => slot.phase === "VISIBLE" && now - slot.since >= timings.visibleMs)
+    .sort((a, b) => a.slot.since - b.slot.since || a.i - b.i);
+  if (!due.length) return;
+  // Staff asked for a photo that is already hanging: it is waiting for its own place. It leaves
+  // when its turn is over and comes straight back as the photo they asked for (D133). A request
+  // that was served is gone from `showNow` long before the turn ends, so one still here is new.
+  const askedAgain = (slot: WallSlot) => slotPhotos(slot).some((id) => input.showNow?.has(id));
+  const waiting = waitingPhotos({ ...input, slots, lastShown });
+  const strips = waiting.filter((id) => input.pairable?.has(id)).length;
+  const needed = waiting.length - strips + Math.ceil(strips / 2);
+  let freeing = slots.filter((s) => !s.photoId || s.phase === "EXIT").length;
+  for (const { slot, i } of due) {
+    if (askedAgain(slot)) {
+      slots[i] = { ...slot, phase: "EXIT", since: now };
+      continue;
+    }
+    if (needed <= freeing) continue;
+    slots[i] = { ...slot, phase: "EXIT", since: now };
+    freeing += 1;
+  }
 }
 
 /**

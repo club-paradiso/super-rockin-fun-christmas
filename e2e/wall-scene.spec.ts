@@ -498,19 +498,71 @@ test("D125: new photo up at once, hidden it leaves at once, and staff settings r
   await expect(form.getByTestId("wall-priority-message")).toContainText("저장했어요");
   await expect(wall).toHaveAttribute("data-wall-priority", "85/15/2/10/3", { timeout: 10_000 });
   await expect(wall).toHaveAttribute("data-wall-show-ms", "8000");
-  // A photo that goes up now stays the new time: ENTER → EXIT in about 8 s, not 14.
-  const fresh = page.locator('[data-testid="wall-photo"][data-phase="ENTER"]').first();
-  const timed = await fresh.getAttribute("data-photo-id", { timeout: 30_000 });
-  const t0 = Date.now();
-  await expect(
-    page.locator(`[data-testid="wall-photo"][data-photo-id="${timed}"]`),
-  ).toHaveAttribute("data-phase", "EXIT", { timeout: 20_000 });
-  const stayed = Date.now() - t0;
+  // A turn lasts the new time: ENTER → EXIT in about 8 s, not 14. A turn only ends when another
+  // photo is waiting for the place (D136), so more new photos are published than the wall holds:
+  // the first of them up leaves for the ones still waiting as soon as its turn is over.
+  const extra: string[] = [];
+  const extraSessions: string[] = [];
+  for (let n = 0; n < 12; n++) {
+    const session = randomUUID();
+    const sent = await kiosk.request.post("/api/photos", {
+      data: await syntheticStrip(100 + n),
+      headers: {
+        "content-type": "image/jpeg",
+        "x-session-id": session,
+        "x-frame-id": "navy-strip",
+        origin: ORIGIN,
+      },
+    });
+    expect(sent.status()).toBe(201);
+    const yes = await kiosk.request.post("/api/photos/consent", {
+      data: { sessionId: session, consent: true },
+      headers: { origin: ORIGIN },
+    });
+    expect(yes.status()).toBe(200);
+    extraSessions.push(session);
+  }
+  for (const session of extraSessions) {
+    await approve(staff.request, session);
+    extra.push(await photoIdForSession(session));
+  }
+  const entered = new Map<string, number>();
+  let stayed = 0;
+  await expect
+    .poll(
+      async () => {
+        const seen = await page
+          .getByTestId("wall-photo")
+          .evaluateAll((els) =>
+            els.map((el) => [el.getAttribute("data-photo-id"), el.getAttribute("data-phase")]),
+          );
+        const now = Date.now();
+        for (const [photoId, phase] of seen) {
+          if (!photoId || !extra.includes(photoId)) continue;
+          if (phase === "ENTER" && !entered.has(photoId)) entered.set(photoId, now);
+          if (phase === "EXIT" && entered.has(photoId) && !stayed)
+            stayed = now - entered.get(photoId)!;
+        }
+        return stayed;
+      },
+      { timeout: 60_000, intervals: [150] },
+    )
+    .toBeGreaterThan(0);
   console.log(`D125 a photo went up after the change and stayed ${stayed} ms`);
+  // 1.5 s entering + 8 s on show; with the old 14 s it would be 15.5 s.
+  expect(stayed).toBeGreaterThan(8_000);
   expect(stayed).toBeLessThan(13_000);
   expect(await page.evaluate(() => (window as unknown as { __sameLoad?: number }).__sameLoad)).toBe(
     1,
   );
+  // Leave the wall as the next spec files expect it: the extra photos come down.
+  for (const photoId of extra) {
+    const down = await staff.request.post(`/api/admin/photos/${photoId}/moderate`, {
+      data: { action: "hide" },
+      headers: { origin: ORIGIN },
+    });
+    expect(down.status(), await down.text()).toBe(200);
+  }
 
   await form.getByTestId("wall-priority-reset").click();
   await expect(form.getByTestId("wall-priority-message")).toContainText("저장했어요");

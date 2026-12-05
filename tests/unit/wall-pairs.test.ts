@@ -93,12 +93,36 @@ describe("scheduler with pairs", () => {
       eligible: ["a", "b", "w", "c", "d"],
       pairable: new Set(["a", "b", "c", "d"]),
     });
+    // The middle place first (D136), then left, then right.
     expect(s.slots.map((x) => [x.photoId, x.partner ?? null])).toEqual([
-      ["a", "b"],
       ["w", null],
+      ["a", "b"],
       ["c", "d"],
     ]);
-    expect(photosOnWall(s)).toEqual(["a", "b", "w", "c", "d"]);
+    expect(photosOnWall(s)).toEqual(["w", "a", "b", "c", "d"]);
+  });
+
+  it("empty places come first: strips double up only when the others can still be filled (D136)", () => {
+    const strips = (n: number) => ids.slice(0, n);
+    const hung = (n: number, slots: number) => {
+      const s = run(emptySchedule(slots), 0, slots * 1000, {
+        ...base,
+        eligible: strips(n),
+        pairable: new Set(strips(n)),
+      });
+      return s.slots.map((x) => (x.photoId ? (x.partner ? 2 : 1) : 0));
+    };
+    // As many strips as places, or fewer: one each, about the middle, no pair.
+    expect(hung(1, 4)).toEqual([0, 1, 0, 0]);
+    expect(hung(2, 4)).toEqual([0, 1, 1, 0]);
+    expect(hung(4, 4)).toEqual([1, 1, 1, 1]);
+    expect(hung(3, 5)).toEqual([0, 1, 1, 1, 0]);
+    expect(hung(5, 5)).toEqual([1, 1, 1, 1, 1]);
+    // More strips than places: every place is used and the pairs are in the middle.
+    expect(hung(5, 4)).toEqual([1, 2, 1, 1]);
+    expect(hung(6, 4)).toEqual([1, 2, 2, 1]);
+    expect(hung(8, 4)).toEqual([2, 2, 2, 2]);
+    expect(hung(6, 5)).toEqual([1, 1, 2, 1, 1]);
   });
 
   it(`never more than ${WALL_CONFIG.maxPhotos} photos at once`, () => {
@@ -138,10 +162,11 @@ describe("scheduler with pairs", () => {
   });
 
   it("a pair leaves together and both rest", () => {
+    // c is waiting for the place, so the pair's turn ends.
     const s = run(emptySchedule(1), 0, 8000, {
       ...base,
-      eligible: ["a", "b"],
-      pairable: new Set(["a", "b"]),
+      eligible: ["a", "b", "c"],
+      pairable: new Set(["a", "b", "c"]),
     });
     expect(s.lastShown.a).toBe(s.lastShown.b);
     expect(s.lastShown.a).toBeDefined();
@@ -164,16 +189,17 @@ describe("a resting strip may be a partner (D126)", () => {
     let s = run(emptySchedule(1), 0, 7000, input);
     expect(s.slots[0]).toMatchObject({ photoId: "c" });
     expect(s.slots[0]!.partner).toBeUndefined(); // a and b were off only 0 s
-    s = run(s, 8000, 14_000, input);
-    // At 14 s c has left; a and b are inside their cooldown (7 s off): nothing may go up alone.
-    expect(s.slots[0]!.photoId).toBeNull();
-    s = run(s, 15_000, 17_000, input);
-    // 17 s: a and b off 10 s — still resting (20 s), so neither leads; nothing hangs.
-    expect(s.slots[0]!.photoId).toBeNull();
-    s = run(s, 18_000, 27_000, input);
-    // 27 s: a and b rested 20 s → a leads; c (off 13 s ≥ 10 s) is the resting partner.
-    expect(s.slots[0]).toMatchObject({ photoId: "a" });
-    expect(["b", "c"]).toContain(s.slots[0]!.partner);
+    s = run(s, 8000, 19_000, input);
+    // c's turn is over, but a and b are inside their cooldown: nobody is waiting, so c stays up
+    // (D136) and nothing goes up alone inside its cooldown.
+    expect(s.slots[0]).toMatchObject({ photoId: "c", phase: "VISIBLE" });
+    expect(s.slots[0]!.partner).toBeUndefined();
+    // 20 s: a new strip d arrives. c gives it the place; a and b are still resting (off 13 s of
+    // 20), but off longer than partnerRestMs (10 s): the one off longest hangs beside d.
+    const withD = { ...input, eligible: [...strips, "d"], ready: new Set([...strips, "d"]) };
+    s = run(s, 20_000, 22_000, { ...withD, pairable: new Set([...strips, "d"]) });
+    expect(s.slots[0]).toMatchObject({ photoId: "d" });
+    expect(["a", "b"]).toContain(s.slots[0]!.partner);
   });
 
   it("a rested strip still comes before a resting one", () => {
