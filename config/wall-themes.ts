@@ -367,6 +367,9 @@ const BOARD_CUTS: Record<
     top: 150,
     left: 778,
     wideMax: 400,
+    // The middle of the board (2026-12-05, a user request: the logo in the middle where it sits
+    // well): the same sunlit plaster above the rope.
+    wordmarkX: 1548,
     slots: [
       { x: 1118, tilt: -0.9 },
       { x: 1579, tilt: 0.6 },
@@ -381,7 +384,7 @@ const BOARD_CUTS: Record<
     wideMax: 340,
     // The board shows 100 px more of the garland above: the theme's own point (the sky over the
     // chapel) is behind its branches there. The clear sky between the two garlands instead.
-    wordmarkX: 1200,
+    wordmarkX: 1548,
     wordmarkY: 160,
     slots: [
       { x: 1069, tilt: -0.8 },
@@ -414,14 +417,20 @@ const BOARD_CUTS: Record<
 };
 
 /**
- * The 32:9 pictures as a 2.4:1 board shows them: the same picture, with the paper tag at
- * `wordmarkX` (the picture's own px). The planner takes this look only where it fits better.
+ * The 32:9 pictures as a 2.4:1 board shows them: the same picture, with the logo at `wordmarkX`
+ * (the picture's own px), which is the middle of the part a board shows (2026-12-05, a user
+ * request: the logo in the middle where it sits well). The planner takes this look only where it
+ * fits better; a 32:9 screen keeps the theme's own place.
  */
 const LED_LOOKS: Record<string, { wordmarkX: number }> = {
-  // From under the right-hand poinsettia to between it and the middle one.
-  "festive-lights": { wordmarkX: 2600 },
-  // Along the same garland, from its left end to over the first photos.
-  "winter-sea": { wordmarkX: 1300 },
+  // Carved in the sill under the middle of the photos.
+  "sunset-window": { wordmarkX: 2096 },
+  // Painted on the plaster under the middle of the photos.
+  "pastel-coast": { wordmarkX: 1996 },
+  // The paper tag, from under the right-hand poinsettia to under the middle one.
+  "festive-lights": { wordmarkX: 1836 },
+  // Along the same garland, from its left end to its middle.
+  "winter-sea": { wordmarkX: 1866 },
 };
 
 export const WALL_THEMES: readonly WallTheme[] = BASE_THEMES.map((theme) => {

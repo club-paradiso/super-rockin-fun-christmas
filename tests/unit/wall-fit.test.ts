@@ -122,7 +122,10 @@ describe("planWallFit (D110)", () => {
 
     it(`${theme.id}: on the LED's own 3840 × 1080, its own picture, whole, with every slot`, () => {
       const plan = planWallFit(theme, { width: 3840, height: 1080 })!;
-      expect(plan.cut).toBe(-1);
+      // Its own picture: the theme itself, or a look of the same picture with the logo nearer the
+      // middle (the two paper-tag themes).
+      expect(plan.theme.background).toBe(theme.background);
+      expect(plan.theme.scene).toEqual(theme.scene);
       expect(plan.scale).toBeCloseTo(1, 9);
       expect(plan.offset).toEqual({ x: 0, y: 0 });
       expect(plan.slotIndexes).toEqual(theme.scene.slots.map((_, i) => i));
@@ -204,6 +207,26 @@ describe("planWallFit (D110)", () => {
       "festive-lights": 1.073,
       "winter-sea": 1.14,
     };
+    it("the logo is in the middle of the board, or beside its star (a user request)", () => {
+      /** Where the logo's middle may be, as a share of the screen's width. */
+      const PLACE: Record<string, [number, number]> = {
+        // Beside the star of peace, which is itself left of the middle.
+        "star-of-peace": [0.5, 0.52],
+        // Under the star of Bethlehem, like its light: it stays with the star.
+        bethlehem: [0.58, 0.6],
+      };
+      for (const theme of WALL_THEMES) {
+        for (const options of [{}, { minSlots: 4 }]) {
+          const plan = planWallFit(theme, { width: 3096, height: 1290 }, options)!;
+          const mark = plan.mark!;
+          const at = (plan.offset.x + (mark.x + mark.width / 2) * plan.scale) / 3096;
+          const [low, high] = PLACE[theme.id] ?? [0.495, 0.505];
+          expect(at, theme.id).toBeGreaterThanOrEqual(low);
+          expect(at, theme.id).toBeLessThanOrEqual(high);
+        }
+      }
+    });
+
     const BOARDS = [
       [3096, 1290],
       [1548, 645],
