@@ -17,6 +17,7 @@ import {
   phoneCardBox,
   ropePath,
   ropePieces,
+  stripPairBoxes,
   WALL_ROPE,
   wallLayout,
   type Rect,
@@ -284,6 +285,8 @@ describe("a theme cut for the screen's shape (D91)", () => {
   const S = ["peace-wall", "snowy-chapel", "star-of-peace", "bethlehem"];
   /** 32:9 pictures whose logo is elsewhere on a board, in its middle (same picture). */
   const TAG = ["sunset-window", "pastel-coast", "festive-lights", "winter-sea"];
+  /** Board cuts with a strip of their own, larger than the theme's (D138). */
+  const LARGER_ON_BOARD = ["star-of-peace", "bethlehem"];
 
   it("the four 3:1 themes have a board cut; the four 32:9 themes a board look of the same picture", () => {
     for (const t of WALL_THEMES) {
@@ -349,8 +352,12 @@ describe("a theme cut for the screen's shape (D91)", () => {
           6,
         );
       }
-      // Photos keep their size; the logo keeps its size and the same point of the picture.
-      expect(cut.scene.strip).toEqual(base.scene.strip);
+      // Photos keep their size, or hang larger where the board cut has its own strip (D138:
+      // never smaller); the logo keeps its size and the same point of the picture.
+      if (LARGER_ON_BOARD.includes(id)) {
+        expect(cut.scene.strip.height, id).toBeGreaterThan(base.scene.strip.height);
+        expect(cut.scene.strip.drop, id).toBe(base.scene.strip.drop);
+      } else expect(cut.scene.strip).toEqual(base.scene.strip);
       expect(cut.wordmark!.size).toBe(base.wordmark!.size);
       // …except where the board cut names its own place: the middle of the board (2026-12-05, a
       // user request), on the plaster (peace wall) and in the clear sky between the garlands
@@ -367,6 +374,63 @@ describe("a theme cut for the screen's shape (D91)", () => {
       expect(cut.wordmark!.x).toBeCloseTo(k * base.wordmark!.x - left, -0.5);
       expect(cut.wordmark!.y).toBeCloseTo(k * (base.wordmark!.y + top), -0.5);
     }
+  });
+
+  it("no board cut hangs its strips small: at least 40 % of the board's height, four places (D138)", () => {
+    // 2026-12-05, a user request: the photos on 성탄의 별 and 베들레헴 were the small ones on the
+    // LED (a strip sized for 1080 lines in a 1290-line picture: 39.5 % and 34.9 % of its height),
+    // and the answer was not to hang fewer.
+    for (const id of S) {
+      const base = getWallTheme(id);
+      const cut = board(id)!;
+      expect(cut.scene.slots.length, id).toBe(base.scene.slots.length);
+      expect(cut.scene.strip.height / cut.scene.height, id).toBeGreaterThanOrEqual(0.4);
+      // Larger on the board for every format, not only for strips.
+      const frame = { width: 1200, height: 1459 };
+      const was = framedPhotoBox(wallLayout(base.scene).slots[0]!, frame, base.wideMax)!;
+      const now = framedPhotoBox(wallLayout(cut.scene).slots[0]!, frame, cut.wideMax)!;
+      if (LARGER_ON_BOARD.includes(id)) expect(now.width, id).toBeGreaterThan(was.width);
+    }
+    expect(LARGER_ON_BOARD.map((id) => board(id)!.scene.strip)).toEqual([
+      { width: 190, height: 570, drop: 16 },
+      { width: 176, height: 528, drop: 16 },
+    ]);
+  });
+
+  it("no photo of any format hangs over what the picture is about under the line (D138)", () => {
+    const frames = FRAMES.map((f) => ({ width: f.outputWidth, height: f.outputHeight }));
+    let checked = 0;
+    for (const [name, theme] of LOOKS) {
+      if (!theme.keepClear?.length) continue;
+      const layout = wallLayout(theme.scene);
+      for (const region of theme.keepClear) {
+        expect(region.x, name).toBeGreaterThanOrEqual(0);
+        expect(region.x + region.width, name).toBeLessThanOrEqual(layout.width);
+        expect(region.y + region.height, name).toBeLessThanOrEqual(layout.height);
+        // 8 px of the picture between any photo and the village, the manger or the sun.
+        const kept = {
+          x: region.x - 8,
+          y: region.y - 8,
+          width: region.width + 16,
+          height: region.height + 16,
+        };
+        for (const place of layout.slots) {
+          const boxes = [
+            place.box,
+            phoneCardBox(place),
+            ...frames.map((f) => framedPhotoBox(place, f, theme.wideMax) ?? place.box),
+            // Two strips sharing the place (D124).
+            ...stripPairBoxes(place, theme.scene.strip, theme.wideMax),
+          ];
+          for (const b of boxes) expect(overlaps(kept, b), `${name} @ ${place.x}`).toBe(false);
+          checked += boxes.length;
+        }
+      }
+    }
+    // Bethlehem's village and manger and the setting sun of 성탄의 별, on the board.
+    expect(board("bethlehem")!.keepClear).toHaveLength(5);
+    expect(board("star-of-peace")!.keepClear).toHaveLength(1);
+    expect(checked).toBeGreaterThan(100);
   });
 
   it("the picture script cuts at the same places as the config (top, left)", () => {

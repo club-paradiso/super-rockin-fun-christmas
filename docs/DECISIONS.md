@@ -2526,6 +2526,52 @@ in Chromium: the QR on the screen is photographed and decoded, and the bytes dow
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
 
+## D138 · Larger photos on the board for 성탄의 별 and 베들레헴, with four places kept (2026-12-05)
+
+D136 measured the photos on these two as the small ones on the LED and left them alone. Asked
+whether to hang three instead of four, the user said no ("3자리로 줄이지 말고 너가 대안을 찾아서
+적용해줘").
+
+The cause was not the number of places. A board cut kept the photo sizes chosen for the theme's
+own 3840 × 1080 picture, and the board picture is 1290 lines high: a 150 × 450 strip that is
+41.7 % of a 1080-line wall is 34.9 % of the board. D136's note that Bethlehem's fourth place
+"reaches the manger's roof with 60 px more" was wrong, and is corrected here: read off the board
+picture column by column, the manger's roof is 110 px under that strip. What stood in the way
+was the village under the FIRST place (its highest roofs and cypress tops are 36 px under the
+strip there).
+
+Decided:
+
+- A board cut may have **its own `strip`** (`Recut.strip`, `BOARD_CUTS`), in board pixels. The
+  picture, its cut, the cross column, the logo and the number of places are untouched.
+- **성탄의 별**: 170 × 510 → **190 × 570** (39.5 % → 44.2 % of the board's height). Places and
+  `wideMax` (440) stay: a wider photo in the fourth place reaches the cross column at full swing
+  or covers the setting sun, which is seen between the third and fourth place. A polaroid is
+  419 × 510 → 440 × 535.
+- **베들레헴**: 150 × 450 → **176 × 528** (34.9 % → 40.9 %), `wideMax` 400 → 410 (a polaroid
+  370 × 450 → 410 × 498), and the four places move right and closer together (board px
+  324 / 989 / 1667 / 2208 → 860 / 1315 / 1769 / 2224): off the high end of the village, into the
+  deepest sky. The group's middle is now 6 px from the board's (282 px left of it before), with
+  the village to its left and the cross to its right. Photos of the widest formats are about 45 px
+  apart (141 px and more before): the price of the size.
+- What no photo may cover is data: **`keepClear`** (board px), the village's skyline in four
+  steps and the manger's roof on Bethlehem, the sun on 성탄의 별. A test holds every format a
+  place can hold (strip, polaroid, 4:5, landscape cards, phone card, two strips sharing the
+  place) 8 px clear of each; measured against the real skyline the nearest photo is 30 px above
+  the village and 34 px above the manger's roof. The planner does not read `keepClear`
+  (unlike `protectedScenery`, a narrower screen may crop a village).
+
+Rejected: three places (the user's decision); a strip of 540 or more on Bethlehem (inside 20 px
+of the village or the manger, or the photos 30 px apart); a wider `wideMax` on 성탄의 별 (cross,
+sun); enlarging the theme's own 32:9 picture's photos (already 41.7 % and 47.2 % of its height);
+zooming the picture on the board (D134: no band, and #147).
+
+Measured in Chromium, same fixtures before and after, at 3096 × 1290: tallest photo 451 → 530 px
+(Bethlehem) and 511 → 572 px (성탄의 별), eight strips on four places both before and after, no
+band, the cross whole. A 16:9 screen gains more on Bethlehem (1920 × 1080: 280 → 389 px, bands
+26 % → 12 % of the screen) because the photos now sit together. The other six themes are
+unchanged. Not measured: the LED, the venue's PC, Millumin.
+
 ## D136 · With few photos the wall is composed from its middle, and is never emptied for nobody (2026-12-05)
 
 The user asked for a wall that is not clustered at the left, does not always fill from the left,
@@ -2599,7 +2645,8 @@ Looked at and left alone, with the reason:
 - **Photo size on the board.** Strips are 34.9 % of the height on Bethlehem and 39.5 % on star
   of peace, against 44 to 51 % elsewhere. Bethlehem's fourth place hangs right above the manger:
   a strip 60 px longer reaches its roof. A larger photo there needs a place fewer, and the user
-  asked for four at least. Not changed.
+  asked for four at least. Not changed. (Corrected in D138: that measurement was wrong, and the
+  photos were made larger there with four places kept.)
 - **Snowy chapel's pairs** are 160 × 480 beside single strips of 200 × 600: its five places are
   385 px apart, which leaves 340 px for a pair. Fewer places or a narrower single strip would
   fix it; neither was asked for.
