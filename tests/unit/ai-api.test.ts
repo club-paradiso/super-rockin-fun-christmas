@@ -294,7 +294,11 @@ describe("consent → automatic check → wall", () => {
     expect((await review(kiosk, p.sessionId)).body.review).toBe("approved");
     expect((await consent(kiosk, p.sessionId)).status).toBe(200);
     const { getBackend } = await import("@/lib/storage/server");
-    const events = await getBackend().audit.list({ subjectType: "photo", subjectId: p.id, limit: 20 });
+    const events = await getBackend().audit.list({
+      subjectType: "photo",
+      subjectId: p.id,
+      limit: 20,
+    });
     expect(events.filter((e) => e.action === "guest_consent_direct")).toHaveLength(1);
     expect((await moderate(p.id, "hide")).status).toBe(200);
     expect((await consent(kiosk, p.sessionId)).status).toBe(200);
@@ -323,6 +327,7 @@ describe("consent → automatic check → wall", () => {
     expect((await wallImage(during.id, wall)).status).toBe(404);
     await settings({ pauseWall: false, moderationMode: "auto" });
     expect((await wallImage(during.id, wall)).status).toBe(200);
+    await provider("unsafe");
     const next = await shoot(kiosk);
     expect((await consent(kiosk, next.sessionId)).body.review).toBe("ai");
     await settle();
