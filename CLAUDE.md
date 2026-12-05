@@ -198,6 +198,16 @@ looks:measure`). `/looks` is the comparison
   `tests/unit/delivery-integrity.test.ts` and `e2e/delivery-integrity.spec.ts` green; the E2E
   reads the QR off the screen and compares the downloaded bytes with the print, and a status
   code must never stand in for that.
+- **Each photo row carries the SHA-256 of its picture** (D137, 2026-12-05, a user decision;
+  migration `20261205190000`, applied before the code that writes it): `contentSha256`
+  (`contentHash` in `lib/storage/photo-service.ts`), taken from the very bytes that were stored,
+  for booth and phone photos alike. A repeat upload is compared with it (no download); a row
+  stored before it (null) is compared byte for byte as before. `PhotoService.read` hashes what
+  storage gave back and does not serve a picture that is not the row's: the guest gets the
+  ordinary 404 and the log says `guest_image_mismatch` with the photo id. Never serve on a
+  mismatch, never backfill old rows by reading guests' pictures, and never send the hash to a
+  guest, the wall or a provider: it stays on the server. The stored picture is written once and
+  never rewritten; anything that would rewrite it must write the hash with it.
 - **Schema changes are migrations** in `supabase/migrations/`, never console clicks.
 - **/admin opens with the kiosk enrollment password** (D84, a user decision: never add a separate
   administrator password). `POST /api/admin/auth/password` → HttpOnly `ftl_admin`

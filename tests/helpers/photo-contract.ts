@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MOBILE_FRAME_ID } from "@/config/mobile";
 import { isWallEligible } from "@/lib/ops/moderation";
 import {
@@ -143,6 +144,70 @@ export function photoServiceContract(
       // And an honest retry of the same picture is still welcome.
       const retry = await put();
       expect(retry.photo.id).toBe(first.photo.id);
+    });
+
+    // ── the picture's hash on the row (D137) ───────────────────────────────────────────────
+    const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
+    /** Put other bytes where the stored picture of this session is: what must never be served. */
+    const swapStoredPicture = async (data: Uint8Array) => {
+      const row = (await backend.photos.findBySessionId(SESSION))!;
+      await backend.objects.remove(row.objectPath);
+      await backend.objects.put(row.objectPath, data, row.mime);
+    };
+
+    it("keeps the SHA-256 of the stored picture on the row, and never gives it to a guest", async () => {
+      const { photo } = await put();
+      const row = (await backend.photos.findBySessionId(SESSION))!;
+      expect(row.contentSha256).toBe(sha256(JPEG));
+      expect(row.contentSha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(JSON.stringify(photo)).not.toContain(row.contentSha256!);
+    });
+
+    it("recognises a repeat by the hash, without reading the picture back from storage", async () => {
+      const first = await put();
+      const get = vi.spyOn(backend.objects, "get");
+      try {
+        const retry = await put();
+        expect(retry).toMatchObject({ duplicate: true, photo: { id: first.photo.id } });
+        // A different picture of the same size is still refused, and still without a download.
+        const other = JPEG.slice();
+        other[5] = other[5]! ^ 0xff;
+        await expect(put({ data: other })).rejects.toBeInstanceOf(SessionContentMismatchError);
+        expect(get).not.toHaveBeenCalled();
+      } finally {
+        get.mockRestore();
+      }
+    });
+
+    it("never serves a picture that is not the one stored under the link", async () => {
+      const { token } = await put();
+      // Same size, one byte different: storage now holds something this row was not stored with.
+      const other = JPEG.slice();
+      other[5] = other[5]! ^ 0xff;
+      await swapStoredPicture(other);
+      const read = await svc.read(token);
+      expect("data" in read).toBe(false);
+      expect(read).toMatchObject({ ok: false, reason: "mismatch" });
+      // The link itself is untouched: with the right picture back, it serves it again.
+      await swapStoredPicture(JPEG);
+      const again = await svc.read(token);
+      expect("data" in again && Array.from(again.data)).toEqual(Array.from(JPEG));
+    });
+
+    it("a photo stored before the hash existed is compared and served as before", async () => {
+      if (backend.name !== "memory") return;
+      const first = await put();
+      const rows = (
+        backend as unknown as { photos: { rows: Map<string, { contentSha256: null }> } }
+      ).photos.rows;
+      rows.set(first.photo.id, { ...rows.get(first.photo.id)!, contentSha256: null });
+      const retry = await put();
+      expect(retry).toMatchObject({ duplicate: true, photo: { id: first.photo.id } });
+      const other = JPEG.slice();
+      other[5] = other[5]! ^ 0xff;
+      await expect(put({ data: other })).rejects.toBeInstanceOf(SessionContentMismatchError);
+      const read = await svc.read(retry.token);
+      expect("data" in read && Array.from(read.data)).toEqual(Array.from(JPEG));
     });
 
     it("every link gives its own session's picture, never another's", async () => {
@@ -364,6 +429,8 @@ export function photoServiceContract(
       const result = await putMobile();
       expect(result).toMatchObject({ ok: true, moderationStatus: "PENDING", duplicate: false });
       const row = (await backend.photos.findBySessionId(SESSION))!;
+      // The hash of what was stored (D137), for a phone photo too.
+      expect(row.contentSha256).toBe(sha256(JPEG));
       expect(row).toMatchObject({
         frameId: MOBILE_FRAME_ID,
         mime: "image/jpeg",

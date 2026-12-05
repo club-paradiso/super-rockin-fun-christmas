@@ -28,6 +28,12 @@ export async function readGuestImage(
     logEvent("guest_image_served", { photoId: result.photo.id, bytes: result.data.byteLength });
     return result;
   }
+  if (!result.ok && result.reason === "mismatch") {
+    // Storage gave back something that is not the picture this photo was stored with. It was
+    // not sent. It should never happen: say so loudly, by the photo's id only.
+    logEvent("guest_image_mismatch", { photoId: result.photoId }, "error");
+    return null;
+  }
   if (!result.ok && (result.reason === "expired" || result.reason === "deleted")) {
     logEvent("guest_image_unavailable", { reason: result.reason });
   }
