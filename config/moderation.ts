@@ -95,5 +95,6 @@ export const REASON_LABEL_KO: Record<string, string> = {
   storage: "저장소 오류로 결과를 남기지 못했어요",
   model_unsure: "AI가 판단을 보류했어요",
   contradictory: "AI 응답이 앞뒤가 맞지 않았어요",
-  embedded_instructions: "사진 속 글자가 AI에게 지시하는 내용이라 사람이 확인해야 해요",
+  // Historical reviews only; the text-only hold rule was retired on 2026-12-05.
+  embedded_instructions: "이전 검수 규칙에 따라 보류됐어요 (현재는 폐지된 규칙)",
 };
