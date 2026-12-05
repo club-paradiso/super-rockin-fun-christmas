@@ -42,6 +42,7 @@ import type {
   WallShowNow,
   WallEligibleRow,
 } from "./types";
+import { isMobilePhoto } from "@/config/mobile";
 import { defaultWallLook } from "@/config/wall-themes";
 import { defaultCameraEngine } from "@/lib/camera-engine/settings";
 import { REVIEW_ALERT_MINUTES } from "@/config/notify";
@@ -98,7 +99,10 @@ export class MemoryAuditLog implements AuditRepository {
 
 export class MemoryPhotoRepository implements PhotoRepository {
   readonly rows = new Map<string, PhotoRow>();
-  constructor(private readonly audit: MemoryAuditLog) {}
+  constructor(
+    private readonly audit: MemoryAuditLog,
+    private readonly settings?: MemorySettingsRepository,
+  ) {}
 
   private find(pred: (r: PhotoRow) => boolean) {
     return copy([...this.rows.values()].find(pred));
@@ -132,6 +136,23 @@ export class MemoryPhotoRepository implements PhotoRepository {
   async transition(t: PhotoTransition) {
     const row = this.rows.get(t.photoId);
     if (!row || row.moderationStatus !== t.from) return null;
+    if (t.action === "guest_consent_direct") {
+      const settings = this.settings?.value;
+      if (
+        settings?.moderationMode !== "direct" ||
+        settings.pauseSubmissions ||
+        t.from !== "NONE" ||
+        t.to !== "APPROVED" ||
+        t.wallConsent !== true ||
+        t.actor.type !== "kiosk" ||
+        t.actor.id !== row.kioskId ||
+        isMobilePhoto(row) ||
+        row.deletedAt !== null ||
+        row.wallConsent
+      )
+        return null;
+      t = { ...t, wallPublic: t.wallPublic === true && settings.wallPublic };
+    }
     const wallConsent = t.wallConsent ?? row.wallConsent;
     // Public scope travels with the consent answer and never outlives it (D86).
     const wallPublic =
@@ -960,8 +981,8 @@ export type MemoryBackend = StorageBackend & {
 export function createMemoryBackend(): MemoryBackend {
   const audit = new MemoryAuditLog();
   const kiosks = new MemoryKioskRepository(audit);
-  const photos = new MemoryPhotoRepository(audit);
   const settings = new MemorySettingsRepository(audit);
+  const photos = new MemoryPhotoRepository(audit, settings);
   return {
     name: "memory",
     photos,
