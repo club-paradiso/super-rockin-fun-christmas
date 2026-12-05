@@ -136,6 +136,7 @@ export function aiReviewContract(name: string, make: () => Promise<AiFixture>) {
     it("direct consent is guarded and audited atomically by storage", async () => {
       const { photos, backend, mode, events, staffId } = await setup();
       const row = newRow();
+      const previous = await backend.settings.get();
       await photos.insert(row);
       const transition = {
         photoId: row.id,
@@ -164,7 +165,14 @@ export function aiReviewContract(name: string, make: () => Promise<AiFixture>) {
           ["kiosk", "guest_consent_direct", "NONE", "APPROVED"],
         ]);
       } finally {
-        await mode("auto");
+        await backend.settings.update(
+          {
+            moderationMode: previous.moderationMode,
+            pauseSubmissions: previous.pauseSubmissions,
+            wallPublic: previous.wallPublic,
+          },
+          staffId,
+        );
       }
     });
 
