@@ -155,7 +155,8 @@ const toSettings = (r: Row): EventSettings => ({
   wallPublic: (r.wall_public as boolean | null) ?? false,
   wallLook: normalizeLook(r.wall_look, WALL_THEMES, DEFAULT_WALL_THEME),
   // Absent before the D95 migration: a person approves every photo.
-  moderationMode: r.moderation_mode === "auto" ? "auto" : "manual",
+  moderationMode:
+    r.moderation_mode === "auto" || r.moderation_mode === "direct" ? r.moderation_mode : "manual",
   // Absent before the looks migration: off.
   photoLooks: r.photo_looks === true,
   // Absent before the mobile-upload migration: off.
