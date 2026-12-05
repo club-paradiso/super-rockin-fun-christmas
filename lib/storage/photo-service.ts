@@ -134,6 +134,8 @@ export interface ConsentOptions {
    * (the route checks both). Recorded with a YES; a NO always clears it (D86).
    */
   publicScope?: boolean;
+  /** Staff-selected direct posting mode, from the server setting only. */
+  directPost?: boolean;
 }
 
 export type PutMobileResult =
@@ -536,7 +538,7 @@ export class PhotoService {
    * Guest's media-wall choice, from the kiosk that took the photo. Independent of delivery: it
    * never touches the token or the image. YES → PENDING (human review), NO → back to NONE.
    * Only possible before staff have moderated it, and YES is refused while submissions are
-   * paused. Nothing here can produce APPROVED.
+   * paused. In direct mode only, a new booth YES can atomically enter APPROVED.
    */
   async setWallConsent(
     token: string,
@@ -575,7 +577,10 @@ export class PhotoService {
     if (consent && opts.submissionsPaused) return { ok: false, reason: "paused" };
     const from = row.moderationStatus;
     const reviewable = from === "NONE" || from === "PENDING";
-    const to: ModerationStatus = consent ? "PENDING" : "NONE";
+    // Direct posting is only for a fresh booth consent, never for a previously held or
+    // staff-reopened photo, and never for a guest phone upload.
+    const direct = consent && opts.directPost === true && from === "NONE" && !isMobilePhoto(row);
+    const to: ModerationStatus = consent ? (direct ? "APPROVED" : "PENDING") : "NONE";
     const wallPublic = consent && opts.publicScope === true;
     if (
       !reviewable ||
@@ -590,7 +595,7 @@ export class PhotoService {
       wallConsent: consent,
       wallPublic,
       actor: { type: "kiosk", id: kioskId },
-      action: consent ? "guest_consent_yes" : "guest_consent_no",
+      action: direct ? "guest_consent_direct" : consent ? "guest_consent_yes" : "guest_consent_no",
     });
     if (!updated) {
       const current = await this.backend.photos.getById(row.id);
