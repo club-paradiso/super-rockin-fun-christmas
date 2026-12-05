@@ -26,7 +26,7 @@ export const maxDuration = 30;
  * venue wall alone.
  *
  * While staff have the event in "auto" mode a YES is also queued for the automatic check (D95,
- * D96: the booth does not announce the check); the answer says which: "review": "ai" | "staff".
+ * D96: the booth does not announce the check); the answer says which: "review": "ai" | "staff" | "approved".
  * In direct mode, the consent transaction approves a fresh booth photo without pre-review.
  * A failure to queue in auto mode is not an error: the photo waits for a person.
  */
