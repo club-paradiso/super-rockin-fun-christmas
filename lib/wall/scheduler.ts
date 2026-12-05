@@ -181,7 +181,12 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
     const alone = !!next && (!!asked?.has(next) || (!!arriving && arriving !== "hang"));
     if (next && pairs?.has(next) && !alone && hanging + 2 + otherEmpty <= max) {
       const withNext = [...slots, { photoId: next, phase: "ENTER" as const, since: now }];
-      const only = asked?.size ? new Set([...pairs].filter((id) => !asked.has(id))) : pairs;
+      // Nobody's partner: a photo staff asked for, or a debut whose arrival has an effect.
+      const withEffect = (id: string) => {
+        const fx = isDebut(id, input, lastShown) ? input.effects?.get(id) : undefined;
+        return !!fx && fx !== "hang";
+      };
+      const only = new Set([...pairs].filter((id) => !asked?.has(id) && !withEffect(id)));
       partner =
         pickNext({ ...input, slots: withNext, lastShown, memory, only }) ??
         // As many as the wall can hang (D126): no rested strip is free, so the strip that has

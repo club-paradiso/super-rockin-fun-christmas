@@ -335,6 +335,37 @@ describe("the wall records the effect when the photo goes up", () => {
     expect(stepSchedule(emptySchedule(1), { ...input, debut }).slots[0]!.partner).toBe("old");
   });
 
+  it("a debut that drew 걸림 never takes a debut that drew an effect as its partner", () => {
+    const strips = new Set(["plain", "lit", "old"]);
+    const s = stepSchedule(emptySchedule(2), {
+      now: 0,
+      timings: T,
+      eligible: ["plain", "lit", "old"],
+      ready: strips,
+      pairable: strips,
+      debut: new Set(["plain", "lit"]),
+      effects: new Map([
+        ["plain", "hang"],
+        ["lit", "wipe"],
+      ]),
+    });
+    expect(s.slots[0]).toMatchObject({ photoId: "plain", partner: "old" });
+    const next = stepSchedule(s, {
+      now: 1000,
+      timings: T,
+      eligible: ["plain", "lit", "old"],
+      ready: strips,
+      pairable: strips,
+      debut: new Set(["plain", "lit"]),
+      effects: new Map([
+        ["plain", "hang"],
+        ["lit", "wipe"],
+      ]),
+    });
+    expect(next.slots[1]).toMatchObject({ photoId: "lit", fx: "wipe" });
+    expect(next.slots[1]!.partner).toBeUndefined();
+  });
+
   it("a photo staff asked for arrives alone: it takes no partner and is nobody's partner", () => {
     const strips = new Set(["asked", "old", "new"]);
     const input = {
