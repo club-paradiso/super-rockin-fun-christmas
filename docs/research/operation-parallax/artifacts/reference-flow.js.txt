@@ -1,0 +1,126 @@
+const { chromium } = require("playwright");
+const fs = require("fs");
+(async () => {
+  const browser = await chromium.launch({
+    proxy: { server: process.env.HTTPS_PROXY },
+    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+  });
+  const ctx = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    permissions: ["camera"],
+  });
+  const page = await ctx.newPage();
+  const reqs = [];
+  page.on("response", async (r) => {
+    const h = r.headers();
+    let len = 0;
+    try {
+      len = (await r.body()).length;
+    } catch {}
+    reqs.push({
+      url: r.url(),
+      status: r.status(),
+      type: h["content-type"],
+      enc: h["content-encoding"],
+      cl: h["content-length"],
+      body: len,
+      cache: h["cache-control"],
+    });
+  });
+  page.on("console", (m) => console.log("[console]", m.type(), m.text().slice(0, 200)));
+  page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+  await page.addInitScript(() => {
+    window.__gum = [];
+    const o = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      const t0 = performance.now();
+      const s = await o(c);
+      window.__gum.push({
+        c,
+        ms: performance.now() - t0,
+        at: t0,
+        settings: s.getVideoTracks().map((t) => t.getSettings()),
+      });
+      return s;
+    };
+  });
+  const dump = async (name) => {
+    await page.screenshot({ path: `shots/${name}.png` });
+    const info = await page.evaluate(() => {
+      const vis = (e) => {
+        const r = e.getBoundingClientRect();
+        const s = getComputedStyle(e);
+        return (
+          r.width > 0 &&
+          r.height > 0 &&
+          s.visibility !== "hidden" &&
+          s.display !== "none" &&
+          +s.opacity > 0.05
+        );
+      };
+      const btns = [...document.querySelectorAll("button,a,[role=button],input,label,select")]
+        .filter(vis)
+        .map((e) => {
+          const r = e.getBoundingClientRect();
+          return `${e.tagName}:${(e.innerText || e.getAttribute("aria-label") || e.type || "").trim().slice(0, 40)}|${Math.round(r.width)}x${Math.round(r.height)}${e.disabled ? "|disabled" : ""}`;
+        });
+      const vids = [...document.querySelectorAll("video")].map((v) => ({
+        w: v.videoWidth,
+        h: v.videoHeight,
+        t: getComputedStyle(v).transform,
+        cw: v.clientWidth,
+        ch: v.clientHeight,
+        fit: getComputedStyle(v).objectFit,
+      }));
+      const cvs = [...document.querySelectorAll("canvas")].map((c) => ({
+        w: c.width,
+        h: c.height,
+        cw: c.clientWidth,
+        ch: c.clientHeight,
+      }));
+      const imgs = [...document.querySelectorAll("img")]
+        .filter(vis)
+        .map((i) => ({ src: i.src.slice(0, 40), nw: i.naturalWidth, nh: i.naturalHeight }));
+      return {
+        btns,
+        vids,
+        cvs,
+        imgs,
+        text: document.body.innerText.replace(/\s+/g, " ").slice(0, 400),
+      };
+    });
+    console.log(`\n=== ${name}`, JSON.stringify(info));
+  };
+  const t0 = Date.now();
+  await page.goto("https://aitrend-photobooth.pages.dev/", { waitUntil: "load" });
+  console.log("load ms", Date.now() - t0);
+  const nav = await page.evaluate(() => {
+    const n = performance.getEntriesByType("navigation")[0];
+    const p = performance.getEntriesByType("paint").map((x) => [x.name, Math.round(x.startTime)]);
+    return { ttfb: n.responseStart, dcl: n.domContentLoadedEventEnd, load: n.loadEventEnd, p };
+  });
+  console.log("nav", JSON.stringify(nav));
+  await dump("01-initial");
+  await page.waitForTimeout(2500);
+  await dump("02-after-2.5s");
+  fs.writeFileSync("reqs-initial.json", JSON.stringify(reqs, null, 1));
+  // try enter
+  await page.getByRole("button", { name: /open the curtain/i }).click({ force: true });
+  for (const ms of [300, 1200, 3000]) {
+    await page.waitForTimeout(ms);
+    await dump(`03-enter+${ms}`);
+  }
+  const click = async (re) => {
+    const b = page.locator("button").filter({ hasText: re }).first();
+    if (await b.count()) {
+      await b.click({ force: true });
+      return true;
+    }
+    console.log("NO BUTTON", re);
+    return false;
+  };
+  if (process.env.STEP2) await require("./reference-flow-step2.js")(page, dump, click);
+  console.log("gum", JSON.stringify(await page.evaluate(() => window.__gum)));
+  fs.writeFileSync("reqs-all.json", JSON.stringify(reqs, null, 1));
+  await browser.close();
+})();
