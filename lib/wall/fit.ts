@@ -18,9 +18,6 @@ export const WALL_FIT = {
   minSlots: 2,
   /** Room kept between the photos and the screen edge, as a share of the screen's short side. */
   margin: 0.03,
-  /** Right-edge safety for scenery baked into the picture (LED mapping/overscan). */
-  sceneryInsetWidth: 0.03,
-  sceneryInsetHeight: 0.07,
   /** Swing of a photo while it settles (wall-hang keyframes peak at 9°): it must stay on screen. */
   swingDeg: 9,
   /**
@@ -95,8 +92,6 @@ export interface WallFitPlan {
   scale: number;
   /** Where the scene's top-left corner lands on screen. */
   offset: { x: number; y: number };
-  /** Reserved screen px to the right of the protected scenery. */
-  sceneryRightInset: number;
   /** What must stay visible (photos at full swing, wordmark, protected scenery), in scene px. */
   safe: Rect;
   /**
@@ -203,15 +198,7 @@ function planFor(
   // designer's scenery (and blowing up the picture's pixels).
   const tight = Math.min(W / safe.width, H / safe.height);
   const snaps = cover <= fit * WALL_FIT.snap && cover <= tight;
-  const baseScale = snaps ? cover : Math.min(Math.max(fit, contain), cover);
-  // A cross at the image edge needs actual screen-space clearance, not just a crop that
-  // preserves the final source pixel. Keep the original scale when a leftward slide suffices.
-  const sceneryRightInset = theme.protectedScenery?.length
-    ? Math.min(W * WALL_FIT.sceneryInsetWidth, H * WALL_FIT.sceneryInsetHeight)
-    : 0;
-  const scale = sceneryRightInset
-    ? Math.min(baseScale, (W - sceneryRightInset) / safe.width)
-    : baseScale;
+  const scale = snaps ? cover : Math.min(Math.max(fit, contain), cover);
 
   // Centre what matters; then slide so the picture covers every edge it can reach.
   const place = (screenLen: number, sceneLen: number, safeStart: number, safeLen: number) => {
@@ -220,13 +207,7 @@ function planFor(
     const centred = screenLen / 2 - scale * (safeStart + safeLen / 2);
     return Math.min(0, Math.max(screenLen - drawn, centred));
   };
-  const centredX = place(W, scene.width, safe.x, safe.width);
-  const x = sceneryRightInset
-    ? Math.max(
-        -safe.x * scale,
-        Math.min(centredX, W - sceneryRightInset - (safe.x + safe.width) * scale),
-      )
-    : centredX;
+  const x = place(W, scene.width, safe.x, safe.width);
   const y = place(H, scene.height, safe.y, safe.height);
 
   const drawnW = scene.width * scale;
@@ -237,9 +218,7 @@ function planFor(
     top: Math.max(0, y),
     bottom: Math.max(0, H - (y + drawnH)),
   };
-  const visibleW = Math.max(0, Math.min(W, x + drawnW) - Math.max(0, x));
-  const visibleH = Math.max(0, Math.min(H, y + drawnH) - Math.max(0, y));
-  const coverage = (visibleW * visibleH) / (W * H);
+  const coverage = (Math.min(W, drawnW) * Math.min(H, drawnH)) / (W * H);
   const vx = Math.max(0, -x / scale);
   const vy = Math.max(0, -y / scale);
   const mark: Rect | null = planned;
@@ -251,14 +230,13 @@ function planFor(
     layout,
     scale,
     offset: { x, y },
-    sceneryRightInset,
     safe,
     mark,
     visible: {
       x: vx,
       y: vy,
-      width: visibleW / scale,
-      height: visibleH / scale,
+      width: Math.min(scene.width - vx, W / scale),
+      height: Math.min(scene.height - vy, H / scale),
     },
     bands,
     coverage,

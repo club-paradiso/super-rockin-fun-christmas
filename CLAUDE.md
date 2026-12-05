@@ -239,8 +239,8 @@ looks:measure`). `/looks` is the comparison
   on a garland), moving with the picture, never with the screen, and clear of every photo and clip
   on every screen. Nothing hangs a clip over the line elsewhere: every theme uses tape (D115). A screen that
   enlarges the scene gets the theme's `background2x`; low-spec mode never does.
-  Never stretch, never zoom past covering the screen, bands only where the photos or protected scenery need them (filled
-  with the blurred picture, `.wall-ambient`). **A 2.4:1 board gets no band from the non-cross themes; cross themes reserve a right-edge safety inset (up to 3% of width)** (D134,
+  Never stretch, never zoom past covering the screen, bands only where the photos need them (filled
+  with the blurred picture, `.wall-ambient`). **A 2.4:1 board gets no band from any theme** (D134,
   2026-12-05, a user request: one continuous space on the church LED): the four 3:1 themes have a
   full-height board cut that keeps the cross and hangs as many photos as the theme (`BOARD_CUTS`),
   the four 32:9 themes a board look with the logo in the middle of what a board shows
