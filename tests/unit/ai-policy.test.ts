@@ -134,6 +134,19 @@ describe("the prompt and the staff wording", () => {
     expect(MODERATION_PROMPT).not.toMatch(/shalom|성안|jeju|제주|supabase|vercel/i);
   });
 
+  it("treats ordinary child and family portraits like other safe photos", () => {
+    expect(MODERATION_PROMPT).toContain("same content standard regardless of the apparent age");
+    expect(MODERATION_PROMPT).toContain("photos of children without adults");
+    expect(MODERATION_PROMPT).toContain("never a reason to flag or be unsure");
+    expect(MODERATION_PROMPT).toContain("specific possible listed concern");
+    expect(MODERATION_PROMPT).toContain("Do flag actual sexualization, exploitation");
+    expect(decide(a({ verdict: "safe" }))).toMatchObject({ outcome: "SAFE" });
+    expect(decide(a({ verdict: "unsafe", categories: ["provider_blocked"] }))).toMatchObject({
+      outcome: "UNSAFE",
+    });
+    expect(decide(a({ verdict: "unsure" }))).toMatchObject({ outcome: "UNCERTAIN" });
+  });
+
   it("has Korean for every category and every reason the service can store", () => {
     for (const c of MODERATION_CATEGORIES) expect(CATEGORY_LABEL_KO[c]).toMatch(/[가-힣]/);
     for (const reason of [
