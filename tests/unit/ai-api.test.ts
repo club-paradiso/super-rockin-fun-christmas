@@ -194,7 +194,7 @@ describe("switching the mode", () => {
     expect((await getBackend().settings.get()).moderationMode).toBe("manual");
   });
 
-  it("accepts only manual or auto, and is audited", async () => {
+  it("accepts only manual, auto or direct, and is audited", async () => {
     for (const bad of ["off", "unmoderated", "", null, true, 1])
       expect((await settings({ moderationMode: bad })).status, String(bad)).toBe(400);
     expect((await settings({ moderationMode: "manual" })).status).toBe(200);
@@ -276,6 +276,57 @@ describe("consent → automatic check → wall", () => {
     expect((await wallImage(p.id, wall)).status).toBe(404);
     expect((await moderate(p.id, "approve")).status).toBe(200);
     expect((await wallImage(p.id, wall)).status).toBe(200);
+  });
+
+  it("direct posting: a fresh booth yes is approved before the response, without AI", async () => {
+    expect((await settings({ moderationMode: "direct" })).status).toBe(200);
+    await provider("unsafe");
+    const p = await shoot(kiosk);
+    expect((await wallImage(p.id, wall)).status).toBe(404);
+    expect(await consent(kiosk, p.sessionId)).toMatchObject({
+      status: 200,
+      body: { moderationStatus: "APPROVED", review: "approved", wallConsent: true },
+    });
+    expect((await row(p.id)).ai).toBeUndefined();
+    expect((await feed(wall)).photos.map((x) => x.id)).toContain(p.id);
+    expect((await wallImage(p.id, wall)).status).toBe(200);
+    expect((await wallImage(p.id)).status).toBe(404);
+    expect((await review(kiosk, p.sessionId)).body.review).toBe("approved");
+    expect((await consent(kiosk, p.sessionId)).status).toBe(200);
+    const { getBackend } = await import("@/lib/storage/server");
+    const events = await getBackend().audit.list({ subjectType: "photo", subjectId: p.id, limit: 20 });
+    expect(events.filter((e) => e.action === "guest_consent_direct")).toHaveLength(1);
+    expect((await moderate(p.id, "hide")).status).toBe(200);
+    expect((await consent(kiosk, p.sessionId)).status).toBe(200);
+    expect((await row(p.id)).moderationStatus).toBe("HIDDEN");
+    expect((await wallImage(p.id, wall)).status).toBe(404);
+  });
+
+  it("direct mode leaves old pending photos, refusals and emergency switches intact", async () => {
+    await settings({ moderationMode: "manual" });
+    const old = await shoot(kiosk);
+    await consent(kiosk, old.sessionId);
+    await settings({ moderationMode: "direct" });
+    await consent(kiosk, old.sessionId);
+    expect((await row(old.id)).moderationStatus).toBe("PENDING");
+    const no = await shoot(kiosk);
+    await consent(kiosk, no.sessionId, { consent: false });
+    expect((await row(no.id)).moderationStatus).toBe("NONE");
+    await settings({ pauseSubmissions: true });
+    const paused = await shoot(kiosk);
+    expect((await consent(kiosk, paused.sessionId)).status).toBe(409);
+    expect((await row(paused.id)).moderationStatus).toBe("NONE");
+    await settings({ pauseSubmissions: false, pauseWall: true });
+    const during = await shoot(kiosk);
+    await consent(kiosk, during.sessionId);
+    expect((await row(during.id)).moderationStatus).toBe("APPROVED");
+    expect((await wallImage(during.id, wall)).status).toBe(404);
+    await settings({ pauseWall: false, moderationMode: "auto" });
+    expect((await wallImage(during.id, wall)).status).toBe(200);
+    const next = await shoot(kiosk);
+    expect((await consent(kiosk, next.sessionId)).body.review).toBe("ai");
+    await settle();
+    expect((await row(next.id)).moderationStatus).toBe("PENDING");
   });
 
   it("no answer and a no are never queued", async () => {
