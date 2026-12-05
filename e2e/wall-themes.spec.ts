@@ -585,8 +585,10 @@ for (const theme of WALL_THEMES) {
   });
 }
 
-// D91 + D110 + D134: on a 2.4:1 board, the non-cross themes fill the screen and the cross
-// themes preserve an actual right-edge safety inset. Photos, logo and crosses stay on screen.
+// D91 + D110 + D134: on a 2.4:1 board (성안교회 3096 × 1290) every theme covers the board with its
+// own picture and no blurred band (2026-12-05): the 3:1 themes by their board cut, with as many
+// places as their 32:9 picture, the 32:9 themes cropped to their window. Photos, logo and crosses
+// stay on screen.
 for (const id of WALL_THEMES.map((t) => t.id)) {
   test(`board 3096x1290: ${id} covers the board, photos on screen`, async ({ browser }) => {
     test.setTimeout(120_000);
@@ -615,27 +617,16 @@ for (const id of WALL_THEMES.map((t) => t.id)) {
       const scale = bg.width / shown.scene.width;
       expect(bg.x + region.x * scale).toBeGreaterThanOrEqual(-1);
       expect(bg.y + region.y * scale).toBeGreaterThanOrEqual(-1);
-      expect(bg.x + (region.x + region.width) * scale).toBeLessThanOrEqual(
-        size.width - plan.sceneryRightInset + 1,
-      );
+      expect(bg.x + (region.x + region.width) * scale).toBeLessThanOrEqual(size.width + 1);
       expect(bg.y + (region.y + region.height) * scale).toBeLessThanOrEqual(size.height + 1);
     }
-    if (plan.sceneryRightInset) {
-      expect(plan.coverage, id).toBeGreaterThan(0.88);
-      await expect(page.getByTestId("wall-ambient")).toHaveCount(1);
-      await expect(background).toHaveAttribute("data-feather", "");
-      expect(bg.x + bg.width).toBeLessThanOrEqual(size.width - plan.sceneryRightInset + 1);
-    } else {
-      expect(plan.coverage, id).toBeCloseTo(1, 3);
-      await expect(page.getByTestId("wall-ambient")).toHaveCount(0);
-    }
+    expect(plan.coverage, id).toBeCloseTo(1, 3);
     expect(plan.slotIndexes.length, id).toBe(getWallTheme(id).scene.slots.length);
+    await expect(page.getByTestId("wall-ambient")).toHaveCount(0);
     const cutPlaces = Math.max(
       ...themeCuts(getWallTheme(id)).map((c) => c.theme.scene.slots.length),
     );
-    if (plan.sceneryRightInset) {
-      expect(plan.slotIndexes.length).toBe(cutPlaces);
-    } else if (plan.coverage < 1 - 1e-6) {
+    if (plan.coverage < 1 - 1e-6) {
       // More photos than the board cut: the picture is smaller than the board on one axis only,
       // centred there, and still covers enough of it.
       expect(plan.slotIndexes.length).toBe(cutPlaces);

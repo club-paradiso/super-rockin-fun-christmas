@@ -718,7 +718,6 @@ export function WallApp({
       data-fit={plan?.key ?? ""}
       data-fit-scale={plan ? plan.scale.toFixed(4) : ""}
       data-fit-coverage={plan ? plan.coverage.toFixed(4) : ""}
-      data-fit-scenery-inset={plan ? plan.sceneryRightInset.toFixed(2) : ""}
       data-wall-embed={embed ? "1" : undefined}
       data-wall-show-ms={visibleMs}
       data-wall-priority={PRIORITY_FIELDS.map((f) => priority[f]).join("/")}
@@ -768,7 +767,7 @@ export function WallApp({
               aspect={aspect}
               layout={layout}
               lite={lite}
-              feather={plan.sceneryRightInset ? null : banded}
+              feather={banded}
               mark={plan.mark}
               hiDpi={hiDpi}
             >
