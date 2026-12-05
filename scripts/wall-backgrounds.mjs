@@ -37,7 +37,8 @@ const BOARD = { width: 3096, height: 1290 };
 const SOURCES = [
   { file: "s03.png", id: "peace-wall", top: 150, board: 778 },
   { file: "s01.png", id: "snowy-chapel", top: 100, board: 778 },
-  { file: "s02.png", id: "star-of-peace", top: 60, board: 200 },
+  // The former S02 board crop removed the cross; use the protected base picture instead.
+  { file: "s02.png", id: "star-of-peace", top: 60 },
   { file: "s04.png", id: "bethlehem", top: 100, board: 778 },
   // c01, c02 and c04 show a door with two knobs. After cutting, the lower knob was painted out
   // (2026-11-14) in public/wall/themes/*.jpg only, inside these boxes (x0, y0, x1, y1 on the cut
