@@ -1,6 +1,14 @@
+import { AiReviewPanel } from "@/components/admin/ai-review-panel";
+import { getBackend } from "@/lib/storage/server";
 import { PhotoCard } from "@/components/admin/photo-card";
 import { STATUS_LABEL } from "@/components/admin/labels";
-import { kioskLabelMap, listStaffPhotos, PHOTO_WINDOWS, type PhotoWindow } from "@/lib/ops/admin";
+import {
+  getAiOverview,
+  kioskLabelMap,
+  listStaffPhotos,
+  PHOTO_WINDOWS,
+  type PhotoWindow,
+} from "@/lib/ops/admin";
 import { requireStaff } from "@/lib/staff-auth/page";
 import { isUuid } from "@/lib/server/validate";
 import { MODERATION_STATES, type ModerationStatus } from "@/lib/storage/types";
@@ -25,7 +33,7 @@ export default async function PhotosPage({
       : "24h";
   const kiosk = typeof sp.kiosk === "string" && isUuid(sp.kiosk) ? sp.kiosk : "";
   const session = typeof sp.session === "string" ? sp.session.trim() : "";
-  const [photos, kiosks] = await Promise.all([
+  const [photos, kiosks, ai, settings] = await Promise.all([
     listStaffPhotos({
       statuses: status ? [status] : undefined,
       window,
@@ -34,11 +42,14 @@ export default async function PhotosPage({
       limit: 120,
     }),
     kioskLabelMap(),
+    getAiOverview(),
+    getBackend().settings.get(),
   ]);
 
   return (
     <div className="flex flex-col gap-4">
       <h1 className="admin-h1">사진</h1>
+      <AiReviewPanel ai={ai} settings={settings} compact />
       <form
         className="admin-card grid grid-cols-2 items-end gap-3 p-4 md:grid-cols-[repeat(4,minmax(0,1fr))_auto]"
         action="/admin/photos"
