@@ -2400,3 +2400,58 @@ User requests: "사진이 올라갈 때, 미디어월 오른쪽 구석에서 마
 Measured: unit tests (`tests/unit/wall-entrance.test.ts`, the wall repository contract, the hub
 routes) and Chromium E2E (`e2e/wall-themes.spec.ts` 「D133」, `e2e/hub.spec.ts`), with frames of
 each effect looked through by eye. Not measured: the church LED, its PC's frame rate, Millumin.
+
+## D134 · The 2.4:1 LED shows one picture, edge to edge (2026-12-05)
+
+The user, with a photograph of the LED in 이기풍홀: the wall looked like a picture laid over a
+blurred, enlarged copy of itself, with bands above and below. Asked for: one continuous space, no
+band, the crosses kept, at least four photos, photos no smaller.
+
+Cause, measured with `planWallFit` at 3096 × 1290: three of the eight themes left 166–172 px
+bands above and below (26 % of the board), two more 30 and 65 px.
+
+- Peace wall and snowy chapel had a full-height board cut, but it had four places and the 32:9
+  picture five, so D123 ("as many photos as possible") took the 32:9 picture, which is too wide
+  for the board once its cross must stay on screen (#143).
+- Star of peace had lost its board cut in #143 (the cut had no cross) and fell back to the 32:9
+  picture.
+- Festive lights and winter sea carry their paper tag far to one side; photos plus tag are wider
+  than the 2592 px a board shows of a 32:9 picture.
+
+Decided:
+
+- **Every 3:1 theme has a board cut that keeps its cross and hangs as many photos as the theme**
+  (`BOARD_CUTS` in `config/wall-themes.ts`): own places along the rope between the left edge and
+  the cross (peace wall 5, snowy chapel 5, star of peace 4, Bethlehem 4), `wideMax` 400 and 340
+  on the first two so neighbours keep apart. Photos hang at scale 1.0 instead of 0.88.
+- **Star of peace is cut again at the right edge** (`left: 778`), cross whole. No original at 4×
+  was at hand, so `scripts/wall-star-board.py` joined the picture from files already in the
+  repository (the old board cut, the theme's 2× picture) and, for the two right-hand corners
+  (about 60 and 140 px high, 580 px wide), the Figma original enlarged with Lanczos. Those
+  corners are softer than the rest; a 4× original through `scripts/wall-backgrounds.mjs` replaces
+  the file without touching a number.
+- **The two tagged 32:9 themes have a board look of the same picture** (`LED_LOOKS`): only the
+  tag moves along its garland (festive lights x 2940 → 2600, winter sea 1000 → 1300). The 32:9
+  wall keeps the designer's place.
+- **Snowy chapel's logo on the board cut** moved from behind the garland to the clear sky
+  (`wordmarkX/Y`): it was unreadable there on every screen that used the cut.
+- **A full screen beats more photos with bands** (`WALL_FIT.fullBleedMinSlots`, `planWallFit`):
+  when a plan fills the screen with four photos or more (or what `?photos=N` asked) within
+  `morePhotosMinScale`, the fullest such plan wins. No 16:9 screen has such a plan, so this rule
+  changes nothing on a TV (D123 still decides there). The new board cuts do change TVs, for the
+  better: at 1920 × 1080 snowy chapel and star of peace go from 54 % to 74 % of the screen covered
+  with photos 15 % larger, festive lights and winter sea gain 9–14 %, and peace wall hangs five
+  photos instead of four at 96 % of their former size.
+- No outpainting: every pixel is the designer's picture. The 32:9 themes lose their sides on a
+  board (the door, the tree): that crop is what hangs their photos at 1.19× their 32:9 size.
+  Painting more floor and ceiling onto them would have kept the room and shrunk the photos.
+
+Measured: `tests/unit/wall-fit.test.ts` 「the 2.4:1 LED board」 (8 themes × 4 board sizes × auto /
+`photos=4` / low-spec: coverage 1, no band, the theme's own count, never smaller than before, logo
+on screen; shapes from 2.3:1 to 2.5:1 at least 93 % covered), `tests/unit/wall-themes.test.ts`
+(every cut: photos of every format inside, neighbours apart, crosses clear of photos at full
+swing), `e2e/wall-themes.spec.ts` (all eight on a 2.4:1 window, no `.wall-ambient`), and
+Chromium screenshots of every theme at 3096 × 1290, 1548 × 645, 3840 × 1080 and 1920 × 1080
+(`scripts/wall-shots.mjs`), looked through before and after. Not measured: the LED itself, its
+processor's real input size, the Mac's display setting, Millumin. A 16:9 screen still has bands:
+the pictures have no more height.

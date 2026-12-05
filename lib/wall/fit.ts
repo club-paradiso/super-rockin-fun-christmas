@@ -63,6 +63,14 @@ export const WALL_FIT = {
    * the best plan does, when that is less): more photos never turn the wall into mostly bands.
    */
   morePhotosMinCoverage: 0.5,
+  /**
+   * …and never at the price of a band the screen does not need (2026-12-05, a user request: no
+   * blurred band above and below the picture on the LED): when some plan fills the whole screen
+   * with at least this many photos (or as many as were asked for, if that is more) at a size
+   * within `morePhotosMinScale`, the wall takes the fullest of those plans, and a plan with more
+   * photos and bands does not beat it.
+   */
+  fullBleedMinSlots: 4,
 } as const;
 
 export interface FitScreen {
@@ -98,6 +106,9 @@ export interface WallFitPlan {
   /** Share of the screen the picture covers (1 = no band). */
   coverage: number;
 }
+
+/** Coverage above this is a whole screen of picture (rounding aside). */
+const FULL_BLEED = 0.9995;
 
 const union = (rects: Rect[]): Rect => {
   const x1 = Math.min(...rects.map((r) => r.x));
@@ -268,13 +279,21 @@ export function planWallFit(
 ): WallFitPlan | null {
   const found = fitChoices(theme, screen, options);
   if (!found) return null;
-  const { best, free, bySize } = found;
+  const { best, free, bySize, bleed } = found;
+  const leewayOf = (plan: WallFitPlan) =>
+    options.prefer && plan.key === options.prefer ? WALL_FIT.stickiness : 1;
+  // A whole screen of picture first: the most photos that leave no band.
+  for (const size of [...bleed.keys()].sort((a, b) => b - a)) {
+    if (size < WALL_FIT.fullBleedMinSlots) break;
+    const plan = bleed.get(size)!;
+    if (plan.scale * leewayOf(plan) >= WALL_FIT.morePhotosMinScale * free.scale) return plan;
+  }
   // The most photos whose size stays within reach of the best plan's (the plan on screen gets
   // the same leeway as in the score, so a resize does not flip between two counts).
   const covers = Math.min(WALL_FIT.morePhotosMinCoverage, free.coverage);
   for (const size of [...bySize.keys()].sort((a, b) => b - a)) {
     const plan = bySize.get(size)!;
-    const leeway = options.prefer && plan.key === options.prefer ? WALL_FIT.stickiness : 1;
+    const leeway = leewayOf(plan);
     if (plan.scale * leeway >= WALL_FIT.morePhotosMinScale * free.scale && plan.coverage >= covers)
       return plan;
   }
@@ -284,13 +303,19 @@ export function planWallFit(
 /**
  * What the planner chooses from: the best-scored plan of all (`free`, whatever was asked for: the
  * size photos are measured against), the best-scored plan that hangs what was asked (`best`), and
- * the best-scored plan for each number of photos that was asked (`bySize`). Exported for tests.
+ * the best-scored plan for each number of photos that was asked (`bySize`), and of those, for each
+ * number, the best that leaves no band (`bleed`). Exported for tests.
  */
 export function fitChoices(
   theme: WallTheme,
   screen: FitScreen,
   { lite = false, prefer = null, minSlots = 0 }: WallFitOptions = {},
-): { best: WallFitPlan; free: WallFitPlan; bySize: Map<number, WallFitPlan> } | null {
+): {
+  best: WallFitPlan;
+  free: WallFitPlan;
+  bySize: Map<number, WallFitPlan>;
+  bleed: Map<number, WallFitPlan>;
+} | null {
   const W = screen.width;
   const H = screen.height;
   if (!(W > 0) || !(H > 0)) return null;
@@ -308,6 +333,8 @@ export function fitChoices(
   let free: { plan: WallFitPlan; value: number; tie: number[] } | null = null;
   /** The best plan for each number of photos. */
   const bySize = new Map<number, { plan: WallFitPlan; value: number; tie: number[] }>();
+  /** The best plan for each number of photos among those that cover the whole screen. */
+  const bleed = new Map<number, { plan: WallFitPlan; value: number; tie: number[] }>();
   for (const { cut, theme: look } of themeCuts(theme)) {
     const all = look.scene.slots.map((_, i) => i);
     const allowed = lite ? look.liteSlots.filter((i) => i < all.length) : all;
@@ -332,6 +359,8 @@ export function fitChoices(
         if (!isAsked) continue;
         if (beats(best)) best = { plan, value, tie };
         if (beats(bySize.get(size))) bySize.set(size, { plan, value, tie });
+        if (plan.coverage > FULL_BLEED && beats(bleed.get(size)))
+          bleed.set(size, { plan, value, tie });
       }
     }
   }
@@ -340,6 +369,7 @@ export function fitChoices(
     best: best.plan,
     free: free.plan,
     bySize: new Map([...bySize].map(([n, c]) => [n, c.plan])),
+    bleed: new Map([...bleed].map(([n, c]) => [n, c.plan])),
   };
 }
 

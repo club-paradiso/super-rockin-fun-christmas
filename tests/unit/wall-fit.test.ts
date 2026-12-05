@@ -144,7 +144,6 @@ describe("planWallFit (D110)", () => {
             expect(x + region.width * plan.scale).toBeLessThanOrEqual(width + EPS);
             expect(y + region.height * plan.scale).toBeLessThanOrEqual(height + EPS);
           }
-          if (id === "star-of-peace") expect(plan.cut).toBe(-1);
         }
       }
     }
@@ -165,7 +164,18 @@ describe("planWallFit (D110)", () => {
       for (const [width, height] of SCREENS) {
         const screen = { width, height };
         const plan = planWallFit(theme, screen)!;
-        const { free, bySize } = fitChoices(theme, screen)!;
+        const { free, bySize, bleed } = fitChoices(theme, screen)!;
+        // A whole screen of picture with four photos or more comes first (2026-12-05).
+        const filled = [...bleed].filter(
+          ([n, p]) =>
+            n >= WALL_FIT.fullBleedMinSlots &&
+            p.scale >= WALL_FIT.morePhotosMinScale * free.scale - 1e-9,
+        );
+        if (filled.length) {
+          expect(plan.coverage, `${theme.id} ${width}x${height}`).toBeCloseTo(1, 3);
+          expect(plan.slotIndexes.length).toBe(Math.max(...filled.map(([n]) => n)));
+          continue;
+        }
         const within = (p: { scale: number; coverage: number }) =>
           p.scale >= WALL_FIT.morePhotosMinScale * free.scale - 1e-9 &&
           p.coverage >= Math.min(WALL_FIT.morePhotosMinCoverage, free.coverage) - 1e-9;
@@ -178,6 +188,69 @@ describe("planWallFit (D110)", () => {
             expect(within(p), `${theme.id} ${width}x${height}: ${n} photos`).toBe(false);
       }
     }
+  });
+
+  // 2026-12-05 (a user request): on the church LED no theme leaves a band, none hangs fewer
+  // photos than its own 32:9 picture, and none hangs them smaller than the banded fit did.
+  describe("the 2.4:1 LED board is one picture, edge to edge", () => {
+    /** Scale of the fit before 2026-12-05 on 3096 × 1290 (bands above and below where < cover). */
+    const BEFORE: Record<string, number> = {
+      "peace-wall": 0.887,
+      "snowy-chapel": 0.877,
+      "star-of-peace": 0.878,
+      bethlehem: 1,
+      "sunset-window": 1.194,
+      "pastel-coast": 1.194,
+      "festive-lights": 1.073,
+      "winter-sea": 1.14,
+    };
+    const BOARDS = [
+      [3096, 1290],
+      [1548, 645],
+      [1920, 800],
+      [2880, 1200],
+    ] as const;
+    for (const theme of WALL_THEMES) {
+      for (const [width, height] of BOARDS) {
+        for (const options of [{}, { minSlots: 4 }, { lite: true, minSlots: 4 }]) {
+          it(`${theme.id} on ${width}x${height} ${JSON.stringify(options)}`, () => {
+            const plan = planWallFit(theme, { width, height }, options)!;
+            expect(plan.coverage).toBeCloseTo(1, 3);
+            expect(plan.bands).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
+            const own = options.lite ? theme.liteSlots.length : theme.scene.slots.length;
+            expect(plan.slotIndexes.length).toBe(own);
+            expect(plan.slotIndexes.length).toBeGreaterThanOrEqual(4);
+            // Photos at least as large as before (the scale is per 3096 px of screen width).
+            expect(plan.scale * (3096 / width)).toBeGreaterThanOrEqual(BEFORE[theme.id]! - 0.001);
+            // The logo is whole, on screen.
+            const mark = plan.mark!;
+            expect(plan.offset.x + mark.x * plan.scale).toBeGreaterThanOrEqual(0);
+            expect(plan.offset.x + (mark.x + mark.width) * plan.scale).toBeLessThanOrEqual(width);
+          });
+        }
+      }
+    }
+
+    it("a shape a little off 2.4:1 still fills the screen or leaves a hairline, never a wide band", () => {
+      for (const theme of WALL_THEMES) {
+        for (const aspect of [2.3, 2.35, 2.45, 2.5]) {
+          const plan = planWallFit(
+            theme,
+            { width: Math.round(1290 * aspect), height: 1290 },
+            { minSlots: 4 },
+          )!;
+          expect(plan.coverage, `${theme.id} ${aspect}`).toBeGreaterThan(0.93);
+        }
+      }
+    });
+
+    it("a banded plan with more photos does not beat a full one; a 16:9 TV is planned as before", () => {
+      for (const theme of WALL_THEMES) {
+        const tv = fitChoices(theme, { width: 1920, height: 1080 })!;
+        // No picture fills a 16:9 screen with four photos, so nothing changes there.
+        expect([...tv.bleed.keys()].filter((n) => n >= WALL_FIT.fullBleedMinSlots)).toEqual([]);
+      }
+    });
   });
 
   it("a portrait screen keeps its few large photos rather than a screen of bands", () => {

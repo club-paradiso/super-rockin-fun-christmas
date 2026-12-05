@@ -110,6 +110,7 @@ function world(
     usage,
     logs,
     kioskId,
+    now,
     advance: (ms: number) => (clock += ms),
     audit: async (id: string) =>
       (await backend.audit.list({ subjectType: "photo", subjectId: id, limit: 20 })).map(
@@ -469,7 +470,9 @@ describe("AI review: consent, modes and people come first", () => {
     expect(await w.ai.active()).toBe(false);
     expect(await w.ai.request(p.id)).toBe(false);
     // Queued under an earlier configuration, then the provider was removed.
-    await w.backend.aiReviews.enqueue(p.id, new Date().toISOString(), 3);
+    // The world's own clock: the real one passed this fixed time on 2026-12-05 and the row was
+    // then "not due yet".
+    await w.backend.aiReviews.enqueue(p.id, w.now().toISOString(), 3);
     await w.ai.processDue();
     expect(await w.row(p.id)).toMatchObject({
       moderationStatus: "PENDING",
