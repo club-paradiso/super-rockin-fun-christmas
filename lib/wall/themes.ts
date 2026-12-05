@@ -1,4 +1,4 @@
-import { PHONE_CARD, type WallSceneConfig } from "./layout";
+import { PHONE_CARD, type Rect, type WallSceneConfig } from "./layout";
 import { normalizeMaxAgeDays } from "./max-age";
 import { normalizeEntrance, type WallEntrance } from "./entrance";
 import {
@@ -89,6 +89,8 @@ export interface WallTheme {
   /** Whether the picture is light or dark where photos hang (picks the photo shadow). */
   tone: "light" | "dark";
   scene: WallSceneConfig;
+  /** Background details that must remain on screen (scene px), clear of hung photos. */
+  protectedScenery?: readonly Rect[];
   /** Low-spec mode shows only these slot indexes. */
   liteSlots: readonly number[];
   /**
@@ -156,6 +158,7 @@ export type WallThemeLook = Pick<
   | "wideMax"
   | "wordmark"
   | "emptyTextY"
+  | "protectedScenery"
 >;
 
 /**
@@ -213,6 +216,14 @@ export function recutTheme(theme: WallTheme, cut: Recut): WallThemeLook {
       slots,
     },
     liteSlots,
+    protectedScenery: theme.protectedScenery?.map((r) => {
+      const left = Math.max(0, x(r.x));
+      const right = Math.min(cut.width, x(r.x + r.width));
+      const fullHeight = r.y === 0 && r.height === theme.scene.height;
+      const top = fullHeight ? 0 : Math.max(0, y(r.y));
+      const bottom = fullHeight ? cut.height : Math.min(cut.height, y(r.y + r.height));
+      return { x: left, y: top, width: right - left, height: bottom - top };
+    }),
     rope: theme.rope && {
       ...theme.rope,
       x1: Math.max(0, x(theme.rope.x1)),

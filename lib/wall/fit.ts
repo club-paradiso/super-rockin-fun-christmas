@@ -4,7 +4,7 @@ import { WALL_LIGHT, WALL_LOGO, clipReach, type WallTheme, type WallThemeLook } 
 /**
  * Screen-adaptive fit for the media wall (D110). The scene is still never stretched (D65), but
  * instead of fitting the WHOLE picture into the screen (bands whenever the shapes differ), the wall
- * fits what matters, the hung photos and the wordmark, and lets the picture fill the rest of the
+ * fits what matters, the hung photos, the wordmark and protected scenery, and lets the picture fill the rest of the
  * screen, cropping only scenery. Pure: the same screen always gets the same plan.
  *
  * For every cut of the theme (the theme and its D91 variants) and every run of neighbouring slots,
@@ -84,7 +84,7 @@ export interface WallFitPlan {
   scale: number;
   /** Where the scene's top-left corner lands on screen. */
   offset: { x: number; y: number };
-  /** What must stay visible (photos at full swing, wordmark), in scene px. */
+  /** What must stay visible (photos at full swing, wordmark, protected scenery), in scene px. */
   safe: Rect;
   /**
    * The logo's box in scene px (label padding included), at the theme's own place in its picture
@@ -177,7 +177,7 @@ function planFor(
   const photos = union(layout.slots.map((p) => slotEnvelope(p, theme, lite)));
   // The logo has its own place in each picture (D116), so it is fitted like the photos.
   const planned = wordmarkBox(theme);
-  const safe = union([photos, ...(planned ? [planned] : [])]);
+  const safe = union([photos, ...(planned ? [planned] : []), ...(theme.protectedScenery ?? [])]);
 
   const m = WALL_FIT.margin * Math.min(W, H);
   const fit = Math.min((W - 2 * m) / safe.width, (H - 2 * m) / safe.height);

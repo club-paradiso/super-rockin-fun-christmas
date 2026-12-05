@@ -589,7 +589,13 @@ for (const theme of WALL_THEMES) {
 // board cut may use it, a 32:9 theme is cropped to its photos. Photos stay on screen either way.
 // D123 (2026-11-28, "가급적 많은 사진을 한번에"): a picture with more places than its board cut
 // (peace-wall: five, its cut four) hangs all five, with blurred bands above and below.
-for (const id of ["peace-wall", "bethlehem", "sunset-window"] as const) {
+for (const id of [
+  "peace-wall",
+  "snowy-chapel",
+  "star-of-peace",
+  "bethlehem",
+  "sunset-window",
+] as const) {
   test(`board 3096x1290: ${id} covers the board, photos on screen`, async ({ browser }) => {
     test.setTimeout(120_000);
     await look(id);
@@ -613,6 +619,13 @@ for (const id of ["peace-wall", "bethlehem", "sunset-window"] as const) {
       .toBe(shown.scene.width);
     const bg = (await background.boundingBox())!;
     expect(bg.width / bg.height).toBeCloseTo(shown.scene.width / shown.scene.height, 2);
+    for (const region of shown.protectedScenery ?? []) {
+      const scale = bg.width / shown.scene.width;
+      expect(bg.x + region.x * scale).toBeGreaterThanOrEqual(-1);
+      expect(bg.y + region.y * scale).toBeGreaterThanOrEqual(-1);
+      expect(bg.x + (region.x + region.width) * scale).toBeLessThanOrEqual(size.width + 1);
+      expect(bg.y + (region.y + region.height) * scale).toBeLessThanOrEqual(size.height + 1);
+    }
     const cutPlaces = Math.max(
       ...themeCuts(getWallTheme(id)).map((c) => c.theme.scene.slots.length),
     );
