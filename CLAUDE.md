@@ -184,6 +184,20 @@ looks:measure`). `/looks` is the comparison
 - **Raw tokens are never stored or logged.** Only `sha256(token)`. Unknown/expired/deleted all
   return the same 404.
 - **No fake QR.** A QR is shown only after the server returned a real token.
+- **A link is shown only to the session it was made for** (D135, 2026-12-05, after a venue
+  report that a guest scanned the QR and saw another guest's photo; the cause was not reproduced,
+  `docs/STATUS.md`). Every `DELIVERY_*` action carries its `sessionId` and the reducer drops one
+  that is not the session on screen (`ownDelivery` in `lib/kiosk/machine.ts`): never leave that
+  to a component or a ref. The print and the QR are kept with their session and read only
+  through `imageOfSession` / `qrOfSession`; a QR is drawn only for a link that is that token's
+  own address (`isDeliveryLink`). On the server one session id is one picture: a repeat with the
+  same bytes gets a fresh link as before, a repeat with other bytes is refused (409,
+  `SessionContentMismatchError`, `upload_session_mismatch` in the log) and the stored photo is
+  left alone. The trace in the logs is the first 8 characters of the session id, the first 12 of
+  the picture's SHA-256 and the photo id: never a token, a link or a picture. Keep
+  `tests/unit/delivery-integrity.test.ts` and `e2e/delivery-integrity.spec.ts` green; the E2E
+  reads the QR off the screen and compares the downloaded bytes with the print, and a status
+  code must never stand in for that.
 - **Schema changes are migrations** in `supabase/migrations/`, never console clicks.
 - **/admin opens with the kiosk enrollment password** (D84, a user decision: never add a separate
   administrator password). `POST /api/admin/auth/password` → HttpOnly `ftl_admin`

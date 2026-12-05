@@ -2463,3 +2463,65 @@ Chromium screenshots of every theme at 3096 × 1290, 1548 × 645, 3840 × 1080 a
 (`scripts/wall-shots.mjs`), looked through before and after. Not measured: the LED itself, its
 processor's real input size, the Mac's display setting, Millumin. A 16:9 screen still has bands:
 the pictures have no more height.
+
+## D135 · A photo link is shown only to the session it was made for (2026-12-05)
+
+A report from the venue: a guest scanned the QR after shooting and saw another visitor's photo.
+Treated as a possible exposure of personal data. **The cause was not reproduced and is not
+confirmed.** What was looked at, and what each look showed:
+
+- **The server maps one token to one row to one object.** `/p/[token]` looks the photo up by
+  `sha256(token)` only; there is no "latest photo" path; object paths are UUIDs; the database has
+  `session_id` and `token_hash` unique; the image is served `private, no-store` and the page is
+  dynamic. Read in code, and checked again by the new tests.
+- **Production data, read-only, metadata only** (no picture was opened): 471 photos since 11-28,
+  all from one booth, so two booths racing is out. No two sessions of the event hold a stored
+  object of the same byte length, so nothing says one composite was stored under two sessions.
+  Every link's life is exactly 72 h. No staff link reissue was recorded in that time.
+- **2026-12-04, 21:10:21–21:10:26 KST: six photos arrived within five seconds after a gap of
+  935 s.** That is the offline queue emptying after an outage of about a quarter of an hour. Up
+  to five of those guests left the booth with no QR, and nobody reissued a link for them.
+- **The booth's own guard was thinner than it looked.** The reducer took any `DELIVERY_SUCCEEDED`
+  while a delivery was waiting; only a ref in the component, updated after the render, stood
+  between a late answer for guest A and guest B's screen. The print and the QR were plain
+  component state with no session on them. And the server answered "this session id, other
+  bytes" with a fresh link to the first photo, silently.
+
+Hypotheses, none of them proven: (a) a guest of the 12-04 outage, without a QR of their own,
+scanned the QR that was on the screen for the next guest; (b) a QR left on the screen (it stays
+up to 90 s) was scanned by the next person; (c) a print composed across a reset was sent under
+the next session (possible in the old code on paper; the production data shows no sign of it).
+
+Decided:
+
+- The session is checked where the state is: every `DELIVERY_*` action carries `sessionId` and
+  the reducer refuses one that is not the session on screen (`ownDelivery`). An answer for
+  another session is still good for that session's queue and video; it just cannot reach the
+  screen.
+- The print (`FinalImage.sessionId`) and the QR (`{sessionId, url, svg}`) are read only through
+  `imageOfSession` / `qrOfSession`, so neither can be drawn or sent for another session, and a
+  QR whose address is not the link the state holds is not drawn.
+- A QR is drawn only for a link that is that token's own address (`isDeliveryLink`: 32-character
+  token, `/p/<token>` and nothing more, a real expiry). Anything else is a failed delivery with
+  the retry button, never a QR.
+- One session id is one picture. A repeat with the same bytes gets a fresh link (a lost answer
+  must still be recoverable); a repeat with other bytes is refused with 409
+  (`SessionContentMismatchError`) and the stored photo is left alone. The comparison is of the
+  stored bytes, so no migration and no new column.
+- Logs can follow one photo without holding anything private: the first 8 characters of the
+  session id, the first 12 of the picture's SHA-256, the photo id (`upload_ok`,
+  `upload_session_mismatch`, `upload_session_closed`, `guest_image_served`). Never a token, a
+  link or a picture.
+
+Not done, on purpose: no stored content hash (it needs a migration on the production database:
+the user's approval first), no check in the hub's cloud copy (`reissueForHub`; production does
+not run a hub), no change to how long the QR stays on screen or to what a guest of an outage is
+told (the user's wording and an operating decision), no face or biometric matching, ever.
+
+Measured: `tests/unit/delivery-integrity.test.ts` (the real reducer, queue and photo service
+with a network that loses, delays, repeats and reorders answers: 13 cases, among them 300 guests
+in a row with faults and 40 uploads at once, 0 mix-ups; removing the session check makes 7 tests
+fail), `tests/helpers/photo-contract.ts` on every backend, and `e2e/delivery-integrity.spec.ts`
+in Chromium: the QR on the screen is photographed and decoded, and the bytes downloaded from the
+decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
+venue's network, and whether any of the hypotheses is what happened.

@@ -87,7 +87,8 @@ export type DeliveryState =
   | { status: "queued"; reason: "network" | "auth" }
   /** Saved on the hub (wall consent can follow); the cloud QR copy is still on its way. */
   | { status: "qr-pending" }
-  | { status: "ready"; token: string; url: string; expiresAt: string }
+  /** `sessionId`: the session this link was issued for. It is always the state's own (below). */
+  | { status: "ready"; sessionId: string; token: string; url: string; expiresAt: string }
   | { status: "failed"; message: string };
 
 export type WallConsent = "yes" | "no" | null;
@@ -182,12 +183,17 @@ export type KioskAction<Shot> =
   | { type: "SET_LOOK"; lookId: string }
   /** The photos are chosen. askConsent is false while staff pause wall submissions. */
   | { type: "CONFIRM_SELECTION"; askConsent: boolean }
-  | { type: "DELIVERY_QR_PENDING" }
-  | { type: "DELIVERY_STARTED" }
+  /**
+   * Every delivery event names the session it is about, and the reducer takes it only for the
+   * session on screen (`ownDelivery`). Uploads, retries and QR polls outlive their guest: an
+   * answer about an earlier session must never change what the next guest sees.
+   */
+  | { type: "DELIVERY_QR_PENDING"; sessionId: string }
+  | { type: "DELIVERY_STARTED"; sessionId: string }
   | { type: "DELIVERY_RETRY_COMPOSE" }
-  | { type: "DELIVERY_SUCCEEDED"; token: string; url: string; expiresAt: string }
-  | { type: "DELIVERY_QUEUED"; reason: "network" | "auth" }
-  | { type: "DELIVERY_FAILED"; message: string }
+  | { type: "DELIVERY_SUCCEEDED"; sessionId: string; token: string; url: string; expiresAt: string }
+  | { type: "DELIVERY_QUEUED"; sessionId: string; reason: "network" | "auth" }
+  | { type: "DELIVERY_FAILED"; sessionId: string; message: string }
   | { type: "SET_CONSENT"; consent: Exclude<WallConsent, null> }
   /** "내 사진으로 참여하기" from the cover. */
   | { type: "START_MOBILE" }
@@ -538,16 +544,20 @@ export function kioskReducer<Shot>(
         : state;
 
     case "DELIVERY_STARTED":
-      return uploading(state) && state.delivery.status !== "ready"
+      return ownDelivery(state, action.sessionId) && state.delivery.status !== "ready"
         ? { ...state, delivery: { status: "uploading" } }
         : state;
 
     case "DELIVERY_SUCCEEDED":
-      if (!uploading(state)) return state;
+      // Only for the session on screen, and only a link that is that photo's own address
+      // (`isDeliveryLink`): anything else leaves the screen as it is. No QR is better than a
+      // wrong one.
+      if (!ownDelivery(state, action.sessionId) || !isDeliveryLink(action)) return state;
       return {
         ...state,
         delivery: {
           status: "ready",
+          sessionId: state.sessionId,
           token: action.token,
           url: action.url,
           expiresAt: action.expiresAt,
@@ -555,17 +565,17 @@ export function kioskReducer<Shot>(
       };
 
     case "DELIVERY_QR_PENDING":
-      return uploading(state) && state.delivery.status !== "ready"
+      return ownDelivery(state, action.sessionId) && state.delivery.status !== "ready"
         ? { ...state, delivery: { status: "qr-pending" } }
         : state;
 
     case "DELIVERY_QUEUED":
-      return uploading(state) && state.delivery.status !== "ready"
+      return ownDelivery(state, action.sessionId) && state.delivery.status !== "ready"
         ? { ...state, delivery: { status: "queued", reason: action.reason } }
         : state;
 
     case "DELIVERY_FAILED":
-      return uploading(state) &&
+      return ownDelivery(state, action.sessionId) &&
         state.delivery.status !== "ready" &&
         state.delivery.status !== "qr-pending"
         ? { ...state, delivery: { status: "failed", message: action.message } }
@@ -605,6 +615,68 @@ export function canGoBack<Shot>(state: KioskState<Shot>): boolean {
     default:
       return false;
   }
+}
+
+/**
+ * A delivery event is taken only while a photo is on its way AND it is about that very session.
+ * This is the one place that decides it, inside the reducer, so it does not depend on when a
+ * component's ref or effect caught up with a reset.
+ */
+function ownDelivery<Shot>(state: KioskState<Shot>, sessionId: string): boolean {
+  return uploading(state) && state.sessionId !== "" && sessionId === state.sessionId;
+}
+
+/** A guest link is `…/p/<token>`: 32 URL-safe characters, as the server makes them. */
+const DELIVERY_TOKEN = /^[A-Za-z0-9_-]{32}$/;
+
+/**
+ * The link the QR will carry is the address of exactly this token's photo page. The booth draws
+ * the QR from `url` and nothing else, so a response whose `url` is not `<origin>/p/<token>` (a
+ * damaged body, a proxy's error page parsed as JSON, a token and a URL that disagree) is refused.
+ */
+export function isDeliveryLink(link: {
+  token: unknown;
+  url: unknown;
+  expiresAt: unknown;
+}): boolean {
+  if (typeof link.token !== "string" || !DELIVERY_TOKEN.test(link.token)) return false;
+  if (typeof link.url !== "string" || typeof link.expiresAt !== "string") return false;
+  if (!Number.isFinite(Date.parse(link.expiresAt))) return false;
+  let url: URL;
+  try {
+    url = new URL(link.url);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  return url.pathname === `/p/${link.token}` && url.search === "" && url.hash === "";
+}
+
+/**
+ * A finished print belongs to the session whose shots are in it. Every reader takes it through
+ * here, so a composite that was still being encoded when its guest left (and landed after the
+ * reset) is nobody's: the next session composes its own, and it is never sent under another id.
+ */
+export function imageOfSession<Image extends { sessionId: string }>(
+  image: Image | null,
+  sessionId: string,
+): Image | null {
+  return image && sessionId !== "" && image.sessionId === sessionId ? image : null;
+}
+
+/**
+ * The QR markup for the screen: only the one drawn for this session AND from the very link the
+ * state holds. A QR drawn for an earlier session, or from another address, gives null (the
+ * screen then shows no QR at all).
+ */
+export function qrOfSession(
+  qr: { sessionId: string; url: string; svg: string } | null,
+  sessionId: string,
+  delivery: DeliveryState,
+): string | null {
+  if (!qr || delivery.status !== "ready" || sessionId === "") return null;
+  if (qr.sessionId !== sessionId || delivery.sessionId !== sessionId) return null;
+  return qr.url === delivery.url ? qr.svg : null;
 }
 
 /** The photo is final and on its way: the consent and delivery screens. */
