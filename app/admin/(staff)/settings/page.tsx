@@ -1,3 +1,5 @@
+import { AiReviewPanel } from "@/components/admin/ai-review-panel";
+import { getAiOverview } from "@/lib/ops/admin";
 import { CameraEngineForm } from "@/components/admin/camera-engine-form";
 import { EmergencyPanel } from "@/components/admin/emergency-panel";
 import { EventClose } from "@/components/admin/event-close";
@@ -30,13 +32,14 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   const me = await requireStaff();
   const backend = getBackend();
-  const [settings, staff, stats, onWall, onPublicWall, alerts] = await Promise.all([
+  const [settings, staff, stats, onWall, onPublicWall, alerts, ai] = await Promise.all([
     backend.settings.get(),
     backend.staff.list(),
     backend.photos.stats(),
     backend.photos.listWallEligible(20_000),
     backend.photos.listWallEligible(20_000, true),
     reviewAlertOverview(),
+    getAiOverview(),
   ]);
   const look = normalizeLook(settings.wallLook, WALL_THEMES, DEFAULT_WALL_THEME);
   const wallHost = parseWallHosts(process.env.WALL_HOSTS)[0] ?? null;
@@ -51,6 +54,7 @@ export default async function SettingsPage() {
   return (
     <div className="flex flex-col gap-4 md:gap-6">
       <h1 className="admin-h1">설정</h1>
+      <AiReviewPanel ai={ai} settings={settings} compact />
       <EmergencyPanel
         settings={settings}
         wallStatus={wallOpen(settings, new Date(), WALL_CONFIG.timeZone)}

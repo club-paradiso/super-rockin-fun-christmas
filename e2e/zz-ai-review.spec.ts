@@ -52,7 +52,7 @@ test("manual mode: a yes waits for a person, and the booth says staff can hide p
   await setMode(staff, "manual");
   await staff.goto("/admin/moderation");
   await expect(staff.getByTestId("ai-mode")).toHaveText("사람이 모두 확인");
-  await expect(staff.getByTestId("ai-mode-toggle")).toHaveText("자동 확인 켜기");
+  await expect(staff.getByTestId("ai-mode-toggle")).toHaveText("AI 검수 켜기");
 
   const booth = await browser.newPage();
   await enrollKiosk(booth);
@@ -81,13 +81,20 @@ test("auto mode: staff switch it on, a yes reaches the wall without a person, st
   await openAdmin(staff);
   await staff.goto("/admin/moderation");
 
-  // Turning it on asks first, and says that photos leave the server.
+  // Turning it on from Settings asks first, and says that photos leave the server.
+  await staff.goto("/admin/settings");
+  await expect(staff.getByTestId("ai-switch-state")).toHaveText("꺼짐");
   await staff.getByTestId("ai-mode-toggle").click();
   const dialog = staff.getByRole("dialog");
   await expect(dialog).toContainText("외부 AI 서비스로 전송");
   await dialog.getByRole("button", { name: "켜기" }).click();
   await expect(staff.getByTestId("ai-mode")).toHaveText("자동 확인 (AI) + 사람");
   await expect(staff.getByTestId("ai-mode-message")).toContainText("자동 확인을 켰어요");
+  await expect(staff.getByTestId("ai-switch-state")).toHaveText("켜짐");
+  await staff.goto("/admin/photos");
+  await expect(staff.getByTestId("ai-switch-state")).toHaveText("켜짐");
+  await expect(staff.getByTestId("ai-mode-toggle")).toHaveText("AI 검수 끄기");
+  await staff.goto("/admin/moderation");
   await expect(staff.getByTestId("ai-usage")).toContainText("추정치");
 
   // The booth learns on load that a check is running (it only changes the line under the QR).
@@ -208,10 +215,22 @@ test("auto mode: the emergency switch takes AI-approved photos off the wall, and
     headers: { origin },
   });
 
-  // Back to manual from the same button; the panel says so.
-  await staff.goto("/admin/moderation");
+  // Back to manual from Photos, including recovery after a committed response is lost.
+  await staff.goto("/admin/photos");
+  await staff.route(
+    "**/api/admin/settings",
+    async (route) => {
+      const response = await route.fetch();
+      expect(response.ok()).toBeTruthy();
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
   await staff.getByTestId("ai-mode-toggle").click();
   await expect(staff.getByTestId("ai-mode")).toHaveText("사람이 모두 확인");
+  await expect(staff.getByTestId("ai-mode-message")).toContainText("AI 검수를 껐어요");
+  await staff.goto("/admin/settings");
+  await expect(staff.getByTestId("ai-switch-state")).toHaveText("꺼짐");
   await staff.close();
   await booth.close();
   await wall.close();
