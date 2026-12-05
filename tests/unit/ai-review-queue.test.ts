@@ -51,6 +51,7 @@ describe("AI review on the local backend survives a restart", () => {
       objectDeletedAt: null,
       videoMime: null,
       videoBytes: null,
+      contentSha256: null,
       createdAt: now,
       updatedAt: now,
     };
