@@ -16,6 +16,7 @@ const ACTION: Record<string, string> = {
   ai_flag: "AI 주의 표시",
   retention_delete: "보관 기간 만료 삭제",
   guest_consent_yes: "방문객 미디어월 동의",
+  guest_consent_direct: "방문객 동의 · 검수 없이 즉시 게시",
   guest_consent_no: "방문객 미디어월 거절",
   mobile_upload_consent: "휴대폰 사진 접수 (미디어월 동의)",
   hub_import: "허브로 가져감 (클라우드 사본 삭제)",
