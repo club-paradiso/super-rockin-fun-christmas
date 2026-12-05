@@ -39,6 +39,7 @@ function newRow(): PhotoRow {
     objectDeletedAt: null,
     videoMime: null,
     videoBytes: null,
+    contentSha256: null,
     createdAt: created,
     updatedAt: created,
   };

@@ -59,6 +59,7 @@ function row(over: Partial<PhotoRow> = {}): PhotoRow {
     objectDeletedAt: null,
     videoMime: null,
     videoBytes: null,
+    contentSha256: null,
     createdAt: new Date(T0 - 60_000).toISOString(),
     updatedAt: new Date(T0 - 60_000).toISOString(),
     ai: ai("UNSAFE", { categories: ["gesture"] }),
