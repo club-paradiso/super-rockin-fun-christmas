@@ -2430,11 +2430,19 @@ Decided:
   (about 60 and 140 px high, 580 px wide), the Figma original enlarged with Lanczos. Those
   corners are softer than the rest; a 4× original through `scripts/wall-backgrounds.mjs` replaces
   the file without touching a number.
-- **The two tagged 32:9 themes have a board look of the same picture** (`LED_LOOKS`): only the
-  tag moves along its garland (festive lights x 2940 → 2600, winter sea 1000 → 1300). The 32:9
-  wall keeps the designer's place.
-- **Snowy chapel's logo on the board cut** moved from behind the garland to the clear sky
-  (`wordmarkX/Y`): it was unreadable there on every screen that used the cut.
+- **The four 32:9 themes have a board look of the same picture** (`LED_LOOKS`): only the logo
+  moves, to the middle of what a board shows (sunset window x 1920 → 2096 on its sill, pastel
+  coast 1920 → 1996 on its plaster, festive lights 2940 → 1836 under the middle poinsettia, winter
+  sea 1000 → 1866 along its garland).
+- **The logo is in the middle of the board where it sits well** (a user request the same day:
+  "문구도 가급적 가운데 … 미관상 다른 위치가 나으면 거기에"). Peace wall and snowy chapel name the
+  board's middle (`wordmarkX` 1548; snowy chapel's own point was behind the garland on the board,
+  unreadable). Two stay with their star: star of peace beside it (51 % across) and Bethlehem
+  under it (59 %), where the logo reads as the star's light; moved to the middle it would sit in
+  empty sky beside the star. Between two plans of equal score `planWallFit` now takes the one
+  with the logo nearer the middle of the screen, which is how a board picks the look and a 32:9
+  screen keeps sunset window's and pastel coast's own (already central) place; the two paper tags
+  hang in the middle on a 32:9 screen too.
 - **A full screen beats more photos with bands** (`WALL_FIT.fullBleedMinSlots`, `planWallFit`):
   when a plan fills the screen with four photos or more (or what `?photos=N` asked) within
   `morePhotosMinScale`, the fullest such plan wins. No 16:9 screen has such a plan, so this rule
