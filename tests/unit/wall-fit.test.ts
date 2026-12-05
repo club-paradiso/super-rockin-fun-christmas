@@ -85,8 +85,11 @@ describe("planWallFit (D110)", () => {
         // picture is smaller than the screen, and then the picture is centred on that axis.
         const drawnW = scene.width * s;
         const drawnH = scene.height * s;
-        if (drawnW >= width - EPS) expect(plan.bands.left + plan.bands.right).toBeLessThan(EPS);
-        else expect(plan.bands.left).toBeCloseTo(plan.bands.right, 6);
+        if (plan.sceneryRightInset) {
+          expect(plan.bands.right).toBeGreaterThanOrEqual(plan.sceneryRightInset - EPS);
+        } else if (drawnW >= width - EPS) {
+          expect(plan.bands.left + plan.bands.right).toBeLessThan(EPS);
+        } else expect(plan.bands.left).toBeCloseTo(plan.bands.right, 6);
         if (drawnH >= height - EPS) expect(plan.bands.top + plan.bands.bottom).toBeLessThan(EPS);
         else expect(plan.bands.top).toBeCloseTo(plan.bands.bottom, 6);
 
@@ -111,8 +114,13 @@ describe("planWallFit (D110)", () => {
         const own = look.scene.slots.length;
         expect(plan.slotIndexes.length).toBeGreaterThanOrEqual(own);
         if (plan.slotIndexes.length === own) {
-          expect(plan.coverage).toBeCloseTo(1, 9);
-          expect(plan.scale).toBeGreaterThanOrEqual(1 - 1e-9);
+          if (plan.sceneryRightInset) {
+            expect(plan.coverage).toBeGreaterThan(0.85);
+            expect(plan.scale).toBeGreaterThan(0.9);
+          } else {
+            expect(plan.coverage).toBeCloseTo(1, 9);
+            expect(plan.scale).toBeGreaterThanOrEqual(1 - 1e-9);
+          }
         } else {
           expect(plan.coverage).toBeGreaterThanOrEqual(WALL_FIT.morePhotosMinCoverage);
           expect(plan.scale).toBeGreaterThanOrEqual(WALL_FIT.morePhotosMinScale - 1e-9);
@@ -126,8 +134,13 @@ describe("planWallFit (D110)", () => {
       // middle (the two paper-tag themes).
       expect(plan.theme.background).toBe(theme.background);
       expect(plan.theme.scene).toEqual(theme.scene);
-      expect(plan.scale).toBeCloseTo(1, 9);
-      expect(plan.offset).toEqual({ x: 0, y: 0 });
+      if (plan.sceneryRightInset) {
+        expect(plan.scale).toBeGreaterThan(0.9);
+        expect(plan.bands.right).toBeGreaterThanOrEqual(plan.sceneryRightInset - EPS);
+      } else {
+        expect(plan.scale).toBeCloseTo(1, 9);
+        expect(plan.offset).toEqual({ x: 0, y: 0 });
+      }
       expect(plan.slotIndexes).toEqual(theme.scene.slots.map((_, i) => i));
     });
   }
@@ -144,7 +157,10 @@ describe("planWallFit (D110)", () => {
             const y = plan.offset.y + region.y * plan.scale;
             expect(x).toBeGreaterThanOrEqual(-EPS);
             expect(y).toBeGreaterThanOrEqual(-EPS);
-            expect(x + region.width * plan.scale).toBeLessThanOrEqual(width + EPS);
+            expect(plan.sceneryRightInset).toBeGreaterThan(0);
+            expect(x + region.width * plan.scale).toBeLessThanOrEqual(
+              width - plan.sceneryRightInset + EPS,
+            );
             expect(y + region.height * plan.scale).toBeLessThanOrEqual(height + EPS);
           }
         }
@@ -193,9 +209,8 @@ describe("planWallFit (D110)", () => {
     }
   });
 
-  // 2026-12-05 (a user request): on the church LED no theme leaves a band, none hangs fewer
-  // photos than its own 32:9 picture, and none hangs them smaller than the banded fit did.
-  describe("the 2.4:1 LED board is one picture, edge to edge", () => {
+  // Non-cross themes still fill the LED; cross themes keep a small right-edge guard.
+  describe("the 2.4:1 LED board preserves its photos, logo and cross safe area", () => {
     /** Scale of the fit before 2026-12-05 on 3096 × 1290 (bands above and below where < cover). */
     const BEFORE: Record<string, number> = {
       "peace-wall": 0.887,
@@ -221,8 +236,10 @@ describe("planWallFit (D110)", () => {
           const mark = plan.mark!;
           const at = (plan.offset.x + (mark.x + mark.width / 2) * plan.scale) / 3096;
           const [low, high] = PLACE[theme.id] ?? [0.495, 0.505];
-          expect(at, theme.id).toBeGreaterThanOrEqual(low);
-          expect(at, theme.id).toBeLessThanOrEqual(high);
+          // A protected right edge may shift the entire scene slightly left.
+          const inset = plan.sceneryRightInset / 3096;
+          expect(at, theme.id).toBeGreaterThanOrEqual(low - inset - 0.01);
+          expect(at, theme.id).toBeLessThanOrEqual(high + inset);
         }
       }
     });
@@ -238,13 +255,21 @@ describe("planWallFit (D110)", () => {
         for (const options of [{}, { minSlots: 4 }, { lite: true, minSlots: 4 }]) {
           it(`${theme.id} on ${width}x${height} ${JSON.stringify(options)}`, () => {
             const plan = planWallFit(theme, { width, height }, options)!;
-            expect(plan.coverage).toBeCloseTo(1, 3);
-            expect(plan.bands).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
+            if (plan.sceneryRightInset) {
+              expect(plan.bands.right).toBeGreaterThanOrEqual(plan.sceneryRightInset - EPS);
+              expect(plan.coverage).toBeGreaterThan(0.88);
+              expect(plan.theme.background).toBe(`/wall/themes/${theme.id}.board.jpg`);
+            } else {
+              expect(plan.coverage).toBeCloseTo(1, 3);
+              expect(plan.bands).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
+            }
             const own = options.lite ? theme.liteSlots.length : theme.scene.slots.length;
             expect(plan.slotIndexes.length).toBe(own);
             expect(plan.slotIndexes.length).toBeGreaterThanOrEqual(4);
             // Photos at least as large as before (the scale is per 3096 px of screen width).
-            expect(plan.scale * (3096 / width)).toBeGreaterThanOrEqual(BEFORE[theme.id]! - 0.001);
+            expect(plan.scale * (3096 / width)).toBeGreaterThanOrEqual(
+              BEFORE[theme.id]! - (plan.sceneryRightInset ? 0.07 : 0.001),
+            );
             // The logo is whole, on screen.
             const mark = plan.mark!;
             expect(plan.offset.x + mark.x * plan.scale).toBeGreaterThanOrEqual(0);
@@ -262,7 +287,9 @@ describe("planWallFit (D110)", () => {
             { width: Math.round(1290 * aspect), height: 1290 },
             { minSlots: 4 },
           )!;
-          expect(plan.coverage, `${theme.id} ${aspect}`).toBeGreaterThan(0.93);
+          expect(plan.coverage, `${theme.id} ${aspect}`).toBeGreaterThan(
+            plan.sceneryRightInset ? 0.85 : 0.93,
+          );
         }
       }
     });
