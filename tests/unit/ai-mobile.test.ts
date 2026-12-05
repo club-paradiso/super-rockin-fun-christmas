@@ -124,11 +124,11 @@ describe("phone photos and the AI review", () => {
     expect((await row(sessionId))?.moderationStatus).toBe("PENDING");
   });
 
-  it("in manual mode a phone photo waits for a person, as before", async () => {
+  it.each(["manual", "direct"] as const)("in %s mode a phone photo waits for a person", async (mode) => {
     await useProvider("safe");
     const { getBackend } = await import("@/lib/storage/server");
     await getBackend().settings.update(
-      { moderationMode: "manual" },
+      { moderationMode: mode },
       "00000000-0000-0000-0000-000000000001",
     );
     const { token, sessionId } = await qr(cookie);

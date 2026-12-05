@@ -83,7 +83,7 @@ test("auto mode: staff switch it on, a yes reaches the wall without a person, st
 
   // Turning it on from Settings asks first, and says that photos leave the server.
   await staff.goto("/admin/settings");
-  await expect(staff.getByTestId("ai-switch-state")).toHaveText("꺼짐");
+  await expect(staff.getByTestId("ai-switch-state")).toHaveText("꺼짐 · 수동 검수");
   await staff.getByTestId("ai-mode-toggle").click();
   const dialog = staff.getByRole("dialog");
   await expect(dialog).toContainText("외부 AI 서비스로 전송");
@@ -93,7 +93,7 @@ test("auto mode: staff switch it on, a yes reaches the wall without a person, st
   await expect(staff.getByTestId("ai-switch-state")).toHaveText("켜짐");
   await staff.goto("/admin/photos");
   await expect(staff.getByTestId("ai-switch-state")).toHaveText("켜짐");
-  await expect(staff.getByTestId("ai-mode-toggle")).toHaveText("AI 검수 끄기");
+  await expect(staff.getByTestId("ai-mode-toggle")).toHaveText("AI 끄기 · 즉시 게시");
   await staff.goto("/admin/moderation");
   await expect(staff.getByTestId("ai-usage")).toContainText("추정치");
 
@@ -215,7 +215,7 @@ test("auto mode: the emergency switch takes AI-approved photos off the wall, and
     headers: { origin },
   });
 
-  // Back to manual from Photos, including recovery after a committed response is lost.
+  // Switch to direct posting from Photos, including recovery after a lost response.
   await staff.goto("/admin/photos");
   await staff.route(
     "**/api/admin/settings",
@@ -227,10 +227,30 @@ test("auto mode: the emergency switch takes AI-approved photos off the wall, and
     { times: 1 },
   );
   await staff.getByTestId("ai-mode-toggle").click();
-  await expect(staff.getByTestId("ai-mode")).toHaveText("사람이 모두 확인");
+  await staff.getByRole("dialog").getByRole("button", { name: "즉시 게시로 전환" }).click();
+  await expect(staff.getByTestId("ai-mode")).toHaveText("검수 없이 즉시 게시");
   await expect(staff.getByTestId("ai-mode-message")).toContainText("AI 검수를 껐어요");
   await staff.goto("/admin/settings");
-  await expect(staff.getByTestId("ai-switch-state")).toHaveText("꺼짐");
+  await expect(staff.getByTestId("ai-switch-state")).toHaveText("꺼짐 · 즉시 게시");
+  const directBooth = await browser.newPage();
+  await enrollKiosk(directBooth);
+  await shootAllWithMock(directBooth);
+  await toConsent(directBooth);
+  const directUrl = await answerForQr(directBooth, "yes");
+  await expect
+    .poll(async () => (await photoForToken(tokenFromUrl(directUrl)))?.moderationStatus)
+    .toBe("APPROVED");
+  const directPhoto = (await photoForToken(tokenFromUrl(directUrl)))!;
+  await expect
+    .poll(async () => {
+      const response = await wall.request.get("/api/wall/feed");
+      const data = (await response.json()) as { photos: { id: string }[] };
+      return data.photos.some((p) => p.id === directPhoto.id);
+    })
+    .toBe(true);
+  await directBooth.close();
+  await staff.getByTestId("manual-mode-toggle").click();
+  await expect(staff.getByTestId("ai-switch-state")).toHaveText("꺼짐 · 수동 검수");
   await staff.close();
   await booth.close();
   await wall.close();

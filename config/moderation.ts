@@ -80,7 +80,7 @@ export const CATEGORY_LABEL_KO: Record<ModerationCategory, string> = {
 /** Why the AI did not give an answer, in staff Korean. Unknown codes fall back to a generic line. */
 export const REASON_LABEL_KO: Record<string, string> = {
   human_decided: "스태프가 먼저 처리했어요",
-  manual_mode: "수동 검수로 바뀌어 AI에 보내지 않았어요",
+  manual_mode: "AI 검수가 꺼져 AI에 보내지 않았어요",
   daily_limit: "오늘 AI 사용 한도를 다 썼어요",
   not_configured: "AI 설정이 없어요",
   interrupted: "AI 확인이 중간에 끊겼어요",

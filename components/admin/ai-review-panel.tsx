@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { AiOverview } from "@/lib/ops/admin";
-import type { EventSettings } from "@/lib/storage/types";
+import type { EventSettings, ModerationMode } from "@/lib/storage/types";
 import { REASON_LABEL_KO } from "@/config/moderation";
 import { errorText, postJson } from "./api";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -12,9 +12,8 @@ import { ago, formatTime } from "./labels";
 /**
  * Who approves photos for the wall, and how the automatic check is doing (D95).
  *
- * One switch: 자동 확인 (the AI approves what it finds clearly fine) or 사람이 확인 (every photo
- * waits for a person). Turning it on asks first, because from then on guests' photos leave this
- * server. Everything shown is measured here; the usage figure is our own count, labelled as an
+ * Three modes: AI review, manual review, and explicitly enabled direct posting for new booth
+ * consents. Turning on AI asks about external processing; direct posting asks about no pre-review. Everything shown is measured here; the usage figure is our own count, labelled as an
  * estimate of the provider's quota, never as its balance.
  */
 export function AiReviewPanel({
@@ -33,10 +32,10 @@ export function AiReviewPanel({
   const [saving, setSaving] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const busy = saving || refreshing;
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"auto" | "direct" | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  async function set(mode: "auto" | "manual") {
+  async function set(mode: ModerationMode) {
     setSaving(true);
     setMessage(null);
     const res = await postJson<{ settings?: { moderationMode?: string } }>("/api/admin/settings", {
@@ -63,19 +62,22 @@ export function AiReviewPanel({
       }
     }
     setSaving(false);
-    setConfirming(false);
+    setConfirming(null);
     setMessage({
       ok: confirmed,
       text: confirmed
         ? mode === "auto"
           ? "자동 확인을 켰어요. 지금부터 미디어월에 동의한 사진을 AI가 먼저 봐요."
-          : "AI 검수를 껐어요. 지금부터 모든 새 게시 신청은 사람이 확인해요."
+          : mode === "direct"
+            ? "AI 검수를 껐어요. 새 현장 사진은 동의하면 검수 없이 바로 게시돼요."
+            : "수동 검수로 바꿨어요. 새 게시 신청은 사람이 확인해요."
         : failure,
     });
     if (confirmed) startTransition(() => router.refresh());
   }
 
   const auto = settings.moderationMode === "auto";
+  const direct = settings.moderationMode === "direct";
   const active = auto && ai.configured;
   const blackout = settings.pauseWall || settings.showHoldingScreen;
   const usedUp = ai.usage.requests >= ai.dailyLimit && ai.dailyLimit > 0;
@@ -97,28 +99,62 @@ export function AiReviewPanel({
             aria-hidden
             className={`size-2 shrink-0 rounded-full ${active ? "bg-approve" : "bg-ink/40"}`}
           />
-          {active ? "자동 확인 (AI) + 사람" : "사람이 모두 확인"}
+          {direct ? "검수 없이 즉시 게시" : active ? "자동 확인 (AI) + 사람" : "사람이 모두 확인"}
         </p>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-backdrop p-3">
         <div>
           <p className="text-lg font-bold" data-testid="ai-switch-state">
-            {auto ? (ai.configured ? "켜짐" : "켜짐 · 서비스 확인 불가") : "꺼짐"}
+            {auto
+              ? ai.configured
+                ? "켜짐"
+                : "켜짐 · 서비스 확인 불가"
+              : direct
+                ? "꺼짐 · 즉시 게시"
+                : "꺼짐 · 수동 검수"}
           </p>
           <p className="text-sm text-ink/75">
-            {auto ? "안전한 사진 자동 승인" : "스태프 직접 승인"}
+            {auto
+              ? "안전한 사진 자동 승인"
+              : direct
+                ? "새 현장 사진은 동의 즉시 게시"
+                : "스태프 직접 승인"}
           </p>
         </div>
         <button
           type="button"
           className={`admin-btn ${auto ? "admin-btn-quiet" : "admin-btn-primary"}`}
           disabled={busy || (!auto && !ai.configured)}
-          onClick={() => (auto ? void set("manual") : setConfirming(true))}
+          onClick={() => setConfirming(auto ? "direct" : "auto")}
           data-testid="ai-mode-toggle"
         >
-          {busy ? "변경 중…" : auto ? "AI 검수 끄기" : "AI 검수 켜기"}
+          {busy ? "변경 중…" : auto ? "AI 끄기 · 즉시 게시" : "AI 검수 켜기"}
         </button>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {!direct && !auto && (
+          <button
+            type="button"
+            className="admin-btn admin-btn-quiet"
+            disabled={busy}
+            onClick={() => setConfirming("direct")}
+            data-testid="direct-mode-toggle"
+          >
+            즉시 게시로 전환
+          </button>
+        )}
+        {(auto || direct) && (
+          <button
+            type="button"
+            className="admin-btn admin-btn-quiet"
+            disabled={busy}
+            onClick={() => void set("manual")}
+            data-testid="manual-mode-toggle"
+          >
+            수동 검수로 전환
+          </button>
+        )}
       </div>
       {message && (
         <p
@@ -141,9 +177,11 @@ export function AiReviewPanel({
           <li className="font-semibold text-danger">새 게시 신청을 받지 않는 중이에요.</li>
         )}
         <li>
-          {active
-            ? "AI가 문제없다고 본 사진만 바로 승인돼요. 나머지는 검수 대기로 와요."
-            : "모든 사진이 검수 대기로 오고, 스태프가 승인해야 미디어월에 나와요."}
+          {direct
+            ? "새 현장 사진은 동의하면 사전 검수 없이 게시돼요. 기존 대기 사진과 휴대폰 업로드는 사람이 확인해요."
+            : active
+              ? "AI가 문제없다고 본 사진만 바로 승인돼요. 나머지는 검수 대기로 와요."
+              : "모든 사진이 검수 대기로 오고, 스태프가 승인해야 미디어월에 나와요."}
         </li>
       </ul>
 
@@ -237,20 +275,27 @@ export function AiReviewPanel({
         </>
       )}
       <ConfirmDialog
-        open={confirming}
-        title="자동 확인을 켤까요?"
-        confirmLabel="켜기"
+        open={confirming !== null}
+        title={confirming === "direct" ? "AI 검수를 끄고 즉시 게시할까요?" : "자동 확인을 켤까요?"}
+        confirmLabel={confirming === "direct" ? "즉시 게시로 전환" : "켜기"}
         busy={busy}
-        onConfirm={() => void set("auto")}
-        onCancel={() => setConfirming(false)}
+        onConfirm={() => confirming && void set(confirming)}
+        onCancel={() => setConfirming(null)}
       >
-        <p>
-          켜면 미디어월에 동의한 사진의 작은 사본이 외부 AI 서비스로 전송돼요. 부스 화면에는 이
-          사실을 따로 안내하지 않아요.
-        </p>
-        <p className="mt-2">
-          AI는 틀릴 수 있어요. 켠 뒤에도 미디어월을 지켜보고, 이상한 사진은 바로 숨겨 주세요.
-        </p>
+        {confirming === "direct" ? (
+          <p>
+            새 현장 촬영 사진은 미디어월 동의 즉시 AI와 사람의 사전 검수 없이 게시돼요.
+            기존 보류 사진과 휴대폰 업로드는 그대로 검수 대기에 남아요.
+            운영자가 화면을 지켜보고 부적절한 사진을 바로 숨겨 주세요.
+          </p>
+        ) : (
+          <>
+            <p>켜면 미디어월에 동의한 사진의 작은 사본이 외부 AI 서비스로 전송돼요.</p>
+            <p className="mt-2">
+              AI는 틀릴 수 있어요. 켠 뒤에도 미디어월을 지켜보고, 이상한 사진은 바로 숨겨 주세요.
+            </p>
+          </>
+        )}
       </ConfirmDialog>
     </section>
   );

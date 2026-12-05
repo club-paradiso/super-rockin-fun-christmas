@@ -121,6 +121,7 @@ export async function nextGuest(page: Page) {
 }
 
 export interface StoredPhoto {
+  id: string;
   sessionId: string;
   tokenHash: string;
   wallConsent: boolean;
@@ -139,16 +140,18 @@ export async function storedPhotos(): Promise<StoredPhoto[]> {
     );
     const { data, error } = await db
       .from("photos")
-      .select("session_id,token_hash,wall_consent,moderation_status");
+      .select("id,session_id,token_hash,wall_consent,moderation_status");
     if (error) throw error;
     return (
       data as {
+        id: string;
         session_id: string;
         token_hash: string;
         wall_consent: boolean;
         moderation_status: string;
       }[]
     ).map((r) => ({
+      id: r.id,
       sessionId: r.session_id,
       tokenHash: r.token_hash,
       wallConsent: r.wall_consent,

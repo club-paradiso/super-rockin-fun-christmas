@@ -20,7 +20,9 @@ as it is. Change each rule in the same PR that changes the behaviour it describe
 - **A person can always decide; the AI may only approve** (D95, a user decision that replaced
   "no AI moderation"). `moderationMode` is `auto` (the default since 2026-11-25, a user decision:
   a photo the AI finds clearly fine goes up at once; migration `20261125120000` switches an existing
-  database only if staff never set the mode) or `manual`; there is no mode without review. With no
+  database only if staff never set the mode) or `manual`; since 2026-12-05 an explicit staff-selected `direct` mode posts fresh booth YES
+  consents immediately without pre-review. Prior pending photos and phone uploads still wait for
+  a person in direct mode. Never auto-release old holds or bypass consent/blackout. With no
   AI provider configured, `auto` is inactive and every photo waits for a person. The E2E run starts
   in `auto` (`e2e/global-setup.ts` checks it) and sets `manual` for the specs. In `auto` the AI looks at every photo whose guest said yes to the wall (D96, a user
   decision: the booth does not announce the check, so there is no notice flag; it tells every guest

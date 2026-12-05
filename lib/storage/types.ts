@@ -327,7 +327,7 @@ export interface WallHours {
   end: string;
 }
 
-export const MODERATION_MODES = ["manual", "auto"] as const;
+export const MODERATION_MODES = ["manual", "auto", "direct"] as const;
 export type ModerationMode = (typeof MODERATION_MODES)[number];
 
 /** Staff override of the opening hours: follow them, or keep the wall on / off for now. */
@@ -351,7 +351,8 @@ export interface EventSettings {
   /**
    * Who approves photos for the wall (D95). "manual" (default): a person, always. "auto": the AI
    * looks first and approves only what it finds clearly fine; everything else still waits for a
-   * person. There is no mode without review.
+   * person. "direct": newly consented booth photos are posted immediately, with no AI or staff
+   * pre-review. Mobile uploads and existing pending photos still require a person.
    */
   moderationMode: ModerationMode;
   /**

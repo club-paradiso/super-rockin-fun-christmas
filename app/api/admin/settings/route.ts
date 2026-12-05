@@ -44,7 +44,7 @@ export const GET = staffRoute("admin_settings", async () =>
  * "wallEntrance": {"default": effects, "cards": {template id: effects}} (D133; `effects` is one
  * effect or a list of different ones, and with two or more each arrival draws one;
  * lib/wall/entrance.ts; stored inside the look: how a new or called-up photo arrives),
- * "moderationMode": "manual" | "auto" (D95; "auto" is refused with 409 while no AI provider is
+ * "moderationMode": "manual" | "auto" | "direct" (D95; "auto" is refused with 409 while no AI provider is
  * configured on this server, so the switch can never promise a check that is not there),
  * "reviewAlertMinutes": whole minutes 1–120 (「검수 재알림 대기 시간」, lib/notify),
  * "cameraEngine": the whole camera-engine setting (lib/camera-engine/settings.ts: every field,
@@ -74,7 +74,7 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
   }
   if (body && "moderationMode" in body) {
     if (!MODERATION_MODES.includes(body.moderationMode as ModerationMode))
-      return jsonError(400, "moderationMode must be manual or auto");
+      return jsonError(400, "moderationMode must be manual, auto or direct");
     if (body.moderationMode === "auto" && !getServerConfig().aiModeration)
       return jsonError(409, "ai_not_configured");
     patch.moderationMode = body.moderationMode as ModerationMode;

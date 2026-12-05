@@ -16,7 +16,8 @@ export const maxDuration = 30;
 
 /**
  * Record the guest's media-wall choice, from the kiosk that took the photo. Independent of
- * delivery: the guest link works the same whatever is sent here. YES → PENDING human review.
+ * delivery: the guest link works the same whatever is sent here. YES → PENDING review, or
+ * APPROVED for new booth consent in explicit direct mode.
  * YES is refused (409) while staff have paused wall submissions.
  *
  * Body: {"sessionId","consent"} (the kiosk's durable consent queue) or {"token","consent"}, plus
@@ -25,9 +26,9 @@ export const maxDuration = 30;
  * venue wall alone.
  *
  * While staff have the event in "auto" mode a YES is also queued for the automatic check (D95,
- * D96: the booth does not announce the check); the answer says which: "review": "ai" | "staff".
- * Either way the photo is PENDING and private. A failure to queue is not an error: the photo
- * simply waits for a person.
+ * D96: the booth does not announce the check); the answer says which: "review": "ai" | "staff" | "approved".
+ * In direct mode, the consent transaction approves a fresh booth photo without pre-review.
+ * A failure to queue in auto mode is not an error: the photo waits for a person.
  */
 export const POST = route("consent", async (request: Request) => {
   const config = getServerConfig();
@@ -60,6 +61,7 @@ export const POST = route("consent", async (request: Request) => {
   const opts = {
     submissionsPaused: settings.pauseSubmissions,
     publicScope: scope === "public" && settings.wallPublic,
+    directPost: settings.moderationMode === "direct",
   };
   const service = getPhotoService();
   const result = isUuid(sessionId)
@@ -69,9 +71,14 @@ export const POST = route("consent", async (request: Request) => {
     if (result.reason === "paused") return jsonError(409, "wall submissions paused");
     return jsonError(404, "not found");
   }
+  // A direct transition may lose a race with the operator changing modes. Retry the
+  // consent against the latest settings instead of acknowledging a YES that was not stored.
+  if (consent && result.moderationStatus === "NONE" && !result.wallConsent)
+    return jsonError(503, "consent not recorded; retry");
   // The automatic check (D95): every YES while the event is in "auto" mode. Never fatal.
-  let review: "ai" | "staff" = "staff";
-  if (consent && result.moderationStatus === "PENDING") {
+  let review: "ai" | "staff" | "approved" =
+    result.moderationStatus === "APPROVED" ? "approved" : "staff";
+  if (consent && settings.moderationMode === "auto" && result.moderationStatus === "PENDING") {
     const queued = await requestAiReview(result.photoId).catch((err: Error) => {
       logEvent("ai_review_error", { photoId: result.photoId, message: err.message }, "warn");
       return false;
