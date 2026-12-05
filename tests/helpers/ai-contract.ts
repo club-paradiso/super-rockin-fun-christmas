@@ -56,7 +56,7 @@ export function aiReviewContract(name: string, make: () => Promise<AiFixture>) {
       const f = await make();
       const { photos, aiReviews, settings, audit } = f.backend;
       const day = freshDay();
-      const mode = (m: "auto" | "manual") => settings.update({ moderationMode: m }, f.staffId);
+      const mode = (m: "auto" | "manual" | "direct") => settings.update({ moderationMode: m }, f.staffId);
       const move = async (
         id: string,
         from: ModerationStatus,
@@ -132,6 +132,41 @@ export function aiReviewContract(name: string, make: () => Promise<AiFixture>) {
         ]);
       return { ...f, aiReviews, photos, day, mode, move, pending, claimed, answer, get, events };
     }
+
+    it("direct consent is guarded and audited atomically by storage", async () => {
+      const { photos, backend, mode, events, staffId } = await setup();
+      const row = newRow();
+      await photos.insert(row);
+      const transition = {
+        photoId: row.id,
+        from: "NONE" as const,
+        to: "APPROVED" as const,
+        wallConsent: true,
+        wallPublic: true,
+        actor: { type: "kiosk" as const, id: null },
+        action: "guest_consent_direct",
+      };
+      try {
+        await mode("manual");
+        expect(await photos.transition(transition)).toBeNull();
+        await mode("direct");
+        await backend.settings.update({ pauseSubmissions: true }, staffId);
+        expect(await photos.transition(transition)).toBeNull();
+        await backend.settings.update({ pauseSubmissions: false, wallPublic: false }, staffId);
+        expect(await photos.transition({ ...transition, wallConsent: false })).toBeNull();
+        expect(await photos.transition(transition)).toMatchObject({
+          moderationStatus: "APPROVED",
+          wallConsent: true,
+          wallPublic: false,
+        });
+        expect(await photos.transition(transition)).toBeNull();
+        expect(await events(row.id)).toEqual([
+          ["kiosk", "guest_consent_direct", "NONE", "APPROVED"],
+        ]);
+      } finally {
+        await mode("auto");
+      }
+    });
 
     it("queues only a consented PENDING photo, once", async () => {
       const { aiReviews, photos, pending, get } = await setup();
