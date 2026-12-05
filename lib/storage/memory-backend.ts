@@ -144,6 +144,7 @@ export class MemoryPhotoRepository implements PhotoRepository {
         t.from !== "NONE" ||
         t.to !== "APPROVED" ||
         t.wallConsent !== true ||
+        t.deletedAt != null ||
         t.actor.type !== "kiosk" ||
         t.actor.id !== row.kioskId ||
         isMobilePhoto(row) ||
