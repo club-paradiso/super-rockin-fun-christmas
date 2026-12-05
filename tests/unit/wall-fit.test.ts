@@ -129,6 +129,27 @@ describe("planWallFit (D110)", () => {
     });
   }
 
+  it("keeps every cross visible at all tested screen sizes, including photos=4 and lite", () => {
+    for (const id of ["peace-wall", "snowy-chapel", "star-of-peace", "bethlehem"]) {
+      const theme = getWallTheme(id);
+      for (const [width, height] of SCREENS) {
+        for (const options of [{}, { minSlots: 4 }, { lite: true, minSlots: 4 }]) {
+          const plan = planWallFit(theme, { width, height }, options)!;
+          expect(plan.theme.protectedScenery?.length).toBe(theme.protectedScenery?.length);
+          for (const region of plan.theme.protectedScenery ?? []) {
+            const x = plan.offset.x + region.x * plan.scale;
+            const y = plan.offset.y + region.y * plan.scale;
+            expect(x).toBeGreaterThanOrEqual(-EPS);
+            expect(y).toBeGreaterThanOrEqual(-EPS);
+            expect(x + region.width * plan.scale).toBeLessThanOrEqual(width + EPS);
+            expect(y + region.height * plan.scale).toBeLessThanOrEqual(height + EPS);
+          }
+          if (id === "star-of-peace") expect(plan.cut).toBe(-1);
+        }
+      }
+    }
+  });
+
   it("a 16:9 screen hangs every place of the default picture, larger than the old whole fit", () => {
     const theme = getWallTheme(DEFAULT_WALL_THEME);
     const plan = planWallFit(theme, { width: 1920, height: 1080 })!;
