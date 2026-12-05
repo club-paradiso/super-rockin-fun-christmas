@@ -265,6 +265,14 @@ looks:measure`). `/looks` is the comparison
   (`WALL_FIT.fullBleedMinSlots`). A new theme, slot or logo place keeps
   `tests/unit/wall-fit.test.ts` 「the 2.4:1 LED board」 green; never drop a cross to get there. Any new wall look or slot change must keep
   `tests/unit/wall-fit.test.ts` green. The wall re-plans on resize/fullscreen without a reload.
+  **Photos are made larger by the board cut's own `strip`, never by hanging fewer** (D138,
+  2026-12-05, a user decision: "3자리로 줄이지 말고"): the board is 1290 lines against the
+  canvas's 1080, so 성탄의 별 and 베들레헴 have a strip of their own there (190 × 570 and
+  176 × 528; every board cut's strip is at least 40 % of the board's height). What limits a size
+  is what the picture is about under the line, written down as `keepClear` (Bethlehem's village
+  and manger, the setting sun): no photo of any format, two strips sharing a place included, may
+  hang over it (`tests/unit/wall-themes.test.ts`). Measure it in the picture before enlarging a
+  strip; never cover it to gain size, and never touch the picture or its cut for it.
 - **전체화면 on the wall: one way in, only Escape out** (a user decision, 2026-11-25,
   `lib/wall/fullscreen.ts`, `components/wall/fullscreen-button.tsx`). A browser opened by hand gets
   the 「전체화면」 button (bottom right, says "끌 때는 Esc"), only while the window does not cover the
