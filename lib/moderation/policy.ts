@@ -11,7 +11,8 @@ import type { ProviderAssessment } from "./types";
  *   UNCERTAIN  keep private, a person decides
  *
  * The rule is asymmetric on purpose. SAFE needs everything to line up: verdict "safe", no category
- * named, no writing aimed at the reviewer. Anything missing, extra or contradictory is not SAFE.
+ * named. The legacy text-instructions flag is informational, not a moderation criterion.
+ * Anything missing, extra or contradictory is not SAFE.
  * A false "unsafe" costs a volunteer ten seconds; a false "safe" puts something on a 3-metre
  * screen in front of children.
  */
@@ -24,10 +25,6 @@ const KNOWN = new Set<string>(MODERATION_CATEGORIES);
 
 export function decide(a: ProviderAssessment): PolicyDecision {
   const categories = [...new Set(a.categories)].filter((c) => KNOWN.has(c));
-  // Writing in the picture tried to talk to the reviewer. Whatever else the model said may have
-  // been steered by it, so nothing it said is trusted, in either direction.
-  if (a.embeddedInstructions)
-    return { outcome: "UNCERTAIN", reason: "embedded_instructions", categories };
   if (a.verdict === "unsafe") {
     return categories.length
       ? { outcome: "UNSAFE", reason: "flagged", categories }

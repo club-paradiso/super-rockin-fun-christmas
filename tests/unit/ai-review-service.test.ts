@@ -147,6 +147,19 @@ describe("AI review: the happy path", () => {
     expect(await w.usage()).toMatchObject({ requests: 1, succeeded: 1, approved: 1, failed: 0 });
   });
 
+  it("a safe photo with an informational text flag is approved normally", async () => {
+    const w = world(scripted({ ...SAFE, embeddedInstructions: true }).provider);
+    const p = await w.shoot();
+    await w.ai.request(p.id);
+    await w.ai.processOne(p.id);
+    const row = await w.row(p.id);
+    expect(row).toMatchObject({
+      moderationStatus: "APPROVED",
+      ai: { status: "SAFE", reason: null },
+    });
+    expect(isWallEligible(row)).toBe(true);
+  });
+
   it("the guest's own download link is untouched by any of it", async () => {
     const w = world(scripted(UNSAFE).provider);
     const p = await w.shoot();
@@ -168,10 +181,10 @@ describe("AI review: everything that is not a clean SAFE stays private for a per
       "contradictory",
     ],
     [
-      "text in the picture addressing the reviewer",
-      { ...SAFE, embeddedInstructions: true },
-      "UNCERTAIN",
-      "embedded_instructions",
+      "unsafe with a text-instructions flag",
+      { ...UNSAFE, embeddedInstructions: true },
+      "UNSAFE",
+      "flagged",
     ],
     [
       "blocked by the provider itself",

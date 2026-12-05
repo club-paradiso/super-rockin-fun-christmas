@@ -906,8 +906,34 @@ test("staff turn on 「오래된 사진 내리기」 in 설정: checked, saved, 
       type: "jpeg",
       quality: 80,
     });
+  // A request lost before reaching the server must preserve every selected checkbox.
+  const settingsUrl = "**/api/admin/settings";
+  await staff.route(
+    settingsUrl,
+    async (route) => {
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
+  await entrance.getByTestId("wall-entrance-save").click();
+  await expect(entrance.getByTestId("wall-entrance-message")).toContainText("변경값이 확인되지");
+  await expect(chosen("film")).toHaveAttribute("data-effects", "wipe,cuts,comet");
+  await expect(chosen("default")).toHaveAttribute("data-effects", "hang");
+  await expect(entrance.getByTestId("wall-entrance-save")).toBeEnabled();
+
+  // The server commits, but the browser loses the response. Read back instead of writing twice.
+  await staff.route(
+    settingsUrl,
+    async (route) => {
+      const response = await route.fetch();
+      expect(response.ok()).toBeTruthy();
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
   await entrance.getByTestId("wall-entrance-save").click();
   await expect(entrance.getByTestId("wall-entrance-message")).toContainText("저장했어요");
+  await expect(entrance.getByTestId("wall-entrance-save")).toBeDisabled();
   await staff.reload();
   await expect(chosen("film")).toHaveAttribute("data-effects", "wipe,cuts,comet");
   await expect(chosen("default")).toHaveAttribute("data-effects", "hang");
