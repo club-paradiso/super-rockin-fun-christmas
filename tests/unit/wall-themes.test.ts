@@ -178,6 +178,21 @@ describe.each(LOOKS)("wall theme %s", (_id, theme, isCut) => {
     });
   });
 
+  it("keeps protected scenery inside the picture and clear of photos at full swing", () => {
+    for (const region of theme.protectedScenery ?? []) {
+      expect(region.x).toBeGreaterThanOrEqual(0);
+      expect(region.y).toBeGreaterThanOrEqual(0);
+      expect(region.width).toBeGreaterThan(0);
+      expect(region.height).toBeGreaterThan(0);
+      expect(region.x + region.width).toBeLessThanOrEqual(layout.width);
+      expect(region.y + region.height).toBeLessThanOrEqual(layout.height);
+      for (const place of layout.slots)
+        expect(overlaps(region, slotEnvelope(place, theme))).toBe(false);
+      const mark = wordmarkBox(theme);
+      if (mark) expect(overlaps(region, mark)).toBe(false);
+    }
+  });
+
   it("low-spec slots exist, and a drawn rope spans every slot", () => {
     expect(theme.liteSlots.length).toBeGreaterThanOrEqual(3);
     for (const i of theme.liteSlots) expect(layout.slots[i]).toBeDefined();
@@ -263,9 +278,9 @@ describe("the wall logo (D117)", () => {
 
 describe("a theme cut for the screen's shape (D91)", () => {
   const board = (id: string) => getWallTheme(id).variants?.[0];
-  const S = ["peace-wall", "snowy-chapel", "star-of-peace", "bethlehem"];
+  const S = ["peace-wall", "snowy-chapel", "bethlehem"];
 
-  it("the four 3:1 themes have a 2.4:1 board cut; the 32:9 ones and the old scene do not", () => {
+  it("three 3:1 themes have a board cut; the cross-less star-of-peace cut is retired", () => {
     for (const t of WALL_THEMES)
       expect(t.variants?.length ?? 0, t.id).toBe(S.includes(t.id) ? 1 : 0);
   });
