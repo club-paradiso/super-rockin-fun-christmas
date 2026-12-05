@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MOBILE_FRAME_ID } from "@/config/mobile";
 import { isWallEligible } from "@/lib/ops/moderation";
-import { DuplicateSessionError, PhotoService } from "@/lib/storage/photo-service";
+import {
+  DuplicateSessionError,
+  PhotoService,
+  SessionContentMismatchError,
+} from "@/lib/storage/photo-service";
 import { hashToken, newToken } from "@/lib/storage/token";
 import type { StorageBackend } from "@/lib/storage/types";
 import { KIOSK_CONFIG } from "@/config/kiosk";
@@ -118,6 +122,59 @@ export function photoServiceContract(
     it("refuses a session replayed from another kiosk", async () => {
       await put();
       await expect(put({ kioskId: OTHER ?? uuid() })).rejects.toBeInstanceOf(DuplicateSessionError);
+    });
+
+    it("refuses a different picture under a stored session and leaves the first one alone", async () => {
+      const first = await put();
+      // Same size, one byte different: a size check alone would not see it.
+      const other = JPEG.slice();
+      other[5] = other[5]! ^ 0xff;
+      await expect(put({ data: other })).rejects.toBeInstanceOf(SessionContentMismatchError);
+      // A different size, and a different declared type.
+      await expect(put({ data: new Uint8Array([...JPEG, 0]) })).rejects.toBeInstanceOf(
+        SessionContentMismatchError,
+      );
+      await expect(put({ mime: "image/png" })).rejects.toBeInstanceOf(SessionContentMismatchError);
+      // Still a DuplicateSessionError: every caller that answers 409 for one answers it here.
+      await expect(put({ data: other })).rejects.toBeInstanceOf(DuplicateSessionError);
+      // Nothing changed: the guest's link works and gives the first picture.
+      const read = await svc.read(first.token);
+      expect("data" in read && Array.from(read.data)).toEqual(Array.from(JPEG));
+      // And an honest retry of the same picture is still welcome.
+      const retry = await put();
+      expect(retry.photo.id).toBe(first.photo.id);
+    });
+
+    it("every link gives its own session's picture, never another's", async () => {
+      // 40 sessions stored together, each with bytes that name it; read back in another order.
+      const picture = (n: number) =>
+        new Uint8Array([0xff, 0xd8, 0xff, 0xe0, n, n ^ 0x5a, 7, 7, 0xff, 0xd9]);
+      const sessions = Array.from({ length: 40 }, (_, n) => ({ n, sessionId: uuid() }));
+      const stored = await Promise.all(
+        sessions.map(async ({ n, sessionId }) => ({
+          n,
+          sessionId,
+          ...(await svc.put({
+            sessionId,
+            kioskId: KIOSK,
+            frameId: "starlight-strip",
+            mime: "image/jpeg",
+            data: picture(n),
+          })),
+        })),
+      );
+      expect(new Set(stored.map((s) => s.token)).size).toBe(40);
+      expect(new Set(stored.map((s) => s.photo.id)).size).toBe(40);
+      const reads = await Promise.all(
+        [...stored].reverse().map(async (s) => ({ s, read: await svc.read(s.token) })),
+      );
+      for (const { s, read } of reads) {
+        expect("data" in read && Array.from(read.data)).toEqual(Array.from(picture(s.n)));
+        expect("photo" in read && read.photo.id).toBe(s.photo.id);
+        const row = await backend.photos.findBySessionId(s.sessionId);
+        expect(row!.id).toBe(s.photo.id);
+        expect(row!.tokenHash).toBe(hashToken(s.token));
+      }
     });
 
     it("expired links are unavailable", async () => {

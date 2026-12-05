@@ -22,7 +22,12 @@ export async function readGuestImage(
   token: string,
 ): Promise<{ photo: GuestPhoto; data: Uint8Array } | null> {
   const result = await getPhotoService().read(token);
-  if ("data" in result) return result;
+  if ("data" in result) {
+    // Which photo a link gave out, by the photo's id only (never the token): with `upload_ok`
+    // this follows one picture from the booth to a phone.
+    logEvent("guest_image_served", { photoId: result.photo.id, bytes: result.data.byteLength });
+    return result;
+  }
   if (!result.ok && (result.reason === "expired" || result.reason === "deleted")) {
     logEvent("guest_image_unavailable", { reason: result.reason });
   }

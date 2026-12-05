@@ -64,10 +64,13 @@ import {
   canGoBack,
   capturedCount,
   createInitialState,
+  imageOfSession,
+  isDeliveryLink,
   isShooting,
   kioskReducer,
   needsCamera,
   progressStep,
+  qrOfSession,
   sessionAsksConsent,
   type KioskAction,
   type KioskState,
@@ -139,6 +142,8 @@ export interface Shot {
 }
 
 interface FinalImage {
+  /** The session whose shots are in it. It is shown and sent for that session only. */
+  sessionId: string;
   frameId: string;
   selectionKey: string;
   /** What was written on it: the session's handwriting font and the date stamp (checked in E2E). */
@@ -494,8 +499,12 @@ export function KioskApp({
   // Tablet screen light, not a hardware LED torch (iOS Safari cannot reliably control it).
   const [screenFlashActive, setScreenFlashActive] = useState(false);
   const [composeAttempt, setComposeAttempt] = useState(0);
-  const [finalImage, setFinalImage] = useState<FinalImage | null>(null);
-  const [qrSvg, setQrSvg] = useState<string | null>(null);
+  // The print and the QR each carry the session they were made for, and are read only through
+  // `finalImage` / `qrSvg` below, which give them to that session alone. A composite or a QR that
+  // lands after its guest has left (an encode or an upload answer arriving across a reset) is
+  // then simply not this session's: it can be neither shown nor sent under the next guest's id.
+  const [composedImage, setFinalImage] = useState<FinalImage | null>(null);
+  const [qr, setQr] = useState<{ sessionId: string; url: string; svg: string } | null>(null);
   // "오늘 N번째 기록" for this session's ticket, as the server counted it (absent = no number).
   const [ticket, setTicket] = useState<{ sessionId: string; ordinal: number | null } | null>(null);
   // A short paper-white blink after each shot (decoration, after the frame is taken).
@@ -730,7 +739,7 @@ export function KioskApp({
     urlsRef.current.clear();
     releaseCanvases(shotCanvasesRef.current);
     setFinalImage(null);
-    setQrSvg(null);
+    setQr(null);
     setTicket(null);
     setMobileQr(null);
     setConfirmHome(false);
@@ -1354,6 +1363,8 @@ export function KioskApp({
 
   // ── Final composite: made as soon as the frame is final, uploaded while the guest answers ──
   const finalPhase = state.phase === "consent" || state.phase === "delivery";
+  const finalImage = imageOfSession(composedImage, state.sessionId);
+  const qrSvg = qrOfSession(qr, state.sessionId, state.delivery);
   const selectionKey = state.selectedShotIndices.join("-");
   const handFont = state.handFont;
   useEffect(() => {
@@ -1420,6 +1431,7 @@ export function KioskApp({
           encoded();
           if (cancelled) return;
           setFinalImage({
+            sessionId: sessionForLooks,
             frameId: frame.id,
             selectionKey,
             handFont: usesHandwriting(frame) ? (handFont ?? null) : null,
@@ -1437,7 +1449,12 @@ export function KioskApp({
         }
       })
       .catch(() => {
-        if (!cancelled) dispatch({ type: "DELIVERY_FAILED", message: "composition failed" });
+        if (!cancelled)
+          dispatch({
+            type: "DELIVERY_FAILED",
+            sessionId: sessionForLooks,
+            message: "composition failed",
+          });
       });
     return () => {
       cancelled = true;
@@ -1505,21 +1522,31 @@ export function KioskApp({
 
   const showQr = useCallback(async (sessionId: string, result: UploadSuccess) => {
     if (result.wallSubmissions) setWallSubmissions(result.wallSubmissions);
-    if (sessionId !== sessionRef.current) return; // a previous guest's queued photo finished
+    // A previous guest's queued photo finished. The reducer refuses it as well (`ownDelivery`);
+    // stopping here only saves drawing a QR nobody will see.
+    if (sessionId !== sessionRef.current) return;
     // Keep the first number the server gave; a later answer without one never erases it.
     const ordinal = cleanOrdinal(result.dayOrdinal);
     setTicket((cur) =>
       cur?.sessionId === sessionId && cur.ordinal ? cur : { sessionId, ordinal },
     );
     if (result.qrPending) {
-      dispatch({ type: "DELIVERY_QR_PENDING" });
+      dispatch({ type: "DELIVERY_QR_PENDING", sessionId });
+      return;
+    }
+    // The QR is drawn from `url` alone, so the answer must be this token's own page address.
+    // Anything else (a damaged body, a token and a URL that disagree) gets no QR: the guest
+    // sees "다시 보내기", and the retry asks the server for a fresh link to the same photo.
+    if (!isDeliveryLink(result)) {
+      console.error("[delivery] the server's answer was not a photo link: no QR drawn");
+      dispatch({ type: "DELIVERY_FAILED", sessionId, message: "invalid link" });
       return;
     }
     const qrDrawn = boothPerf().start("qr");
     const svg = await makeQrSvg(result.url);
     qrDrawn();
     if (sessionId !== sessionRef.current) return;
-    setQrSvg(svg);
+    setQr({ sessionId, url: result.url, svg });
     const finish = finishRef.current;
     if (finish?.sessionId === sessionId) {
       boothPerf().record("finish", performance.now() - finish.at);
@@ -1527,6 +1554,7 @@ export function KioskApp({
     }
     dispatch({
       type: "DELIVERY_SUCCEEDED",
+      sessionId,
       token: result.token,
       url: result.url,
       expiresAt: result.expiresAt,
@@ -1552,8 +1580,12 @@ export function KioskApp({
           sendVideo(event.sessionId);
           // A wall answer given while this photo was still queued can go now.
           void consents.then((c) => c.processDue(true));
-        } else if (event.type === "dropped" && event.sessionId === sessionRef.current) {
-          dispatch({ type: "DELIVERY_FAILED", message: "upload refused" });
+        } else if (event.type === "dropped") {
+          dispatch({
+            type: "DELIVERY_FAILED",
+            sessionId: event.sessionId,
+            message: "upload refused",
+          });
         }
       });
       void queue.emitStatus();
@@ -1620,8 +1652,11 @@ export function KioskApp({
 
   const deliver = useCallback(async () => {
     if (!finalImage || !queueRef.current) return;
+    // `finalImage` is this session's by construction (imageOfSession); said once more here
+    // because this is the line that puts a picture under a session id for good.
     const sessionId = state.sessionId;
-    dispatch({ type: "DELIVERY_STARTED" });
+    if (finalImage.sessionId !== sessionId) return;
+    dispatch({ type: "DELIVERY_STARTED", sessionId });
     // Only the first attempt is timed: a retry after an outage measures the outage.
     const timers = uploadTimersRef.current;
     if (timers.size > 3) timers.clear();
@@ -1639,16 +1674,17 @@ export function KioskApp({
       if (!outcome.ok) timers.delete(sessionId);
       if (outcome.ok || sessionRef.current !== sessionId) return; // "uploaded" shows the QR
       if (outcome.kind === "network" || outcome.kind === "server") {
-        dispatch({ type: "DELIVERY_QUEUED", reason: "network" });
+        dispatch({ type: "DELIVERY_QUEUED", sessionId, reason: "network" });
       } else if (outcome.kind === "auth") {
-        dispatch({ type: "DELIVERY_QUEUED", reason: "auth" });
+        dispatch({ type: "DELIVERY_QUEUED", sessionId, reason: "auth" });
       } else {
-        dispatch({ type: "DELIVERY_FAILED", message: outcome.message });
+        dispatch({ type: "DELIVERY_FAILED", sessionId, message: outcome.message });
       }
     } catch (err) {
       if (sessionRef.current !== sessionId) return;
       dispatch({
         type: "DELIVERY_FAILED",
+        sessionId,
         message: err instanceof Error ? err.message : String(err),
       });
     }
@@ -2929,7 +2965,7 @@ function Screen(p: ScreenProps) {
               </p>
             </div>
           ) : d.status === "failed" ? (
-            <div className="booth-message">
+            <div data-testid="delivery-failed" className="booth-message">
               <h1 className="booth-title">{t.delivery.failedTitle}</h1>
               <p className="booth-lead">
                 <Lines text={t.delivery.failedLead} />
