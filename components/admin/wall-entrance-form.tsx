@@ -37,8 +37,7 @@ async function readEntrance(wanted: WallEntrance) {
     });
     if (!response.ok) return { checked: false, saved: null };
     const data = (await response.json()) as SettingsResponse;
-    if (entranceProblem(data?.settings?.wallLook?.entrance))
-      return { checked: false, saved: null };
+    if (entranceProblem(data?.settings?.wallLook?.entrance)) return { checked: false, saved: null };
     return { checked: true, saved: confirmedEntrance(data, wanted) };
   } catch {
     return { checked: false, saved: null };
