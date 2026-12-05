@@ -282,10 +282,10 @@ describe("the wall logo (D117)", () => {
 describe("a theme cut for the screen's shape (D91)", () => {
   const board = (id: string) => getWallTheme(id).variants?.[0];
   const S = ["peace-wall", "snowy-chapel", "star-of-peace", "bethlehem"];
-  /** 32:9 pictures whose tag hangs elsewhere on a board (same picture). */
-  const TAG = ["festive-lights", "winter-sea"];
+  /** 32:9 pictures whose logo is elsewhere on a board, in its middle (same picture). */
+  const TAG = ["sunset-window", "pastel-coast", "festive-lights", "winter-sea"];
 
-  it("the four 3:1 themes have a board cut; two 32:9 themes a board look of the same picture", () => {
+  it("the four 3:1 themes have a board cut; the four 32:9 themes a board look of the same picture", () => {
     for (const t of WALL_THEMES) {
       expect(t.variants?.length ?? 0, t.id).toBe(S.includes(t.id) || TAG.includes(t.id) ? 1 : 0);
       if (!TAG.includes(t.id)) continue;
@@ -352,10 +352,16 @@ describe("a theme cut for the screen's shape (D91)", () => {
       // Photos keep their size; the logo keeps its size and the same point of the picture.
       expect(cut.scene.strip).toEqual(base.scene.strip);
       expect(cut.wordmark!.size).toBe(base.wordmark!.size);
-      // …except where that point is behind the garland on the board (snowy chapel): there the
-      // board cut names its own place in the clear sky.
+      // …except where the board cut names its own place: the middle of the board (2026-12-05, a
+      // user request), on the plaster (peace wall) and in the clear sky between the garlands
+      // (snowy chapel, whose own point is behind the garland on the board).
+      if (id === "peace-wall") {
+        expect(cut.wordmark!.x).toBe(1548);
+        expect(cut.wordmark!.y).toBeCloseTo(k * (base.wordmark!.y + top), -0.5);
+        continue;
+      }
       if (id === "snowy-chapel") {
-        expect([cut.wordmark!.x, cut.wordmark!.y]).toEqual([1200, 160]);
+        expect([cut.wordmark!.x, cut.wordmark!.y]).toEqual([1548, 160]);
         continue;
       }
       expect(cut.wordmark!.x).toBeCloseTo(k * base.wordmark!.x - left, -0.5);

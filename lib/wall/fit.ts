@@ -258,7 +258,8 @@ function score(plan: WallFitPlan): number {
 
 /**
  * The best plan for this theme on this screen. `prefer` is the key of the plan on screen now: it
- * wins near-ties (`WALL_FIT.stickiness`). Ties then go to more photos, then to the theme's own cut,
+ * wins near-ties (`WALL_FIT.stickiness`). Ties then go to more photos, then to the logo nearer the
+ * middle of the screen (2026-12-05, a user request), then to the theme's own cut,
  * then to the run closest to the middle of the picture. Null for a screen with no size.
  */
 export interface WallFitOptions {
@@ -350,7 +351,15 @@ export function fitChoices(
         if (prefer && plan.key === prefer) value *= WALL_FIT.stickiness;
         const mid = (plan.safe.x + plan.safe.width / 2) / look.scene.width;
         // Higher is better, compared in order after `value`.
-        const tie = [size, cut === -1 ? 1 : 0, -Math.abs(mid - 0.5)];
+        // How far the logo is from the middle of the screen, in thousandths of its width.
+        const off = plan.mark
+          ? Math.round(
+              Math.abs(
+                (plan.offset.x + (plan.mark.x + plan.mark.width / 2) * plan.scale) / W - 0.5,
+              ) * 1000,
+            )
+          : 0;
+        const tie = [size, -off, cut === -1 ? 1 : 0, -Math.abs(mid - 0.5)];
         const beats = (other: { value: number; tie: number[] } | null | undefined) =>
           !other ||
           value > other.value * (1 + 1e-9) ||
