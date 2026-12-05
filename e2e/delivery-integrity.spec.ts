@@ -67,6 +67,8 @@ async function download(page: Page, url: string) {
 test("three guests in a row: each QR, decoded, opens that guest's own picture", async ({
   page,
 }) => {
+  // Three whole sessions, one after another: more than the default minute on a slow runner.
+  test.setTimeout(240_000);
   const guests: { print: string; url: string }[] = [];
   for (const color of ["cream", "red", "mono"] as const) {
     await shootAllWithMock(page, "film", { color });
