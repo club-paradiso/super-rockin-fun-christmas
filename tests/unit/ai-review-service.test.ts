@@ -168,10 +168,10 @@ describe("AI review: everything that is not a clean SAFE stays private for a per
       "contradictory",
     ],
     [
-      "text in the picture addressing the reviewer",
-      { ...SAFE, embeddedInstructions: true },
-      "UNCERTAIN",
-      "embedded_instructions",
+      "unsafe with a text-instructions flag",
+      { ...UNSAFE, embeddedInstructions: true },
+      "UNSAFE",
+      "flagged",
     ],
     [
       "blocked by the provider itself",
