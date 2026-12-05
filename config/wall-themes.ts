@@ -70,6 +70,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     preview: "/wall/themes/peace-wall.preview.jpg",
     fallbackColor: "#E9C79B",
     tone: "light",
+    protectedScenery: [{ x: 3300, y: 0, width: 540, height: CANVAS.height }],
     scene: {
       ...CANVAS,
       line: { midX: 1840, y0: 302, curve: 4.32e-5 },
@@ -79,7 +80,7 @@ const BASE_THEMES: readonly WallTheme[] = [
         { x: 1320, tilt: 0.6 },
         { x: 1880, tilt: -0.4 },
         { x: 2440, tilt: 0.8 },
-        { x: 3000, tilt: -0.7 },
+        { x: 2925, tilt: -0.7 },
       ],
     },
     liteSlots: [0, 1, 3, 4],
@@ -103,6 +104,10 @@ const BASE_THEMES: readonly WallTheme[] = [
     preview: "/wall/themes/snowy-chapel.preview.jpg",
     fallbackColor: "#E2B79C",
     tone: "light",
+    protectedScenery: [
+      { x: 3360, y: 0, width: 480, height: CANVAS.height },
+      { x: 2950, y: 170, width: 140, height: 120 },
+    ],
     scene: {
       ...CANVAS,
       line: { midX: 1910, y0: 262, curve: 3.4e-5 },
@@ -121,7 +126,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     wideMax: 380,
     // The logo (basic form) is in the sky above the chapel, under the rope, clear of the chapel's
     // cross and the wooden cross.
-    wordmark: { x: 3120, y: 240, size: 136, tone: "ink", form: "stack" },
+    wordmark: { x: 3120, y: 20, size: 136, tone: "ink", form: "stack" },
     emptyTextY: 600,
     motion: "none",
   },
@@ -136,6 +141,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     preview: "/wall/themes/star-of-peace.preview.jpg",
     fallbackColor: "#CDB3B4",
     tone: "light",
+    protectedScenery: [{ x: 3290, y: 0, width: 550, height: CANVAS.height }],
     scene: {
       ...CANVAS,
       line: { midX: 1864, y0: 330.3, curve: 3.5e-5 },
@@ -170,6 +176,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     preview: "/wall/themes/bethlehem.preview.jpg",
     fallbackColor: "#6B5A7E",
     tone: "dark",
+    protectedScenery: [{ x: 3320, y: 0, width: 520, height: CANVAS.height }],
     scene: {
       ...CANVAS,
       line: { midX: 1904, y0: 295.7, curve: 2.91e-5 },
@@ -322,16 +329,15 @@ const BASE_THEMES: readonly WallTheme[] = [
 ];
 
 /**
- * 2.4:1 boards (D91), e.g. the 3096 × 1290 LED at 성안교회. The four 3:1 originals (S01–S04,
+ * 2.4:1 boards (D91), e.g. the 3096 × 1290 LED at 성안교회. Three of the 3:1 originals (S01–S04,
  * 2048 × 682) are cut again at their full height, so only the sides are lost; the four 32:9
  * originals (C01–C04) are too short for that and keep bands on such a board (user's choice,
  * 2026-11-14). Pictures made by scripts/wall-backgrounds.mjs (`board`; keep these numbers equal).
  *
  * - `top`: rows of the scaled original above the theme's own picture (the script's `top`).
  * - `left`: board pixels cut from the left. 778 = the right edge of the original, which keeps
- *   the cross (and the chapel) whole. Star of peace cannot keep the cross with four photos free
- *   of it, so its board leaves the cross out entirely (it ends 33 px before the crossbar) and
- *   keeps the lantern.
+ *   the cross (and the chapel) whole. Star of peace uses its base image instead: its old board
+ *   cut removed the cross entirely, which is no longer acceptable.
  * - `slots`: Bethlehem's board uses its own four places along the rope (where the painted pegs
  *   stood before D115, measured then), because the theme's first place is cut off.
  */
@@ -349,7 +355,6 @@ const BOARD_CUTS: Record<
 > = {
   "peace-wall": { top: 150, left: 778 },
   "snowy-chapel": { top: 100, left: 778 },
-  "star-of-peace": { top: 60, left: 200 },
   bethlehem: {
     top: 100,
     left: 778,
@@ -357,7 +362,7 @@ const BOARD_CUTS: Record<
       { x: 1092, tilt: -0.5 },
       { x: 1752, tilt: 0.4 },
       { x: 2424, tilt: -0.3 },
-      { x: 3088, tilt: 0.5 },
+      { x: 2960, tilt: 0.5 },
     ],
   },
 };
