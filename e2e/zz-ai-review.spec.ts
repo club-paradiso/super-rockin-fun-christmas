@@ -232,6 +232,23 @@ test("auto mode: the emergency switch takes AI-approved photos off the wall, and
   await expect(staff.getByTestId("ai-mode-message")).toContainText("AI 검수를 껐어요");
   await staff.goto("/admin/settings");
   await expect(staff.getByTestId("ai-switch-state")).toHaveText("꺼짐 · 즉시 게시");
+  const directBooth = await browser.newPage();
+  await enrollKiosk(directBooth);
+  await shootAllWithMock(directBooth);
+  await toConsent(directBooth);
+  const directUrl = await answerForQr(directBooth, "yes");
+  await expect
+    .poll(async () => (await photoForToken(tokenFromUrl(directUrl)))?.moderationStatus)
+    .toBe("APPROVED");
+  const directPhoto = (await photoForToken(tokenFromUrl(directUrl)))!;
+  await expect
+    .poll(async () => {
+      const response = await wall.request.get("/api/wall/feed");
+      const data = (await response.json()) as { photos: { id: string }[] };
+      return data.photos.some((p) => p.id === directPhoto.id);
+    })
+    .toBe(true);
+  await directBooth.close();
   await staff.getByTestId("manual-mode-toggle").click();
   await expect(staff.getByTestId("ai-switch-state")).toHaveText("꺼짐 · 수동 검수");
   await staff.close();
