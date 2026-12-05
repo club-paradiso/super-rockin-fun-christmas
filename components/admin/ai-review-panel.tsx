@@ -106,10 +106,20 @@ export function AiReviewPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-backdrop p-3">
         <div>
           <p className="text-lg font-bold" data-testid="ai-switch-state">
-            {auto ? (ai.configured ? "켜짐" : "켜짐 · 서비스 확인 불가") : direct ? "꺼짐 · 즉시 게시" : "꺼짐 · 수동 검수"}
+            {auto
+              ? ai.configured
+                ? "켜짐"
+                : "켜짐 · 서비스 확인 불가"
+              : direct
+                ? "꺼짐 · 즉시 게시"
+                : "꺼짐 · 수동 검수"}
           </p>
           <p className="text-sm text-ink/75">
-            {auto ? "안전한 사진 자동 승인" : direct ? "새 현장 사진은 동의 즉시 게시" : "스태프 직접 승인"}
+            {auto
+              ? "안전한 사진 자동 승인"
+              : direct
+                ? "새 현장 사진은 동의 즉시 게시"
+                : "스태프 직접 승인"}
           </p>
         </div>
         <button
@@ -280,9 +290,7 @@ export function AiReviewPanel({
           </p>
         ) : (
           <>
-            <p>
-              켜면 미디어월에 동의한 사진의 작은 사본이 외부 AI 서비스로 전송돼요.
-            </p>
+            <p>켜면 미디어월에 동의한 사진의 작은 사본이 외부 AI 서비스로 전송돼요.</p>
             <p className="mt-2">
               AI는 틀릴 수 있어요. 켠 뒤에도 미디어월을 지켜보고, 이상한 사진은 바로 숨겨 주세요.
             </p>
