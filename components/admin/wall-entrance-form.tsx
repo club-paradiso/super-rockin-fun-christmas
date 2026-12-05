@@ -8,7 +8,7 @@ import {
   ENTRANCE_INFO,
   type EntranceEffect,
 } from "@/config/wall-entrance";
-import type { WallEntrance } from "@/lib/wall/entrance";
+import { entranceProblem, normalizeEntrance, type WallEntrance } from "@/lib/wall/entrance";
 import { errorText, postJson } from "./api";
 
 const same = (a: readonly string[], b: readonly string[]) =>
@@ -16,6 +16,34 @@ const same = (a: readonly string[], b: readonly string[]) =>
 /** Kept in the catalogue's order, whatever order they were ticked in. */
 const ordered = (list: readonly EntranceEffect[]) =>
   ENTRANCE_EFFECTS.filter((e) => list.includes(e));
+
+type SettingsResponse = { settings?: { wallLook?: { entrance?: unknown } } };
+
+function confirmedEntrance(data: SettingsResponse | null, wanted: WallEntrance) {
+  const raw = data?.settings?.wallLook?.entrance;
+  if (entranceProblem(raw)) return null;
+  const actual = normalizeEntrance(raw);
+  return same(actual.default, wanted.default) &&
+    Object.entries(wanted.cards).every(([id, effects]) => same(actual.cards[id] ?? [], effects))
+    ? actual
+    : null;
+}
+
+async function readEntrance(wanted: WallEntrance) {
+  try {
+    const response = await fetch("/api/admin/settings", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!response.ok) return { checked: false, saved: null };
+    const data = (await response.json()) as SettingsResponse;
+    if (entranceProblem(data?.settings?.wallLook?.entrance))
+      return { checked: false, saved: null };
+    return { checked: true, saved: confirmedEntrance(data, wanted) };
+  } catch {
+    return { checked: false, saved: null };
+  }
+}
 
 /**
  * 「등장 효과」 (D133, lib/wall/entrance.ts): how a photo that has just been approved, or that
@@ -33,7 +61,8 @@ export function WallEntranceForm({
   cards: { id: string; label: string }[];
 }) {
   const router = useRouter();
-  const saved = (id: string) => entrance.cards[id] ?? entrance.default;
+  const [baseline, setBaseline] = useState(entrance);
+  const saved = (id: string) => baseline.cards[id] ?? baseline.default;
   const [fallback, setFallback] = useState<EntranceEffect[]>(entrance.default);
   const [byCard, setByCard] = useState<Record<string, EntranceEffect[]>>(
     Object.fromEntries(cards.map((c) => [c.id, saved(c.id)])),
@@ -53,7 +82,7 @@ export function WallEntranceForm({
       id: "default",
       label: "그 밖의 사진 (예전 틀 등)",
       value: fallback,
-      was: entrance.default,
+      was: baseline.default,
       set: setFallback,
     },
   ];
@@ -63,17 +92,31 @@ export function WallEntranceForm({
   async function save() {
     setBusy(true);
     setMessage(null);
-    // Templates this form does not list (older ones) keep what was saved for them.
-    const res = await postJson("/api/admin/settings", {
-      wallEntrance: { default: fallback, cards: { ...entrance.cards, ...byCard } },
+    // Keep older templates. A lost response does not prove the write failed.
+    const wanted: WallEntrance = {
+      default: fallback,
+      cards: { ...baseline.cards, ...byCard },
+    };
+    const res = await postJson<SettingsResponse>("/api/admin/settings", {
+      wallEntrance: wanted,
     });
+    let actual = res.ok ? confirmedEntrance(res.data, wanted) : null;
+    let failure = res.ok ? "저장 결과를 확인할 수 없어요." : errorText(res.error);
+    if (!actual && (res.ok || (!res.ok && (res.status === 0 || res.status >= 500)))) {
+      const readback = await readEntrance(wanted);
+      actual = readback.saved;
+      failure = readback.checked
+        ? "서버에서 변경값이 확인되지 않았어요. 선택한 값은 그대로 있어요. 다시 저장해 주세요."
+        : "저장 여부를 확인할 수 없어요. 연결을 확인한 뒤 다시 저장해 주세요.";
+    }
     setBusy(false);
-    setMessage(
-      res.ok
-        ? { ok: true, text: "저장했어요. 다음에 올라가는 사진부터 이 효과로 나와요." }
-        : { ok: false, text: errorText(res.error) },
-    );
-    router.refresh();
+    if (actual) {
+      setBaseline(actual);
+      setMessage({ ok: true, text: "저장했어요. 다음에 올라가는 사진부터 이 효과로 나와요." });
+      router.refresh();
+    } else {
+      setMessage({ ok: false, text: failure });
+    }
   }
 
   function reset() {
@@ -107,6 +150,7 @@ export function WallEntranceForm({
         {rows.map((row) => (
           <fieldset
             key={row.id}
+            disabled={busy}
             className="flex flex-col gap-2 rounded-2xl bg-backdrop p-3"
             data-testid={`wall-entrance-${row.id}`}
             data-effects={row.value.join(",")}
