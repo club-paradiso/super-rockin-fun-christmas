@@ -181,6 +181,13 @@ export interface Recut {
   slots?: readonly { x: number; tilt: number }[];
   /** The logo's top in the variant. Default: the same point of the picture as in the theme. */
   wordmarkY?: number;
+  /** The logo's centre in the variant. Default: the same point of the picture as in the theme. */
+  wordmarkX?: number;
+  /**
+   * Widest box for a photo that is not a strip, in this cut. Default: the theme's. A cut that
+   * hangs its photos closer together (to keep them all beside a cross) gives a smaller one.
+   */
+  wideMax?: number;
 }
 
 /**
@@ -194,7 +201,8 @@ export function recutTheme(theme: WallTheme, cut: Recut): WallThemeLook {
   const { scale, left, top } = cut;
   const x = (v: number) => scale * v - left;
   const y = (v: number) => scale * (v + top);
-  const half = Math.max(theme.wideMax, PHONE_CARD.width, theme.scene.strip.width) / 2;
+  const wideMax = cut.wideMax ?? theme.wideMax;
+  const half = Math.max(wideMax, PHONE_CARD.width, theme.scene.strip.width) / 2;
   const slots = (cut.slots ?? theme.scene.slots)
     .map((s) => ({ x: Math.round(x(s.x)), tilt: s.tilt }))
     .filter((s) => s.x - half > 0 && s.x + half < cut.width);
@@ -229,10 +237,10 @@ export function recutTheme(theme: WallTheme, cut: Recut): WallThemeLook {
       x1: Math.max(0, x(theme.rope.x1)),
       x2: Math.min(cut.width, x(theme.rope.x2)),
     },
-    wideMax: theme.wideMax,
+    wideMax,
     wordmark: theme.wordmark && {
       ...theme.wordmark,
-      x: Math.round(x(theme.wordmark.x)),
+      x: Math.round(cut.wordmarkX ?? x(theme.wordmark.x)),
       y: Math.round(cut.wordmarkY ?? y(theme.wordmark.y)),
     },
     emptyTextY: Math.round(y(theme.emptyTextY)),

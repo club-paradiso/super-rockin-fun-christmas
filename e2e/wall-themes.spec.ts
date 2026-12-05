@@ -585,17 +585,11 @@ for (const theme of WALL_THEMES) {
   });
 }
 
-// D91 + D110: on a 2.4:1 board (성안교회 3096 × 1290) a theme covers the board: a theme with a
-// board cut may use it, a 32:9 theme is cropped to its photos. Photos stay on screen either way.
-// D123 (2026-11-28, "가급적 많은 사진을 한번에"): a picture with more places than its board cut
-// (peace-wall: five, its cut four) hangs all five, with blurred bands above and below.
-for (const id of [
-  "peace-wall",
-  "snowy-chapel",
-  "star-of-peace",
-  "bethlehem",
-  "sunset-window",
-] as const) {
+// D91 + D110 + D134: on a 2.4:1 board (성안교회 3096 × 1290) every theme covers the board with its
+// own picture and no blurred band (2026-12-05): the 3:1 themes by their board cut, with as many
+// places as their 32:9 picture, the 32:9 themes cropped to their window. Photos, logo and crosses
+// stay on screen.
+for (const id of WALL_THEMES.map((t) => t.id)) {
   test(`board 3096x1290: ${id} covers the board, photos on screen`, async ({ browser }) => {
     test.setTimeout(120_000);
     await look(id);
@@ -626,6 +620,9 @@ for (const id of [
       expect(bg.x + (region.x + region.width) * scale).toBeLessThanOrEqual(size.width + 1);
       expect(bg.y + (region.y + region.height) * scale).toBeLessThanOrEqual(size.height + 1);
     }
+    expect(plan.coverage, id).toBeCloseTo(1, 3);
+    expect(plan.slotIndexes.length, id).toBe(getWallTheme(id).scene.slots.length);
+    await expect(page.getByTestId("wall-ambient")).toHaveCount(0);
     const cutPlaces = Math.max(
       ...themeCuts(getWallTheme(id)).map((c) => c.theme.scene.slots.length),
     );

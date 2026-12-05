@@ -65,7 +65,10 @@ describe.each(LOOKS)("wall theme %s", (_id, theme, isCut) => {
   };
 
   it("has a 3840 × 1080 picture (3096 × 1290 for a board cut), a preview and its clip, all bundled", async () => {
-    expect([theme.scene.width, theme.scene.height]).toEqual(isCut ? [3096, 1290] : [3840, 1080]);
+    // A cut is either a new picture for the board (3096 × 1290) or the theme's own picture with
+    // its tag at another place (the 32:9 pictures on a board, 2026-12-05).
+    const recut = isCut && theme.background.includes(".board.");
+    expect([theme.scene.width, theme.scene.height]).toEqual(recut ? [3096, 1290] : [3840, 1080]);
     const bg = await sharp(file(theme.background)).metadata();
     expect([bg.width, bg.height]).toEqual([theme.scene.width, theme.scene.height]);
     // The 2× picture for screens that enlarge the scene: the same picture at twice the pixels.
@@ -278,20 +281,45 @@ describe("the wall logo (D117)", () => {
 
 describe("a theme cut for the screen's shape (D91)", () => {
   const board = (id: string) => getWallTheme(id).variants?.[0];
-  const S = ["peace-wall", "snowy-chapel", "bethlehem"];
+  const S = ["peace-wall", "snowy-chapel", "star-of-peace", "bethlehem"];
+  /** 32:9 pictures whose tag hangs elsewhere on a board (same picture). */
+  const TAG = ["festive-lights", "winter-sea"];
 
-  it("three 3:1 themes have a board cut; the cross-less star-of-peace cut is retired", () => {
-    for (const t of WALL_THEMES)
-      expect(t.variants?.length ?? 0, t.id).toBe(S.includes(t.id) ? 1 : 0);
+  it("the four 3:1 themes have a board cut; two 32:9 themes a board look of the same picture", () => {
+    for (const t of WALL_THEMES) {
+      expect(t.variants?.length ?? 0, t.id).toBe(S.includes(t.id) || TAG.includes(t.id) ? 1 : 0);
+      if (!TAG.includes(t.id)) continue;
+      const look = t.variants![0]!;
+      expect(look.background).toBe(t.background);
+      expect(look.background2x).toBe(t.background2x);
+      expect(look.scene).toEqual({ ...t.scene, slots: look.scene.slots });
+      expect(look.scene.slots).toEqual(t.scene.slots);
+      expect(look.wordmark).toEqual({ ...t.wordmark!, x: look.wordmark!.x });
+      expect(look.wordmark!.x).not.toBe(t.wordmark!.x);
+    }
   });
 
-  it("a 3096 × 1290 board gets the board cut; the 32:9 themes keep their picture (with bands)", () => {
+  it("a board cut hangs as many photos as the theme's own picture, and keeps its cross", () => {
+    for (const id of S) {
+      const t = getWallTheme(id);
+      const cut = board(id)!;
+      expect(cut.scene.slots, id).toHaveLength(t.scene.slots.length);
+      expect(cut.protectedScenery?.length, id).toBe(t.protectedScenery!.length);
+      // The cross column reaches the board's right edge and is at least 500 px wide: all of it.
+      const cross = cut.protectedScenery![0]!;
+      expect(cross.x + cross.width, id).toBeCloseTo(3096, 0);
+      expect(cross.width, id).toBeGreaterThan(480);
+      expect(cross.height, id).toBe(1290);
+    }
+  });
+
+  it("a 3096 × 1290 board gets the board cut; the 32:9 themes keep their picture", () => {
     for (const t of WALL_THEMES) {
       const fit = fitTheme(t, 3096 / 1290);
       expect(fit.id).toBe(t.id);
       expect(fit.scene.width, t.id).toBe(S.includes(t.id) ? 3096 : t.scene.width);
       if (S.includes(t.id)) expect(fit.background).toBe(`/wall/themes/${t.id}.board.jpg`);
-      else expect(fit).toBe(t);
+      else expect(fit.background).toBe(t.background);
     }
   });
 
@@ -324,6 +352,12 @@ describe("a theme cut for the screen's shape (D91)", () => {
       // Photos keep their size; the logo keeps its size and the same point of the picture.
       expect(cut.scene.strip).toEqual(base.scene.strip);
       expect(cut.wordmark!.size).toBe(base.wordmark!.size);
+      // …except where that point is behind the garland on the board (snowy chapel): there the
+      // board cut names its own place in the clear sky.
+      if (id === "snowy-chapel") {
+        expect([cut.wordmark!.x, cut.wordmark!.y]).toEqual([1200, 160]);
+        continue;
+      }
       expect(cut.wordmark!.x).toBeCloseTo(k * base.wordmark!.x - left, -0.5);
       expect(cut.wordmark!.y).toBeCloseTo(k * (base.wordmark!.y + top), -0.5);
     }

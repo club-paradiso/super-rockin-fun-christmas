@@ -329,17 +329,24 @@ const BASE_THEMES: readonly WallTheme[] = [
 ];
 
 /**
- * 2.4:1 boards (D91), e.g. the 3096 × 1290 LED at 성안교회. Three of the 3:1 originals (S01–S04,
- * 2048 × 682) are cut again at their full height, so only the sides are lost; the four 32:9
- * originals (C01–C04) are too short for that and keep bands on such a board (user's choice,
- * 2026-11-14). Pictures made by scripts/wall-backgrounds.mjs (`board`; keep these numbers equal).
+ * 2.4:1 boards (D91), e.g. the 3096 × 1290 LED at 성안교회. Every theme fills such a board with
+ * its own picture and no band (2026-12-05, a user request: one continuous space, not a picture
+ * laid over a blurred copy of itself), each in the way its picture allows:
  *
- * - `top`: rows of the scaled original above the theme's own picture (the script's `top`).
- * - `left`: board pixels cut from the left. 778 = the right edge of the original, which keeps
- *   the cross (and the chapel) whole. Star of peace uses its base image instead: its old board
- *   cut removed the cross entirely, which is no longer acceptable.
- * - `slots`: Bethlehem's board uses its own four places along the rope (where the painted pegs
- *   stood before D115, measured then), because the theme's first place is cut off.
+ * - The four 3:1 originals (S01–S04, 2048 × 682) are cut again at their full height, so only the
+ *   left side is lost. Pictures made by scripts/wall-backgrounds.mjs (`board`; keep the numbers
+ *   equal). `top`: rows of the scaled original above the theme's own picture (the script's `top`).
+ *   `left`: board pixels cut from the left; 778 = the right edge of the original, which keeps the
+ *   cross (and the chapel) whole. Star of peace is cut there too since 2026-12-05: its first board
+ *   cut (left 200) kept the lantern and lost the cross, which is not acceptable (#143).
+ * - `slots` (in the theme's own picture): the board cut's own places along the rope, between the
+ *   left edge and the cross, so it hangs as many photos as the theme does (five, five, four,
+ *   four) and none of them, at full swing, reaches the cross or the chapel's cross. Where they
+ *   hang closer together than in the 32:9 picture, `wideMax` is smaller so neighbours keep apart.
+ * - The four 32:9 originals (C01–C04) have no more height: a board shows the middle 2592 px of
+ *   them, enlarged 1.19×, which is the window itself (`LED_LOOKS`). Two of them carry their paper
+ *   tag far to one side; there the board look hangs the same tag nearer the photos, so that the
+ *   photos and the tag fit the part of the picture a board shows.
  */
 const BOARD = { width: 3096, height: 1290 } as const;
 const ORIGINAL_3x1 = { width: 2048, height: 682 } as const;
@@ -350,11 +357,50 @@ const BOARD_CUTS: Record<
     top: number;
     left: number;
     slots?: readonly { x: number; tilt: number }[];
+    wideMax?: number;
+    /** The logo's place in the board picture, where the theme's own point is not clear there. */
+    wordmarkX?: number;
     wordmarkY?: number;
   }
 > = {
-  "peace-wall": { top: 150, left: 778 },
-  "snowy-chapel": { top: 100, left: 778 },
+  "peace-wall": {
+    top: 150,
+    left: 778,
+    wideMax: 400,
+    slots: [
+      { x: 1118, tilt: -0.9 },
+      { x: 1579, tilt: 0.6 },
+      { x: 2040, tilt: -0.4 },
+      { x: 2501, tilt: 0.8 },
+      { x: 2962, tilt: -0.7 },
+    ],
+  },
+  "snowy-chapel": {
+    top: 100,
+    left: 778,
+    wideMax: 340,
+    // The board shows 100 px more of the garland above: the theme's own point (the sky over the
+    // chapel) is behind its branches there. The clear sky between the two garlands instead.
+    wordmarkX: 1200,
+    wordmarkY: 160,
+    slots: [
+      { x: 1069, tilt: -0.8 },
+      { x: 1450, tilt: 0.7 },
+      { x: 1832, tilt: -0.5 },
+      { x: 2213, tilt: 0.6 },
+      { x: 2595, tilt: -0.6 },
+    ],
+  },
+  "star-of-peace": {
+    top: 60,
+    left: 778,
+    slots: [
+      { x: 1098, tilt: -0.5 },
+      { x: 1713, tilt: 0.4 },
+      { x: 2328, tilt: -0.3 },
+      { x: 2942, tilt: 0.5 },
+    ],
+  },
   bethlehem: {
     top: 100,
     left: 778,
@@ -367,17 +413,41 @@ const BOARD_CUTS: Record<
   },
 };
 
+/**
+ * The 32:9 pictures as a 2.4:1 board shows them: the same picture, with the paper tag at
+ * `wordmarkX` (the picture's own px). The planner takes this look only where it fits better.
+ */
+const LED_LOOKS: Record<string, { wordmarkX: number }> = {
+  // From under the right-hand poinsettia to between it and the middle one.
+  "festive-lights": { wordmarkX: 2600 },
+  // Along the same garland, from its left end to over the first photos.
+  "winter-sea": { wordmarkX: 1300 },
+};
+
 export const WALL_THEMES: readonly WallTheme[] = BASE_THEMES.map((theme) => {
   const cut = BOARD_CUTS[theme.id];
-  if (!cut) return theme;
-  const board = recutTheme(theme, {
-    ...BOARD,
-    ...cut,
-    scale: BOARD_SCALE,
-    background: `/wall/themes/${theme.id}.board.jpg`,
-    background2x: `/wall/themes/${theme.id}.board@2x.jpg`,
+  if (cut) {
+    const board = recutTheme(theme, {
+      ...BOARD,
+      ...cut,
+      scale: BOARD_SCALE,
+      background: `/wall/themes/${theme.id}.board.jpg`,
+      background2x: `/wall/themes/${theme.id}.board@2x.jpg`,
+    });
+    return { ...theme, variants: [board] };
+  }
+  const led = LED_LOOKS[theme.id];
+  if (!led) return theme;
+  const look = recutTheme(theme, {
+    ...CANVAS,
+    scale: 1,
+    left: 0,
+    top: 0,
+    background: theme.background,
+    background2x: theme.background2x,
+    wordmarkX: led.wordmarkX,
   });
-  return { ...theme, variants: [board] };
+  return { ...theme, variants: [{ ...look, liteSlots: theme.liteSlots }] };
 });
 
 /**

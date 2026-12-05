@@ -238,7 +238,13 @@ looks:measure`). `/looks` is the comparison
   on every screen. Nothing hangs a clip over the line elsewhere: every theme uses tape (D115). A screen that
   enlarges the scene gets the theme's `background2x`; low-spec mode never does.
   Never stretch, never zoom past covering the screen, bands only where the photos need them (filled
-  with the blurred picture, `.wall-ambient`). Any new wall look or slot change must keep
+  with the blurred picture, `.wall-ambient`). **A 2.4:1 board gets no band from any theme** (D134,
+  2026-12-05, a user request: one continuous space on the church LED): the four 3:1 themes have a
+  full-height board cut that keeps the cross and hangs as many photos as the theme (`BOARD_CUTS`),
+  two 32:9 themes a board look with their tag nearer the photos (`LED_LOOKS`), and a plan that
+  fills the screen with four photos or more beats one with more photos and bands
+  (`WALL_FIT.fullBleedMinSlots`). A new theme, slot or logo place keeps
+  `tests/unit/wall-fit.test.ts` 「the 2.4:1 LED board」 green; never drop a cross to get there. Any new wall look or slot change must keep
   `tests/unit/wall-fit.test.ts` green. The wall re-plans on resize/fullscreen without a reload.
 - **전체화면 on the wall: one way in, only Escape out** (a user decision, 2026-11-25,
   `lib/wall/fullscreen.ts`, `components/wall/fullscreen-button.tsx`). A browser opened by hand gets
