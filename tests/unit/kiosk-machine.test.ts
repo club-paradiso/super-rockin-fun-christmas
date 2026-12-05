@@ -12,12 +12,15 @@ import { KIOSK_COPY } from "@/lib/kiosk/copy";
 import {
   MAX_CAPTURE_FAILURES,
   canGoBack,
+  imageOfSession,
+  isDeliveryLink,
   isShooting,
   needsCamera,
   capturedCount,
   createInitialState as attractState,
   kioskReducer,
   progressStep,
+  qrOfSession,
   sessionAsksConsent,
   type KioskAction,
   type KioskState,
@@ -556,44 +559,54 @@ describe("handwriting font (film 4컷, polaroid 1컷)", () => {
 
 describe("delivery and consent are independent", () => {
   const toConsent = () => selectAll(toShot(), true);
+  const TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
   const ready = {
     type: "DELIVERY_SUCCEEDED",
-    token: "t",
-    url: "https://x/p/t",
+    sessionId: SESSION,
+    token: TOKEN,
+    url: `https://x/p/${TOKEN}`,
     expiresAt: "2026-12-27T00:00:00Z",
   } as const;
 
   it("the upload runs while the guest answers; declining keeps the link", () => {
-    let s = run(toConsent(), { type: "DELIVERY_STARTED" }, ready);
+    let s = run(toConsent(), { type: "DELIVERY_STARTED", sessionId: SESSION }, ready);
     expect([s.phase, s.delivery.status]).toEqual(["consent", "ready"]);
     s = run(s, { type: "SET_CONSENT", consent: "no" });
     expect(s.phase).toBe("delivery");
     expect(s.consent).toBe("no");
-    expect(s.delivery).toMatchObject({ status: "ready", token: "t" });
+    expect(s.delivery).toMatchObject({ status: "ready", token: TOKEN });
     s = run(s, { type: "SET_CONSENT", consent: "yes" });
     expect(s.consent).toBe("no"); // answered once; the QR screen cannot change it
   });
 
   it("the QR may arrive after the answer", () => {
-    let s = run(toConsent(), { type: "DELIVERY_STARTED" }, { type: "SET_CONSENT", consent: "yes" });
+    let s = run(
+      toConsent(),
+      { type: "DELIVERY_STARTED", sessionId: SESSION },
+      { type: "SET_CONSENT", consent: "yes" },
+    );
     expect([s.phase, s.delivery.status]).toEqual(["delivery", "uploading"]);
     s = run(s, ready);
     expect(s.delivery.status).toBe("ready");
   });
 
   it("hub + cloud: QR pending → link arrives → ready; pending never replaces a ready QR", () => {
-    let s = run(toConsent(), { type: "DELIVERY_STARTED" }, { type: "DELIVERY_QR_PENDING" });
+    let s = run(
+      toConsent(),
+      { type: "DELIVERY_STARTED", sessionId: SESSION },
+      { type: "DELIVERY_QR_PENDING", sessionId: SESSION },
+    );
     expect(s.delivery).toEqual({ status: "qr-pending" });
     s = run(s, ready);
-    expect(s.delivery).toMatchObject({ status: "ready", url: "https://x/p/t" });
-    s = run(s, { type: "DELIVERY_QR_PENDING" });
+    expect(s.delivery).toMatchObject({ status: "ready", url: `https://x/p/${TOKEN}` });
+    s = run(s, { type: "DELIVERY_QR_PENDING", sessionId: SESSION });
     expect(s.delivery.status).toBe("ready");
   });
 
   it("offline: the photo waits on the device and the guest still answers", () => {
     const s = run(
       toConsent(),
-      { type: "DELIVERY_QUEUED", reason: "network" },
+      { type: "DELIVERY_QUEUED", sessionId: SESSION, reason: "network" },
       { type: "SET_CONSENT", consent: "yes" },
     );
     expect([s.phase, s.consent, s.delivery.status]).toEqual(["delivery", "yes", "queued"]);
@@ -602,7 +615,122 @@ describe("delivery and consent are independent", () => {
   it("ignores delivery events before the photos are chosen", () => {
     const select = run(toShot());
     expect(run(select, ready)).toBe(select);
-    expect(run(select, { type: "DELIVERY_STARTED" })).toBe(select);
+    expect(run(select, { type: "DELIVERY_STARTED", sessionId: SESSION })).toBe(select);
+  });
+});
+
+describe("a delivery answer is taken only for the session on screen", () => {
+  const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const TOKEN_A = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const TOKEN_B = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+  const link = (sessionId: string, token: string) =>
+    ({
+      type: "DELIVERY_SUCCEEDED",
+      sessionId,
+      token,
+      url: `https://booth.example/p/${token}`,
+      expiresAt: "2026-12-27T00:00:00Z",
+    }) as const;
+  /** A guest of session `id` on the wall question, the upload under way. */
+  const waiting = (id: string, from: S = cover()): S => {
+    let s = run(from, { type: "RESET" }, { type: "OPEN", sessionId: id });
+    s = run(s, { type: "CONFIRM_PICK", random: 0 });
+    if (s.phase === "options") s = run(s, { type: "CONFIRM_OPTIONS", random: 0 });
+    s = shootAll(run(s, { type: "CAMERA_READY" }));
+    return run(
+      s,
+      { type: "CONFIRM_SELECTION", askConsent: true },
+      { type: "DELIVERY_STARTED", sessionId: id },
+    );
+  };
+
+  it("A's late answer during B's session changes nothing: B never gets A's link", () => {
+    const b = waiting(B, waiting(A));
+    expect([b.sessionId, b.delivery.status]).toEqual([B, "uploading"]);
+    // Every kind of answer about A, in any phase B can be in.
+    for (const state of [b, run(b, { type: "SET_CONSENT", consent: "yes" })]) {
+      expect(run(state, link(A, TOKEN_A))).toBe(state);
+      expect(run(state, { type: "DELIVERY_QR_PENDING", sessionId: A })).toBe(state);
+      expect(run(state, { type: "DELIVERY_QUEUED", sessionId: A, reason: "network" })).toBe(state);
+      expect(run(state, { type: "DELIVERY_FAILED", sessionId: A, message: "x" })).toBe(state);
+      expect(run(state, { type: "DELIVERY_STARTED", sessionId: A })).toBe(state);
+    }
+    const done = run(b, link(B, TOKEN_B));
+    expect(done.delivery).toMatchObject({ status: "ready", sessionId: B, token: TOKEN_B });
+    // And once B's QR is up, A's answer still cannot replace it.
+    expect(run(done, link(A, TOKEN_A))).toBe(done);
+  });
+
+  it("answers out of order: only the current session's is kept, whichever comes first", () => {
+    const b = waiting(B, waiting(A));
+    const aThenB = run(b, link(A, TOKEN_A), link(B, TOKEN_B));
+    const bThenA = run(b, link(B, TOKEN_B), link(A, TOKEN_A));
+    expect(aThenB.delivery).toEqual(bThenA.delivery);
+    expect(aThenB.delivery).toMatchObject({ sessionId: B, token: TOKEN_B });
+  });
+
+  it("an answer that arrives on the cover, or with no session id, is dropped", () => {
+    const cover = run(waiting(A), { type: "RESET" });
+    expect(cover.phase).toBe("attract");
+    expect(run(cover, link(A, TOKEN_A))).toBe(cover);
+    expect(run(cover, link("", TOKEN_A))).toBe(cover);
+    const a = waiting(A);
+    expect(run(a, link("", TOKEN_A))).toBe(a);
+  });
+
+  it("a reset leaves no link behind for the next guest", () => {
+    const a = run(waiting(A), link(A, TOKEN_A));
+    expect(a.delivery.status).toBe("ready");
+    const b = run(a, { type: "RESET" }, { type: "OPEN", sessionId: B });
+    expect(b.delivery).toEqual({ status: "idle" });
+    expect(JSON.stringify(b)).not.toContain(TOKEN_A);
+  });
+
+  it("only a link that is this token's own page address draws a QR", () => {
+    const a = waiting(A);
+    const good = link(A, TOKEN_A);
+    expect(isDeliveryLink(good)).toBe(true);
+    const bad = [
+      { ...good, url: `https://booth.example/p/${TOKEN_B}` }, // token and URL disagree
+      { ...good, url: `https://booth.example/p/${TOKEN_A}/image` },
+      { ...good, url: `https://booth.example/p/${TOKEN_A}?x=1` },
+      { ...good, url: `/p/${TOKEN_A}` }, // not absolute
+      { ...good, url: "javascript:alert(1)" },
+      { ...good, token: "short" },
+      { ...good, token: undefined as unknown as string },
+      { ...good, expiresAt: "soon" },
+    ];
+    for (const action of bad) {
+      expect(isDeliveryLink(action)).toBe(false);
+      expect(run(a, action)).toBe(a);
+    }
+    // A hub's QR points at its cloud: another origin is fine, the path is what must match.
+    expect(isDeliveryLink({ ...good, url: `http://192.168.0.10:3000/p/${TOKEN_A}` })).toBe(true);
+  });
+
+  it("the print and the QR are handed to their own session only", () => {
+    const print = { sessionId: A, frameId: "film4-cream" };
+    expect(imageOfSession(print, A)).toBe(print);
+    expect(imageOfSession(print, B)).toBeNull();
+    expect(imageOfSession(print, "")).toBeNull();
+    expect(imageOfSession({ ...print, sessionId: "" }, "")).toBeNull();
+    expect(imageOfSession(null, A)).toBeNull();
+
+    const a = run(waiting(A), link(A, TOKEN_A));
+    const url = `https://booth.example/p/${TOKEN_A}`;
+    const qr = { sessionId: A, url, svg: "<svg>A</svg>" };
+    expect(qrOfSession(qr, a.sessionId, a.delivery)).toBe("<svg>A</svg>");
+    // Drawn for another session, or from another address, or before the link is in the state.
+    expect(qrOfSession({ ...qr, sessionId: B }, a.sessionId, a.delivery)).toBeNull();
+    expect(
+      qrOfSession({ ...qr, url: `https://booth.example/p/${TOKEN_B}` }, a.sessionId, a.delivery),
+    ).toBeNull();
+    expect(qrOfSession(qr, A, { status: "uploading" })).toBeNull();
+    // A's QR left in memory can never be B's, even when B's own link is ready.
+    const b = run(waiting(B, a), link(B, TOKEN_B));
+    expect(qrOfSession(qr, b.sessionId, b.delivery)).toBeNull();
+    expect(qrOfSession(null, b.sessionId, b.delivery)).toBeNull();
   });
 });
 
@@ -683,7 +811,13 @@ describe("reset", () => {
   it("clears the previous session entirely", () => {
     const done = run(
       selectAll(toShotWith("film", [{ type: "SET_OPTION", key: "color", value: "red" }]), true),
-      { type: "DELIVERY_SUCCEEDED", token: "t", url: "u", expiresAt: "e" },
+      {
+        type: "DELIVERY_SUCCEEDED",
+        sessionId: SESSION,
+        token: "AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+        url: "https://x/p/AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+        expiresAt: "2026-12-27T00:00:00Z",
+      },
       { type: "SET_CONSENT", consent: "yes" },
     );
     expect(done.frameId).toBe("film4-red");

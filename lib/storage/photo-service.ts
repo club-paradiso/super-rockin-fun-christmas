@@ -96,6 +96,19 @@ export class DuplicateSessionError extends Error {
   }
 }
 
+/**
+ * A session id came back with a different picture than the one stored under it. A retry of one
+ * upload always carries the same bytes (the kiosk keeps the finished JPEG and resends that), so
+ * this is never a retry: two pictures are claiming one session. The stored photo and its link are
+ * left exactly as they are, and the newcomer is refused.
+ */
+export class SessionContentMismatchError extends DuplicateSessionError {
+  constructor() {
+    super();
+    this.message = "Session already holds a different picture";
+  }
+}
+
 export interface PurgeResult {
   examined: number;
   deleted: number;
@@ -214,7 +227,7 @@ export class PhotoService {
 
   async put(input: PutPhotoInput): Promise<PutPhotoResult> {
     const existing = await this.backend.photos.findBySessionId(input.sessionId);
-    if (existing) return this.reissue(existing, input.kioskId);
+    if (existing) return this.reissue(existing, input);
 
     const created = this.now();
     const id = randomUUID();
@@ -266,14 +279,21 @@ export class PhotoService {
       await this.removeObjects(row).catch(() => undefined);
       const winner = await this.backend.photos.findBySessionId(input.sessionId);
       if (!winner) throw new Error("Session conflict but no row found");
-      return this.reissue(winner, input.kioskId);
+      return this.reissue(winner, input);
     }
     return { token, photo: toGuestPhoto(row), duplicate: false };
   }
 
-  private async reissue(row: PhotoRow, kioskId: string | null): Promise<PutPhotoResult> {
+  /**
+   * The session is already stored: a new link to THAT photo, and only when the upload is a
+   * repeat of it. Same kiosk, still active, and the very same picture, byte for byte. The
+   * incoming bytes are never stored; if they differ the call is refused and nothing changes
+   * (no new link, the existing one keeps working).
+   */
+  private async reissue(row: PhotoRow, input: PutPhotoInput): Promise<PutPhotoResult> {
     const active = !isGone(row) && new Date(row.tokenExpiresAt) > this.now();
-    if (row.kioskId !== kioskId || !active) throw new DuplicateSessionError();
+    if (row.kioskId !== input.kioskId || !active) throw new DuplicateSessionError();
+    if (!(await this.holdsSamePicture(row, input))) throw new SessionContentMismatchError();
     const token = newToken();
     const updated = await this.backend.photos.update(row.id, {
       tokenHash: hashToken(token),
@@ -281,6 +301,15 @@ export class PhotoService {
     });
     if (!updated) throw new DuplicateSessionError();
     return { token, photo: toGuestPhoto(updated), duplicate: true };
+  }
+
+  /** Whether the stored object of `row` is exactly the picture in `input`. */
+  private async holdsSamePicture(row: PhotoRow, input: PutPhotoInput): Promise<boolean> {
+    if (row.mime !== input.mime || row.bytes !== input.data.byteLength) return false;
+    const stored = await this.backend.objects.get(row.objectPath);
+    // No object to compare with: it cannot be confirmed, so it is not confirmed.
+    if (!stored || stored.byteLength !== input.data.byteLength) return false;
+    return Buffer.from(stored).equals(Buffer.from(input.data));
   }
 
   // ── phone upload (D66) ───────────────────────────────────────────────────────────────────

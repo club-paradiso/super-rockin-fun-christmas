@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isKnownFrameId } from "@/config/frames";
 import { getCloudSync } from "@/lib/cloud/server";
@@ -13,7 +14,7 @@ import {
   isSameOrigin,
   readBodyLimited,
 } from "@/lib/server/request";
-import { DuplicateSessionError } from "@/lib/storage/photo-service";
+import { DuplicateSessionError, SessionContentMismatchError } from "@/lib/storage/photo-service";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
 import { SESSION_ID_PATTERN } from "@/lib/storage/token";
 import type { PhotoMime } from "@/lib/storage/types";
@@ -62,11 +63,27 @@ export const POST = route("upload", async (request: Request) => {
     return jsonError(400, "body is not a valid image of the declared type");
 
   const service = getPhotoService();
+  // For following one photo through the logs without naming anyone: the session's first eight
+  // characters (the code staff read on the booth) and a short print of the picture's bytes.
+  // Neither opens anything: links are made from the token, which is never logged.
+  const trace = {
+    session: sessionId.slice(0, 8),
+    print: createHash("sha256").update(data).digest("hex").slice(0, 12),
+  };
   let result;
   try {
     result = await service.put({ sessionId, kioskId: auth.kioskId, frameId, mime, data });
   } catch (err) {
-    if (err instanceof DuplicateSessionError) return jsonError(409, "session already closed");
+    if (err instanceof SessionContentMismatchError) {
+      // Two different pictures under one session id. The stored one keeps its link; this one
+      // is refused. It should never happen: say so loudly.
+      logEvent("upload_session_mismatch", { kioskId: auth.kioskId, ...trace }, "error");
+      return jsonError(409, "session holds a different picture");
+    }
+    if (err instanceof DuplicateSessionError) {
+      logEvent("upload_session_closed", { kioskId: auth.kioskId, ...trace }, "warn");
+      return jsonError(409, "session already closed");
+    }
     logEvent(
       "upload_storage_failed",
       { kioskId: auth.kioskId, message: (err as Error).message },
@@ -78,6 +95,7 @@ export const POST = route("upload", async (request: Request) => {
   logEvent("upload_ok", {
     kioskId: auth.kioskId,
     photoId: result.photo.id,
+    ...trace,
     bytes: data.byteLength,
     duplicate: result.duplicate,
     queueDepth: Number(request.headers.get("x-queue-depth") ?? 0) || 0,
