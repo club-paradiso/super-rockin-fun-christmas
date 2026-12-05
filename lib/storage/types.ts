@@ -86,6 +86,14 @@ export interface PhotoRow {
   frameId: string;
   mime: PhotoMime;
   bytes: number;
+  /**
+   * SHA-256 (hex) of the stored picture, taken from the very bytes that were stored (D137). It
+   * says which picture this row holds without anyone opening it: a repeat upload is compared
+   * with it, the guest route checks what it read from storage against it, and a reported
+   * picture can be traced to its row. Null for photos stored before it existed: those are
+   * handled as before. Server-only; never sent to guests or to the wall.
+   */
+  contentSha256: string | null;
   /** Location inside the private bucket. Server-only; never sent to guests. */
   objectPath: string;
   /** Small review JPEG for staff, or null until generated. Server-only. */

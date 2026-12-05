@@ -2526,6 +2526,38 @@ in Chromium: the QR on the screen is photographed and decoded, and the bytes dow
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
 
+## D137 · Each photo row keeps the SHA-256 of its picture (2026-12-05)
+
+A user decision, after D135: "which picture does this row hold" could only be answered by opening
+the picture, and the one trace that named a picture (the first 12 characters of its hash) lived
+in the host's logs, which this project's tools cannot read and which do not last.
+
+**Decided.** `photos.content_sha256` (migration `20261205190000_photo_content_hash.sql`,
+nullable, hex-format check, partial index), set by `PhotoService.put` and `putMobile` from the
+bytes they store. Three uses, all on the server:
+
+1. **Repeat uploads** are compared with the hash instead of downloading the stored picture. A
+   repeat comes from a booth whose network just failed, so the saved download matters there. Rows
+   without a hash keep the byte-for-byte comparison.
+2. **The guest route checks what it serves.** `read` hashes the bytes storage returned; if they
+   are not the row's picture the guest gets the same 404 as any unavailable link and the server
+   logs `guest_image_mismatch` (photo id only). A missing picture is something staff can solve
+   with 「QR 다시 보여주기」 or a new shot; another person's picture on a phone is not.
+3. **Tracing.** A picture someone reports can be matched to its row by hashing the file they
+   received, and "do two sessions hold the same picture" is one query.
+
+**Not done, on purpose.** No backfill: it would mean reading every guest's stored picture. The
+existing rows were checked another way and without opening anything (production, read-only,
+2026-12-05, 519 rows): among the photos whose picture is still stored, no two have the same
+size, so no two can have the same content, and storage's own content tags (`eTag`) show no two
+picture objects alike. One pair of rows has the same size: two test photos of 2026-11-14, both
+deleted, their objects gone, so they cannot be compared. The wall and staff thumbnails are
+derived pictures and are not checked. The hash is of the stored file, not of a face or of what
+the picture shows: it is not biometric and cannot recognise a person.
+
+**Order of deployment.** Database first: the insert names the column, so code deployed before
+the migration would fail every upload.
+
 ## D136 · With few photos the wall is composed from its middle, and is never emptied for nobody (2026-12-05)
 
 The user asked for a wall that is not clustered at the left, does not always fill from the left,

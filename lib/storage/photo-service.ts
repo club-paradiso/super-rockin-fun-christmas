@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { KIOSK_CONFIG } from "@/config/kiosk";
 import {
   isMobileFrameId,
@@ -88,7 +88,9 @@ export interface PutPhotoResult {
 
 export type ResolveResult =
   | { ok: true; row: PhotoRow }
-  | { ok: false; reason: "unknown" | "expired" | "deleted" | "malformed" };
+  | { ok: false; reason: "unknown" | "expired" | "deleted" | "malformed" }
+  /** `read` only: storage gave back bytes that are not the picture the row was stored with. */
+  | { ok: false; reason: "mismatch"; photoId: string };
 
 export class DuplicateSessionError extends Error {
   constructor() {
@@ -170,6 +172,9 @@ export type RotateResult =
   | { ok: false; reason: "not_found" | "deleted" | "retention_passed" };
 
 const ext = (mime: PhotoMime) => (mime === "image/png" ? "png" : "jpg");
+
+/** SHA-256 (hex) of a picture's bytes: what `PhotoRow.contentSha256` holds (D137). */
+export const contentHash = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
 export function toGuestPhoto(row: PhotoRow): GuestPhoto {
   return {
@@ -256,6 +261,7 @@ export class PhotoService {
       frameId: input.frameId,
       mime: input.mime,
       bytes: input.data.byteLength,
+      contentSha256: contentHash(input.data),
       objectPath,
       thumbPath,
       tokenHash: hashToken(token),
@@ -303,9 +309,15 @@ export class PhotoService {
     return { token, photo: toGuestPhoto(updated), duplicate: true };
   }
 
-  /** Whether the stored object of `row` is exactly the picture in `input`. */
+  /**
+   * Whether `row` holds exactly the picture in `input`. A row that carries the picture's hash
+   * (D137) is compared with that, with no trip to storage: a repeat comes from a booth on a weak
+   * network, which is when a second download would hurt. A row from before the hash is compared
+   * byte for byte with the stored object, as it always was.
+   */
   private async holdsSamePicture(row: PhotoRow, input: PutPhotoInput): Promise<boolean> {
     if (row.mime !== input.mime || row.bytes !== input.data.byteLength) return false;
+    if (row.contentSha256) return row.contentSha256 === contentHash(input.data);
     const stored = await this.backend.objects.get(row.objectPath);
     // No object to compare with: it cannot be confirmed, so it is not confirmed.
     if (!stored || stored.byteLength !== input.data.byteLength) return false;
@@ -351,6 +363,7 @@ export class PhotoService {
       frameId,
       mime: "image/jpeg",
       bytes: input.data.byteLength,
+      contentSha256: contentHash(input.data),
       objectPath,
       thumbPath,
       // No download link for a phone photo: a random token nobody ever sees, already expired.
@@ -560,6 +573,11 @@ export class PhotoService {
     if (!found.ok) return found;
     const data = await this.backend.objects.get(found.row.objectPath);
     if (!data) return { ok: false, reason: "deleted" };
+    // What storage gave back must be the picture this row was stored with (D137). Anything else
+    // is not this guest's photo as far as the server can tell, so it is not sent: a missing
+    // picture is a problem staff can solve, another picture on a guest's phone is not.
+    if (found.row.contentSha256 && found.row.contentSha256 !== contentHash(data))
+      return { ok: false, reason: "mismatch", photoId: found.row.id };
     return { photo: toGuestPhoto(found.row), data };
   }
 

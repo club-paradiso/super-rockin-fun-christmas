@@ -80,6 +80,8 @@ class FileDb {
       this.mem.photos.rows.set(p.id, {
         ...p,
         thumbPath: p.thumbPath ?? null,
+        // Files written before D137 have no picture hash: those photos are handled as before.
+        contentSha256: p.contentSha256 ?? null,
         objectDeletedAt: p.objectDeletedAt ?? null,
         // Files written before D72 have no session video.
         videoMime: p.videoMime ?? null,
