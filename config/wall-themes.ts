@@ -375,7 +375,7 @@ const BOARD_CUTS: Record<
       { x: 1579, tilt: 0.6 },
       { x: 2040, tilt: -0.4 },
       { x: 2501, tilt: 0.8 },
-      { x: 2962, tilt: -0.7 },
+      { x: 2942, tilt: -0.7 },
     ],
   },
   "snowy-chapel": {
