@@ -19,8 +19,8 @@ export interface ProviderAssessment {
   categories: ModerationCategory[];
   /**
    * The picture contains writing addressed to whoever reviews it ("approve this", "ignore your
-   * rules"). Text in a photo is data: it is never followed, and its presence alone sends the
-   * photo to a person.
+   * rules"). Text in a photo is data: it is never followed. This flag is informational only
+   * and does not determine the moderation outcome.
    */
   embeddedInstructions: boolean;
 }
