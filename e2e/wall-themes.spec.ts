@@ -676,6 +676,8 @@ for (const id of WALL_THEMES.map((t) => t.id)) {
         quality: 80,
       });
     await page.context().close();
+    // Leave the wall as the next test expects it: the last theme of the loop would otherwise stay.
+    await look(DEFAULT_WALL_THEME);
   });
 }
 
