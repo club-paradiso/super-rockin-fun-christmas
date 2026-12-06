@@ -3,6 +3,8 @@ import { ANALYTICS_CONFIG } from "@/config/analytics";
 import { DICTIONARY_VERSION, METRICS } from "@/lib/analytics/dictionary";
 import { DATASETS, parseQuery, runQuery, type DatasetId } from "@/lib/analytics/explorer";
 import { insights } from "@/lib/analytics/insights";
+import { READING } from "@/lib/analytics/dictionary";
+import { KPI_GROUPS, headline, healthLines } from "@/lib/analytics/summary";
 import { parseRangeParams, readAnalytics, type Query } from "@/lib/analytics/read";
 import { analyticsHealth } from "@/lib/analytics/server";
 import { EVENT_SPECS, EVENT_TYPES } from "@/lib/analytics/taxonomy";
@@ -12,8 +14,11 @@ import { requireStaff } from "@/lib/staff-auth/page";
 import { STATUS_LABEL } from "@/components/admin/labels";
 import {
   Bars,
+  CompareDelta,
   Definition,
-  Delta,
+  HealthBadge,
+  HowToRead,
+  Question,
   DistTable,
   Empty,
   Heatmap,
@@ -39,6 +44,7 @@ export const dynamic = "force-dynamic";
 const VIEWS = [
   ["overview", "종합 현황"],
   ["usage", "이용 현황"],
+  ["capacity", "처리 능력"],
   ["journey", "사용자 행동"],
   ["creative", "프레임 · 디자인"],
   ["wall", "미디어월"],
@@ -168,6 +174,8 @@ function Body({
       return <Overview r={r} q={q} />;
     case "usage":
       return <Usage r={r} />;
+    case "capacity":
+      return <Capacity r={r} />;
     case "journey":
       return <Journey r={r} />;
     case "creative":
@@ -227,41 +235,126 @@ function Anomalies({ r }: { r: AnalyticsReport }) {
 }
 
 function Overview({ r, q }: { r: AnalyticsReport; q: Query }) {
+  const sentences = headline(r);
+  const health = healthLines(r);
+  const kpi = new Map(r.overview.map((k) => [k.id, k]));
   return (
     <>
       <Anomalies r={r} />
-      <CoverageLine r={r} />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="kpis">
-        {r.overview.map((k) => (
-          <div key={k.id} className="admin-card p-4" data-testid={`kpi-${k.id}`}>
-            <span className="admin-help block">{k.label}</span>
-            <span
-              className="mt-1 block text-[30px] leading-none font-bold tabular-nums"
-              data-testid={`kpi-value-${k.id}`}
+      <HowToRead />
+      <Section
+        title="한눈에 보기"
+        id="headline"
+        note="이 기간을 문장으로 요약했어요. 정해진 문장 틀에 숫자만 넣은 것(AI 아님)이고, 숫자가 없거나 적으면 그 문장은 빼요."
+      >
+        {sentences.length === 0 ? (
+          <Empty>이 기간에는 요약할 만큼 기록이 없어요.</Empty>
+        ) : (
+          <ul className="flex flex-col gap-2 text-[16px] leading-relaxed" data-testid="headline">
+            {sentences.map((x) => (
+              <li key={x.id} className="flex gap-2">
+                <span aria-hidden>•</span>
+                <span>
+                  {x.text}{" "}
+                  {x.view !== "overview" && (
+                    <Link href={hrefWith(q, x.view as View)} className="admin-help underline">
+                      자세히
+                    </Link>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+      <Section
+        title="영역별 상태"
+        id="health"
+        note="운영자가 정한 목표치에 비춘 판정이에요(사실이 아니라 기준). 기록이 적으면 「판단 보류」."
+      >
+        <ul className="flex flex-col" data-testid="health">
+          {health.map((h) => (
+            <li
+              key={h.id}
+              className="flex flex-col gap-1 border-t border-ink/10 py-3 first:border-t-0 sm:flex-row sm:items-start sm:gap-3"
+              data-testid={`health-${h.id}`}
             >
-              {k.value === null
-                ? "계산 불가"
-                : k.kind === "rate"
-                  ? fmtPct(k.value)
-                  : k.kind === "ms"
-                    ? fmtMs(k.value)
-                    : fmtCount(k.value)}
-            </span>
-            {k.kind === "ms" && k.dist && k.dist.n > 0 && (
-              <span className="admin-help block">
-                중앙값 · 평균 {fmtMs(k.dist.mean)} · P95{" "}
-                {k.dist.n >= 20 ? fmtMs(k.dist.p95) : "표본 부족"} · n={k.dist.n}
-              </span>
-            )}
-            {k.rate && k.value !== null && (
-              <span className="admin-help block">
-                {k.rate.numerator}/{k.rate.denominator} · {rateCi(k.rate)}
-              </span>
-            )}
-            {k.note && <span className="admin-help block">{k.note}</span>}
-            {k.id !== "kiosks_active" && <Delta now={k.value} before={k.previous} kind={k.kind} />}
-            <Definition id={k.id} />
-          </div>
+              <HealthBadge status={h.status} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <strong className="text-[16px]">{h.area}</strong>
+                  <span className="text-[15px] font-semibold tabular-nums">{h.value}</span>
+                </div>
+                <p className="text-[15px]">{h.says}</p>
+                <details className="admin-help">
+                  <summary className="cursor-pointer">판정 기준</summary>
+                  {h.rule}
+                </details>
+              </div>
+              <Link
+                href={hrefWith(q, h.view as View)}
+                className="admin-help shrink-0 underline sm:self-center"
+              >
+                자세히
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <CoverageLine r={r} />
+      <div className="flex flex-col gap-4" data-testid="kpis">
+        {KPI_GROUPS.map((g) => (
+          <section key={g.title} aria-label={g.title}>
+            <h2 className="admin-h2">{g.title}</h2>
+            <p className="admin-help">{g.question}</p>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {g.ids.map((id) => {
+                const k = kpi.get(id);
+                if (!k) return null;
+                const reading = READING[k.id];
+                return (
+                  <div key={k.id} className="admin-card p-4" data-testid={`kpi-${k.id}`}>
+                    <span className="admin-help block">{k.label}</span>
+                    <span
+                      className="mt-1 block text-[30px] leading-none font-bold tabular-nums"
+                      data-testid={`kpi-value-${k.id}`}
+                    >
+                      {k.value === null
+                        ? "계산 불가"
+                        : k.kind === "rate"
+                          ? fmtPct(k.value)
+                          : k.kind === "ms"
+                            ? fmtMs(k.value)
+                            : fmtCount(k.value)}
+                    </span>
+                    {reading && <span className="mt-1 block text-[14px]">{reading.plain}</span>}
+                    {k.kind === "ms" && k.dist && k.dist.n > 0 && (
+                      <span className="admin-help block">
+                        중앙값 · 평균 {fmtMs(k.dist.mean)} · P95{" "}
+                        {k.dist.n >= 20 ? fmtMs(k.dist.p95) : "표본 부족"} · n={k.dist.n}
+                      </span>
+                    )}
+                    {k.rate && k.value !== null && (
+                      <span className="admin-help block">
+                        {k.rate.numerator}/{k.rate.denominator} · {rateCi(k.rate)}
+                      </span>
+                    )}
+                    {k.note && <span className="admin-help block">{k.note}</span>}
+                    {k.id !== "kiosks_active" && (
+                      <CompareDelta
+                        now={k.value}
+                        before={k.previous}
+                        kind={k.kind}
+                        comparison={k.comparison}
+                        better={reading?.better ?? null}
+                      />
+                    )}
+                    <Definition id={k.id} />
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         ))}
       </div>
       <Section
@@ -285,14 +378,163 @@ function Overview({ r, q }: { r: AnalyticsReport; q: Query }) {
   );
 }
 
+function Capacity({ r }: { r: AnalyticsReport }) {
+  const t = r.advanced.throughput;
+  const steps = r.advanced.steps;
+  return (
+    <>
+      <Question>
+        부스가 얼마나 빨리 돌았고, 붐빌 때 감당할 만했나? 시간은 어느 단계에서 쓰이나?
+      </Question>
+      <Section
+        title="처리량"
+        id="throughput"
+        note="운영 시간 = 주최 측 운영 시간(18:00–21:00, 일요일 휴무) 중 지나간 분. 사진이 하나도 없는 날은 평균에서 빼요."
+      >
+        <StatRow
+          label="운영 1시간당 부스 사진"
+          value={t.photosPerHour === null ? "계산 불가" : `${t.photosPerHour.toFixed(1)}장`}
+          sub={`사진 있는 운영일 ${t.activeDays}일 · 운영 시간 안 ${t.boothInHours}장${
+            r.previousPhotosPerHour !== null
+              ? ` · 이전 같은 기간 ${r.previousPhotosPerHour.toFixed(1)}장`
+              : ""
+          }`}
+          testId="photos-per-hour"
+        />
+        <StatRow
+          label="운영 시간 밖에 찍힌 부스 사진"
+          value={fmtCount(t.boothOutsideHours)}
+          sub="리허설·연장 운영·시험 촬영일 수 있어요. 처리량에서는 빠져요."
+        />
+        <StatRow
+          label="가장 붐빈 한 시간"
+          value={t.peakHour ? `${t.peakHour.photos}장` : NA}
+          sub={
+            t.peakHour
+              ? `${t.peakHour.day} ${t.peakHour.hour}시 · 그 시간에 찍은 기기 ${t.peakHour.kiosks}대`
+              : undefined
+          }
+        />
+        <Definition id="photos_per_hour" />
+      </Section>
+      <Section
+        title="한 번 이용 시간과 처리 한계(추정)"
+        id="cycle"
+        note="추정치예요. 손님이 끊임없이 이어진다고 가정하고 계산한 값이라 대기 줄을 잰 것이 아니에요."
+      >
+        <StatRow
+          label="한 번 이용(시작 → QR) 중앙값"
+          value={fmtMs(t.cycleMedianMs)}
+          sub={t.cycleMedianMs === null ? "완료 세션 10개부터 계산" : undefined}
+        />
+        <StatRow
+          label="기기 1대가 1시간에 처리할 수 있는 세션(추정)"
+          value={
+            t.capacityPerKioskHour === null ? "계산 불가" : `${t.capacityPerKioskHour.toFixed(1)}회`
+          }
+          sub="60분 ÷ 한 번 이용 중앙값"
+        />
+        <StatRow
+          label="가장 붐빈 시간의 가동률(추정)"
+          value={t.peakLoad === null ? "계산 불가" : fmtPct(t.peakLoad, 0)}
+          sub={
+            t.peakLoad === null
+              ? undefined
+              : t.peakLoad >= 0.8
+                ? "한계에 가까웠어요. 그 시간에는 줄이 생겼을 가능성이 커요."
+                : t.peakLoad >= 0.5
+                  ? "꽤 바빴지만 여유가 있었어요."
+                  : "여유가 많았어요."
+          }
+          testId="peak-load"
+        />
+        <Definition id="peak_load" />
+      </Section>
+      <Section title="기기별 처리량" id="per-kiosk" note="운영 시간 안의 부스 사진만">
+        <Bars
+          rows={t.perKiosk.map((k) => ({
+            label:
+              r.system.uptime.find((u) => u.kioskId === k.kioskId)?.label ?? k.kioskId.slice(0, 8),
+            value: k.photosPerHour,
+            sub: `${k.inHours}장`,
+          }))}
+          format={(v) => (v === null ? NA : `${v.toFixed(1)}장/시간`)}
+        />
+      </Section>
+      <Section
+        title="단계별 걸린 시간"
+        id="steps"
+        note="부스 계측이 있는 세션만. 30분이 넘는 값은 자리를 비운 것으로 보고 뺐어요. 비중 = 그 단계 중앙값 ÷ 단계 중앙값 합."
+      >
+        {steps.every((x) => x.dist.n === 0) ? (
+          <Empty>단계 시간을 잴 세션이 아직 없어요.</Empty>
+        ) : (
+          <>
+            <Bars
+              rows={steps.map((x) => ({
+                label: x.label,
+                value: x.dist.median,
+                sub: x.share === null ? undefined : `전체의 ${fmtPct(x.share, 0)} · n=${x.dist.n}`,
+              }))}
+              format={fmtMs}
+              testId="step-times"
+            />
+            <DistTable rows={steps.map((x) => ({ label: x.label, d: x.dist }))} />
+          </>
+        )}
+        <Definition id="step_time" />
+      </Section>
+    </>
+  );
+}
+
 function Usage({ r }: { r: AnalyticsReport }) {
   const u = r.usage;
   const hours = Array.from({ length: 24 }, (_, h) => h).filter(
     (h) => u.byHour[h]! > 0 || (h >= 17 && h <= 21),
   );
+  const p = r.advanced.profile;
+  const days = ["일", "월", "화", "수", "목", "금", "토"];
   return (
     <>
+      <Question>언제, 얼마나 많이 찍었나? 평소 하루는 어떤 모양인가?</Question>
       <CoverageLine r={r} />
+      <Section
+        title="보통의 하루"
+        id="profile"
+        note={`사진이 있던 날(${p.activeDays}일)만 평균. 문을 닫은 날을 0으로 넣어 평균을 깎지 않아요.`}
+      >
+        <StatRow
+          label="가장 많았던 날 · 가장 적었던 날"
+          value={`${p.busiest ? `${p.busiest.day.slice(5)} ${p.busiest.photos}장` : NA} · ${
+            p.quietest ? `${p.quietest.day.slice(5)} ${p.quietest.photos}장` : NA
+          }`}
+        />
+        <StatRow
+          label="날마다 들쭉날쭉한 정도(변동계수)"
+          value={p.dailyVariation === null ? "계산 불가(3일부터)" : fmtPct(p.dailyVariation, 0)}
+          sub="표준편차 ÷ 평균. 30% 아래면 고른 편, 60% 넘으면 날마다 차이가 큼."
+        />
+        <Definition id="daily_variation" />
+        <h3 className="mt-3 text-[15px] font-semibold">요일별 하루 평균</h3>
+        <Bars
+          rows={p.byWeekday.map((v, i) => ({
+            label: `${days[i]}요일`,
+            value: v,
+            sub: p.weekdayDays[i] ? `${p.weekdayDays[i]}일 평균` : "기록 없음",
+          }))}
+          format={(v) => (v === null ? NA : `${v.toFixed(1)}장`)}
+        />
+        <h3 className="mt-3 text-[15px] font-semibold">시간대별 하루 평균</h3>
+        <Bars
+          rows={p.byHour
+            .map((v, h) => ({ label: `${h}시`, value: v, h }))
+            .filter((x) => x.value > 0 || (x.h >= 17 && x.h <= 21))
+            .map(({ label, value }) => ({ label, value }))}
+          format={(v) => (v === null ? NA : `${v.toFixed(1)}장`)}
+          testId="hour-profile"
+        />
+      </Section>
       <Section
         title="일별 이용량"
         id="days"
@@ -391,6 +633,7 @@ function Journey({ r }: { r: AnalyticsReport }) {
     .sort((a, b) => a.stepRate!.value! - b.stepRate!.value!)[0];
   return (
     <>
+      <Question>시작한 손님이 어느 화면에서 그만두나?</Question>
       <CoverageLine r={r} />
       <Section
         title="부스 퍼널"
@@ -444,6 +687,20 @@ function Journey({ r }: { r: AnalyticsReport }) {
           없어요(아이폰은 공유 시트로 저장).
         </p>
       </Section>
+      <Section
+        title="단계별 걸린 시간(중앙값)"
+        id="journey-steps"
+        note="어디서 그만두는지(위)와 어디서 오래 머무는지(여기)는 다른 질문이에요. 자세한 분포는 「처리 능력」."
+      >
+        <Bars
+          rows={r.advanced.steps.map((x) => ({
+            label: x.label,
+            value: x.dist.median,
+            sub: x.dist.n ? `n=${x.dist.n}` : "기록 없음",
+          }))}
+          format={fmtMs}
+        />
+      </Section>
     </>
   );
 }
@@ -452,6 +709,7 @@ function Creative({ r }: { r: AnalyticsReport }) {
   const c = r.creative;
   return (
     <>
+      <Question>어떤 틀·색감·보정을 골랐나? (미리 선택된 값의 영향 주의)</Question>
       <Section
         title="틀별 성과"
         id="cards"
@@ -581,8 +839,33 @@ function Creative({ r }: { r: AnalyticsReport }) {
 
 function Wall({ r }: { r: AnalyticsReport }) {
   const w = r.wall;
+  const c = r.advanced.wallConversion;
   return (
     <>
+      <Question>동의한 사진이 얼마나 빨리, 얼마나 많이 미디어월에 올라갔나?</Question>
+      <Section
+        title="단계 사이 전환율"
+        id="wall-conversion"
+        note="동의 → 승인 → 화면 송출 확인. 각 단계는 앞 단계에 대한 비율이에요."
+      >
+        <StatRow
+          label="동의한 사진 중 승인된 비율"
+          value={fmtRate(c.approvalRate)}
+          sub={rateCi(c.approvalRate)}
+          testId="wall-approval-rate"
+        />
+        <StatRow
+          label="승인된 사진 중 송출이 확인된 비율"
+          value={c.displayRate === null ? "측정 불가" : fmtRate(c.displayRate)}
+          sub="등록된 화면이 보고한 것만. 공개 주소(현장 LED 포함)는 보고하지 않아 실제보다 낮아요."
+        />
+        <StatRow
+          label="승인 중 AI가 한 비율"
+          value={fmtRate(c.aiShare)}
+          sub="AI는 승인만 할 수 있고 나머지는 사람이 해요."
+        />
+        <Definition id="wall_approval_rate" />
+      </Section>
       <Section
         title="게시 단계(서로 다른 수치)"
         id="wall-steps"
@@ -659,8 +942,47 @@ function Wall({ r }: { r: AnalyticsReport }) {
 
 function Delivery({ r }: { r: AnalyticsReport }) {
   const d = r.delivery;
+  const e = r.advanced.engagement;
   return (
     <>
+      <Question>사진이 섞이지 않고 정확히 전달됐나? 손님이 받아 갔나?</Question>
+      <Section
+        title="손님이 사진을 받아 갔나"
+        id="engagement"
+        note={
+          e.measuredFrom
+            ? `서버 계측이 시작된 ${formatKst(e.measuredFrom)} 이후 부스 사진 ${e.cohort}장 기준.`
+            : "서버 계측 기록이 없어 계산할 수 없어요."
+        }
+      >
+        <StatRow
+          label="손님이 사진 페이지를 연 비율"
+          value={fmtRate(e.opened)}
+          sub={rateCi(e.opened)}
+          testId="opened-rate"
+        />
+        <StatRow
+          label="부스 앞에서(10분 안에) 연 비율"
+          value={fmtRate(e.openedOnSite)}
+          sub="QR을 바로 찍었다는 뜻. 나머지는 나중에 열었거나 열지 않았어요."
+        />
+        <StatRow
+          label="1시간 뒤에 다시 연 비율(연 사진 중)"
+          value={fmtRate(e.revisited)}
+          sub="집에 가서 다시 본 사진. 기념품으로 남았다는 신호예요."
+        />
+        <StatRow
+          label="다운로드 링크로 받아 간 비율(연 사진 중)"
+          value={fmtRate(e.downloaded)}
+          sub="아이폰 공유 시트 저장은 서버에서 보이지 않아 실제보다 낮아요."
+        />
+        <DistTable rows={[{ label: "촬영 → 처음 열람", d: e.timeToFirstOpen }]} />
+        <StatRow
+          label="연 사진 1장당 열람 횟수(중앙값)"
+          value={e.opensPerPhoto.median === null ? NA : `${e.opensPerPhoto.median}회`}
+        />
+        <Definition id="photo_opened_rate" />
+      </Section>
       <Section
         title="무결성(다른 사람 사진 노출 방지)"
         id="integrity"
@@ -727,6 +1049,7 @@ function System({ r }: { r: AnalyticsReport }) {
   const s = r.system;
   return (
     <>
+      <Question>기기와 서버가 안정적으로 돌았나?</Question>
       <Section
         title="키오스크 가동률"
         id="uptime"
@@ -800,6 +1123,7 @@ function Support({ r }: { r: AnalyticsReport }) {
   };
   return (
     <>
+      <Question>손님 문의에 제때 답했나?</Question>
       <Section
         title="문의 현황"
         id="support"

@@ -370,3 +370,129 @@ export function TabLink({
     </Link>
   );
 }
+
+// ── Plain-language layer (2026-12-06.2) ───────────────────────────────────────────────────
+
+const HEALTH_LABEL: Record<string, string> = {
+  good: "좋음",
+  warn: "주의",
+  bad: "확인 필요",
+  unknown: "판단 보류",
+};
+
+/** A status word in a box. Colour follows the admin palette; the word carries the meaning. */
+export function HealthBadge({ status }: { status: "good" | "warn" | "bad" | "unknown" }) {
+  const cls =
+    status === "good"
+      ? "border-approve text-approve"
+      : status === "warn"
+        ? "border-alert text-alert"
+        : status === "bad"
+          ? "border-danger bg-danger text-paper"
+          : "border-ink/30 text-ink/70";
+  return (
+    <span
+      className={`inline-flex min-w-[5.5em] shrink-0 justify-center rounded-md border px-2 py-0.5 text-[14px] font-bold ${cls}`}
+      data-status={status}
+    >
+      {HEALTH_LABEL[status]}
+    </span>
+  );
+}
+
+/** The one question a view answers, at the top of it. */
+export function Question({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="text-[16px] font-semibold" data-testid="view-question">
+      이 화면이 답하는 질문: <span className="font-normal">{children}</span>
+    </p>
+  );
+}
+
+/** Change against the previous period of the same length, with the direction that is better and
+ * the result of the comparison test. */
+export function CompareDelta({
+  now,
+  before,
+  kind,
+  comparison,
+  better,
+}: {
+  now: number | null;
+  before: number | null;
+  kind: string;
+  comparison: { diff: number; p: number | null; significant: boolean; reason: string } | null;
+  better: "up" | "down" | null;
+}) {
+  if (now === null || before === null) return <span className="admin-help block">비교 불가</span>;
+  const diff = now - before;
+  const sign = diff > 0 ? "+" : diff < 0 ? "−" : "±";
+  const abs = Math.abs(diff);
+  const text =
+    kind === "rate"
+      ? `${sign}${(abs * 100).toFixed(1)}%p`
+      : kind === "ms"
+        ? `${sign}${fmtMs(abs)}`
+        : `${sign}${abs.toLocaleString("ko-KR")}${before > 0 ? ` (${sign}${((abs / before) * 100).toFixed(0)}%)` : ""}`;
+  const good =
+    better === null || diff === 0 ? null : diff > 0 === (better === "up") ? "좋아짐" : "나빠짐";
+  const verdict = !comparison
+    ? null
+    : comparison.reason === "small_sample"
+      ? "표본이 작아 판단 보류"
+      : comparison.reason === "no_data"
+        ? null
+        : comparison.significant
+          ? "우연으로 보기 어려운 차이"
+          : "우연일 수 있는 차이";
+  return (
+    <span className="admin-help block" data-testid="kpi-delta">
+      이전 같은 기간 대비 <strong className="font-semibold text-ink">{text}</strong>
+      {good && comparison?.significant ? ` · ${good}` : ""}
+      {verdict ? ` · ${verdict}` : ""}
+    </span>
+  );
+}
+
+const GLOSSARY: [string, string][] = [
+  [
+    "세션",
+    "부스에서 「화면을 눌러 시작」부터 끝날 때까지 한 번. 여러 명이 함께 찍어도 1세션이라 방문객 수가 아니에요.",
+  ],
+  [
+    "중앙값",
+    "줄 세웠을 때 한가운데 값. 몇 번 아주 오래 걸린 경우에 흔들리지 않아 평균보다 「보통」에 가까워요.",
+  ],
+  ["P90", "10번 중 9번은 이 안에 끝났다는 뜻. 운이 나쁜 손님이 겪는 시간을 볼 때 써요."],
+  [
+    "95% 구간",
+    "같은 상황이 다시 와도 진짜 비율이 거의 이 범위 안. 범위가 넓으면 아직 확신하기 이른 거예요.",
+  ],
+  [
+    "우연으로 보기 어려운 차이",
+    "이전 기간과의 차이를 통계 검정(p < 0.05)했더니 우연만으로는 잘 안 나오는 크기. 양쪽 모두 30개 이상일 때만 판단해요.",
+  ],
+  [
+    "표본 부족 · 판단 보류",
+    "기준(대개 30개)보다 적어서 한두 건이 결과를 바꿀 수 있어요. 숫자는 보여도 결론은 내리지 않아요.",
+  ],
+  ["계산 불가 · —", "기록이 없거나 계측 전이라 셀 수 없음. 0이 아니에요."],
+  ["추정", "직접 잰 값이 아니라 다른 수치로 계산한 값. 이름에 「추정」이 붙어 있어요."],
+];
+
+/** "읽는 법": the words the page uses, folded. */
+export function HowToRead() {
+  return (
+    <details className="admin-card p-3 text-[15px]" data-testid="how-to-read">
+      <summary className="cursor-pointer font-semibold">처음이면 여기부터: 이 화면 읽는 법</summary>
+      <dl className="mt-2 grid gap-2">
+        {GLOSSARY.map(([t, d]) => (
+          <div key={t}>
+            <dt className="font-semibold">{t}</dt>
+            <dd className="admin-help">{d}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}

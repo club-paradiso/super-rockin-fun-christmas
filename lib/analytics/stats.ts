@@ -118,3 +118,66 @@ export function movingAverage(
     return slice.length ? sum(slice) / slice.length : null;
   });
 }
+
+/** Standard normal CDF (Abramowitz–Stegun 7.1.26 via erf; |error| < 1.5e-7). */
+export function normalCdf(z: number): number {
+  const t = 1 / (1 + 0.3275911 * (Math.abs(z) / Math.SQRT2));
+  const y =
+    1 -
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
+      t *
+      Math.exp(-(z * z) / 2);
+  return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+}
+
+export interface Comparison {
+  /** now − before: percentage points for a rate, a ratio − 1 for a count rate. */
+  diff: number;
+  /** Two-sided p-value; null when the test does not apply (too few, or a zero side). */
+  p: number | null;
+  /** p < 0.05 AND both sides have enough observations. Never true on a small sample. */
+  significant: boolean;
+  /** Why no verdict was given. */
+  reason: "ok" | "small_sample" | "no_data";
+}
+
+/**
+ * Two independent proportions (this period vs the one before): pooled two-proportion z-test.
+ * A verdict only when both denominators are at least MIN_SAMPLE and the pooled share is not
+ * 0 or 1; otherwise the change is shown without a verdict.
+ */
+export function compareRates(now: Rate, before: Rate): Comparison {
+  if (now.value === null || before.value === null)
+    return { diff: 0, p: null, significant: false, reason: "no_data" };
+  const diff = now.value - before.value;
+  if (now.denominator < MIN_SAMPLE || before.denominator < MIN_SAMPLE)
+    return { diff, p: null, significant: false, reason: "small_sample" };
+  const pooled = (now.numerator + before.numerator) / (now.denominator + before.denominator);
+  const se = Math.sqrt(pooled * (1 - pooled) * (1 / now.denominator + 1 / before.denominator));
+  if (se === 0) return { diff, p: null, significant: false, reason: "small_sample" };
+  const p = 2 * (1 - normalCdf(Math.abs(diff / se)));
+  return { diff, p, significant: p < 0.05, reason: "ok" };
+}
+
+/**
+ * Two Poisson counts over exposures (e.g. photos per operating hour this period vs before):
+ * the log rate ratio with its normal approximation, SE = √(1/a + 1/b). A verdict only with at
+ * least MIN_SAMPLE events on each side.
+ */
+export function compareCounts(
+  now: { count: number; exposure: number },
+  before: { count: number; exposure: number },
+): Comparison {
+  if (now.exposure <= 0 || before.exposure <= 0)
+    return { diff: 0, p: null, significant: false, reason: "no_data" };
+  const rn = now.count / now.exposure;
+  const rb = before.count / before.exposure;
+  // Nothing before: no ratio to speak of ("+24 against 0" is not "the same").
+  if (rb === 0) return { diff: 0, p: null, significant: false, reason: "no_data" };
+  const diff = rn / rb - 1;
+  if (now.count < MIN_SAMPLE || before.count < MIN_SAMPLE)
+    return { diff, p: null, significant: false, reason: "small_sample" };
+  const z = Math.log(rn / rb) / Math.sqrt(1 / now.count + 1 / before.count);
+  const p = 2 * (1 - normalCdf(Math.abs(z)));
+  return { diff, p, significant: p < 0.05, reason: "ok" };
+}
