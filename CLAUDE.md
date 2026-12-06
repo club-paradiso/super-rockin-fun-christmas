@@ -278,11 +278,14 @@ looks:measure`). `/looks` is the comparison
   **Photos are made larger by the board cut's own `strip`, never by hanging fewer** (D138,
   2026-12-05, a user decision: "3자리로 줄이지 말고"): the board is 1290 lines against the
   canvas's 1080, so 성탄의 별 and 베들레헴 have a strip of their own there (190 × 570 and
-  176 × 528; every board cut's strip is at least 40 % of the board's height). What limits a size
+  174 × 522; every board cut's strip is at least 40 % of the board's height). What limits a size
   is what the picture is about under the line, written down as `keepClear` (Bethlehem's village
   and manger, the setting sun): no photo of any format, two strips sharing a place included, may
   hang over it (`tests/unit/wall-themes.test.ts`). Measure it in the picture before enlarging a
-  strip; never cover it to gain size, and never touch the picture or its cut for it.
+  strip; never cover it to gain size, and never touch the picture or its cut for it. Bethlehem's
+  four places are spread as far as the village's high end and the cross allow (D139, 2026-12-06,
+  a user request: "간격 좀 더 벌려줘"; 86 px between two wide photos): more room there means
+  smaller photos, which is the user's decision.
 - **전체화면 on the wall: one way in, only Escape out** (a user decision, 2026-11-25,
   `lib/wall/fullscreen.ts`, `components/wall/fullscreen-button.tsx`). A browser opened by hand gets
   the 「전체화면」 button (bottom right, says "끌 때는 Esc"), only while the window does not cover the

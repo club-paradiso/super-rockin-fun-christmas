@@ -393,7 +393,7 @@ describe("a theme cut for the screen's shape (D91)", () => {
     }
     expect(LARGER_ON_BOARD.map((id) => board(id)!.scene.strip)).toEqual([
       { width: 190, height: 570, drop: 16 },
-      { width: 176, height: 528, drop: 16 },
+      { width: 174, height: 522, drop: 16 },
     ]);
   });
 
