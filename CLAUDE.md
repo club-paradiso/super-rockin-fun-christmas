@@ -712,6 +712,20 @@ looks:measure`). `/looks` is the comparison
   Any change keeps `tests/unit/inquiry-*.test.ts` and `e2e/help.spec.ts` green, and a new store
   passes `tests/helpers/inquiry-contract.ts`.
 
+- **Analytics never stands in a guest's way and never invents a number** (PROJECT INSIGHT,
+  2026-12-06, `docs/ANALYTICS.md`, `lib/analytics`). Booth journey events are derived from state
+  transitions outside the reducer (`lib/analytics/booth-events.ts`), queued in localStorage and
+  carried by the heartbeat that is sent anyway: never a new booth request, never awaited, never
+  an analytics rule in `lib/kiosk/machine.ts`. Server events are fire-and-forget. Event metadata is
+  a closed list per type (`lib/analytics/taxonomy.ts`): never a token, link, name, IP, user agent,
+  free text or the raw session id (stored only as `hashSession`). Missing data is null and shown as
+  「계산 불가」/「계측 전」, never 0; sessions are never called visitors; consent, approval and
+  confirmed display stay separate. Every metric has a dictionary entry (`lib/analytics/dictionary.ts`)
+  and a line in `docs/ANALYTICS.md` (`tests/unit/analytics-dictionary.test.ts`). Pages and APIs
+  are staff-only on the server. `ANALYTICS=off` stops collection; raw events go after
+  `rawRetentionDays`. Insights are rule-based and labelled as such: no LLM path without a user
+  decision.
+
 ## The user's words
 
 - **밤티**: Korean slang for "tacky, unrefined, ugly, not good enough" (a meme from an old avatar-game

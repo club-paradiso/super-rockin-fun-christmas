@@ -1,4 +1,5 @@
 import "server-only";
+import { purgeAnalyticsEvents } from "@/lib/analytics/server";
 import { getCloudSync } from "@/lib/cloud/server";
 import { getServerConfig } from "@/lib/server/env";
 import { logEvent } from "@/lib/server/log";
@@ -7,6 +8,8 @@ import { HUB_RETENTION_INTERVAL_MS, runHubRetention } from "./hub-retention";
 
 /** One run now, recorded for the staff overview ("마지막 자동 정리"). */
 export async function hubRetentionOnce() {
+  // PROJECT INSIGHT raw events past their time (independent of the photo policy; never throws).
+  await purgeAnalyticsEvents();
   const policy = getServerConfig().hubRetention;
   if (!policy) return null;
   const run = await runHubRetention({

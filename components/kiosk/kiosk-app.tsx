@@ -133,6 +133,7 @@ import { HAND_FONTS } from "@/config/hand-fonts";
 import { HelpPanel, type HelpQueueView } from "./help-panel";
 import { boothPerf, isPerfCode } from "@/lib/kiosk/perf";
 import { PerfCorner } from "./perf-table";
+import { analyticsBeatAnswer, analyticsBeatFields, useBoothAnalytics } from "./booth-analytics";
 import { BoothScreen, BrandLockup, CameraPreview, LineIcon, ShutterButton, Tape } from "./ui";
 import { Stage } from "./stage-size";
 
@@ -519,6 +520,9 @@ export function KioskApp({
     () => false,
   );
   const legacyIOS15 = frontend === "legacy" || browserNeedsLegacyBudget;
+  // PROJECT INSIGHT (lib/analytics): journey events from the screens, kept for the heartbeat.
+  const analyticsResetCause = useRef<"idle" | "user">("user");
+  useBoothAnalytics(state, analyticsResetCause, legacyIOS15 ? "legacy" : "modern");
   const renderBudget = kioskRenderBudget(legacyIOS15);
 
   // The booth has one scroll area. Every new screen starts at its top (a screen left scrolled
@@ -1773,6 +1777,8 @@ export function KioskApp({
   // Conceal an abandoned guest's preview and future QR while a pending photo remains at risk.
   // The upload can finish in the background. It then resets straight to attract for the next guest.
   const onIdle = useCallback(() => {
+    // PROJECT INSIGHT: the cover reached from here is an automatic reset, not a person's choice.
+    analyticsResetCause.current = "idle";
     if (photoAtRisk) {
       setConfirmHome(false);
       setPrivateDelivery(true);
@@ -1976,6 +1982,8 @@ export function KioskApp({
             ...(perf ? { perf, perfProfile: perfProfileRef.current } : {}),
             // 「카메라 자동 보정」 as this tablet runs it: codes and rounded angles, no readings.
             cameraEngine: engineHeartbeatRef.current(),
+            // PROJECT INSIGHT: queued journey events (codes, a session id, times); never a photo.
+            ...analyticsBeatFields(),
           }),
         });
         if (!stopped && res.ok) {
@@ -1987,7 +1995,10 @@ export function KioskApp({
             mobileUpload?: boolean;
             cameraEngine?: unknown;
             serverNow?: string;
+            analytics?: unknown;
+            analyticsAck?: unknown;
           };
+          analyticsBeatAnswer(data);
           if (typeof data.serverNow === "string") clock.update(data.serverNow, sentAt, Date.now());
           if (data.wallSubmissions) setWallSubmissions(data.wallSubmissions);
           if (typeof data.wallPublic === "boolean") setWallPublic(data.wallPublic);

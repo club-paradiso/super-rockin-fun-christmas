@@ -116,6 +116,7 @@ export class PerfLog {
   /** Samples not yet sent with a heartbeat. */
   private readonly unsent = new Map<PerfCode, number[]>();
   private readonly listeners = new Set<() => void>();
+  private readonly sampleListeners = new Set<(code: PerfCode, ms: number) => void>();
   private version = 0;
 
   constructor(
@@ -145,6 +146,13 @@ export class PerfLog {
     }
     this.version++;
     for (const listener of this.listeners) listener();
+    for (const listener of this.sampleListeners) {
+      try {
+        listener(code, value);
+      } catch {
+        // A listener (PROJECT INSIGHT's outbox) never breaks the speed log.
+      }
+    }
   }
 
   /** Starts a span now; call the returned function when it is over (calling it twice counts once). */
@@ -201,6 +209,12 @@ export class PerfLog {
   }
 
   /** For a screen that shows the table live (useSyncExternalStore). */
+  /** Each finished span, as it is recorded (PROJECT INSIGHT keeps a few codes as samples). */
+  onSample = (listener: (code: PerfCode, ms: number) => void): (() => void) => {
+    this.sampleListeners.add(listener);
+    return () => this.sampleListeners.delete(listener);
+  };
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

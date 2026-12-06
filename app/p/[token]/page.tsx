@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 
 export default async function PhotoPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const photo = await findGuestPhoto(token);
+  const photo = await findGuestPhoto(token, "page");
   if (!photo) notFound();
 
   const src = `/p/${encodeURIComponent(token)}/image`;

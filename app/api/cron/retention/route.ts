@@ -4,6 +4,7 @@ import { NO_STORE, jsonError, route } from "@/lib/server/http";
 import { logEvent } from "@/lib/server/log";
 import { bearer, safeEqual } from "@/lib/server/request";
 import { getInquiry } from "@/lib/inquiry/server";
+import { purgeAnalyticsEvents } from "@/lib/analytics/server";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
 
 export const runtime = "nodejs";
@@ -53,6 +54,8 @@ async function handle(request: Request) {
       "error",
     );
   }
+  // PROJECT INSIGHT raw events past their time (never throws).
+  await purgeAnalyticsEvents();
   return NextResponse.json(total, { headers: NO_STORE });
 }
 
