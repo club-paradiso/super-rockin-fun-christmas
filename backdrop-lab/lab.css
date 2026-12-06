@@ -1,0 +1,234 @@
+/* /backdrop-lab: a research tool. System fonts, nothing loaded from elsewhere, not the booth's look. */
+:root {
+  --bl-bg: #f3f1ec;
+  --bl-panel: #ffffff;
+  --bl-ink: #1d1b18;
+  --bl-soft: #5d5850;
+  --bl-line: #d2cdc2;
+  --bl-fill: #26221c;
+  --bl-warn: #8a2a12;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bl-bg);
+  color: var(--bl-ink);
+  font:
+    15px/1.5 "Apple SD Gothic Neo",
+    "Noto Sans KR",
+    system-ui,
+    sans-serif;
+}
+#backdrop-lab {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 16px 16px 64px;
+}
+.bl-boot {
+  padding: 48px 0;
+  text-align: center;
+}
+.bl-head h1 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  letter-spacing: 0.02em;
+}
+.bl-head p {
+  margin: 0 0 8px;
+  color: var(--bl-soft);
+  max-width: 900px;
+}
+.bl-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--bl-warn);
+  border-radius: 4px;
+  color: var(--bl-warn);
+  font-size: 12px;
+  vertical-align: middle;
+}
+.bl-panel {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--bl-line);
+  border-radius: 8px;
+  background: var(--bl-panel);
+}
+.bl-panel h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+.bl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 8px 0;
+}
+.bl-field {
+  display: block;
+  margin: 8px 0;
+}
+.bl-field input {
+  width: 100%;
+  max-width: 420px;
+}
+.bl-note {
+  margin: 6px 0;
+  color: var(--bl-soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+button,
+select,
+input[type="text"],
+input[type="file"] {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--bl-line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--bl-ink);
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid #2b6cb0;
+  outline-offset: 2px;
+}
+.bl-primary {
+  border-color: var(--bl-fill);
+  background: var(--bl-fill);
+  color: #fff;
+}
+button[aria-selected="true"],
+button[aria-pressed="true"] {
+  border-color: var(--bl-fill);
+  box-shadow: inset 0 0 0 2px var(--bl-fill);
+  font-weight: 600;
+}
+.bl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.bl-table th,
+.bl-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--bl-line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.bl-table th {
+  width: 9em;
+  color: var(--bl-soft);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bl-backdrops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bl-backdrops button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 124px;
+  padding: 6px;
+  font-size: 12px;
+  text-align: left;
+}
+.bl-backdrops img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 3px;
+}
+.bl-backdrops small {
+  color: var(--bl-warn);
+}
+.bl-panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 12px;
+}
+.bl-pane {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--bl-line);
+  border-radius: 8px;
+}
+.bl-pane[data-state="failed"] {
+  border-color: var(--bl-warn);
+}
+.bl-pane h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.bl-status {
+  margin: 6px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.bl-pane[data-state="failed"] .bl-status {
+  color: var(--bl-warn);
+  font-weight: 600;
+}
+.bl-stage {
+  margin-top: 8px;
+  border: 1px solid var(--bl-line);
+  background: #777;
+  overflow: auto;
+}
+.bl-stage canvas,
+.bl-stage img {
+  display: block;
+}
+.bl-zoom-fit canvas,
+.bl-zoom-fit img {
+  width: 100%;
+  height: auto;
+}
+.bl-zoom-full {
+  max-height: 70vh;
+}
+.bl-zoom-full canvas,
+.bl-zoom-full img {
+  max-width: none;
+  image-rendering: pixelated;
+}
+.bl-slotrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  overflow-x: auto;
+}
+.bl-slotrow figure {
+  margin: 0;
+}
+.bl-slotrow canvas {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--bl-line);
+}
+.bl-slotrow figcaption {
+  max-width: 320px;
+  color: var(--bl-soft);
+  font-size: 12px;
+}
+details summary {
+  cursor: pointer;
+  margin-top: 8px;
+}

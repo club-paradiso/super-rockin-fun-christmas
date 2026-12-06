@@ -725,6 +725,18 @@ looks:measure`). `/looks` is the comparison
   Any change keeps `tests/unit/inquiry-*.test.ts` and `e2e/help.spec.ts` green, and a new store
   passes `tests/helpers/inquiry-contract.ts`.
 
+- **BACKDROP LAB is a research page, not a booth feature** (2026-12-06, `docs/BACKDROP_LAB.md`,
+  `lib/backdrop-lab`). `/backdrop-lab` compares two matting candidates (MODNet on the local lab
+  host, MediaPipe Selfie in the page) on test pictures; both are PROVISIONAL and the Curation
+  backdrops are RELEASE PENDING. Nothing of the booth, the uploads, the QR, the wall, the hub or
+  the storage may import `lib/backdrop-lab` or `backdrop-lab/`, and the lab imports none of them
+  (`tests/unit/backdrop-lab-gate.test.ts`). It is open in development only; anywhere else it
+  needs `BACKDROP_LAB=1` and a staff session, and a build without the variable carries no lab
+  bundle. A failure there ends with no output: never add a path that gives the original picture
+  back instead. No weights, backdrops or test photographs in the repository. Turning a virtual
+  backdrop on in the booth is a user decision this page does not take; a number measured in a
+  desktop browser is never an iPad number.
+
 - **Analytics never stands in a guest's way and never invents a number** (PROJECT INSIGHT,
   2026-12-06, `docs/ANALYTICS.md`, `lib/analytics`). Booth journey events are derived from state
   transitions outside the reducer (`lib/analytics/booth-events.ts`), queued in localStorage and
@@ -813,6 +825,12 @@ lib/camera-engine      camera engine (D120, off by default): sensors → up vect
 config/camera-engine.ts every camera-engine number: limits, dead zones, guard, crop, sensor filter,
                        camera profiles
 camera-lab/            /camera-lab page (own Vite bundle for Safari 15) · app/camera-lab (route, gated)
+lib/backdrop-lab       BACKDROP LAB (research, not the booth): gate, config, coordinates, refinement,
+                       composite, mask + marker diagnostics, session controller, manifest, export
+backdrop-lab/          /backdrop-lab page (own Vite bundle for Safari 15; built only where the lab is
+                       on) · app/backdrop-lab (route, gated) · scripts/backdrop-lab-host.mjs (local
+                       host: backdrops, pinned weights, MODNet) · tools/backdrop-lab-host (its packages)
+e2e-backdrop-lab/      its Playwright checks and evidence run (playwright.backdrop-lab.config.ts)
 lib/kiosk/render-cache.ts  screen pictures (frame previews, graded shots, colour chips) drawn once,
                        kept, and drawn ahead one per task; a miss is drawn on the spot as before
 lib/kiosk/frame-kit.ts a frame's art + fonts, loaded once and retried (all at start, or per chosen frame)

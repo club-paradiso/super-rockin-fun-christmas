@@ -1,0 +1,243 @@
+# BACKDROP LAB (`/backdrop-lab`)
+
+A research page that compares two matting candidates for a virtual backdrop on the same test
+picture, down to the bytes of the JPEG. **It is not a booth feature.** Nothing in the booth
+(capture, skin retouch, looks, frames, QR, wall, hub sync, session video) imports it or is
+changed by it, and both candidates stay **PROVISIONAL**. Turning a virtual backdrop on in the
+booth is a separate user decision that this work does not take.
+
+Base of the work: `c054b207778df14d8d0b6d4bb009ef46c551123d`.
+
+## 1. What is compared
+
+|               | MODNet photographic                                                  | MediaPipe Selfie (landscape)                                                     |
+| ------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Role          | quality baseline                                                     | light candidate                                                                  |
+| Weights       | `Xenova/modnet` `onnx/model.onnx`, SHA-256 `07c308cf…584df9`         | `selfie_segmenter_landscape.tflite`, SHA-256 `490e9ea7…796b8e`                   |
+| Model input   | NCHW 672 × 512, RGB in [-1, 1], plain stretch                        | 256 × 144, plain stretch (MediaPipe's own)                                       |
+| Output        | one matte estimate, 672 × 512                                        | one person-confidence mask (the page shows the count it really got)              |
+| Where it runs | the lab host on this machine: onnxruntime-node 1.23.2, CPU, 1 thread | this browser: `@mediapipe/tasks-vision` 0.10.21, WASM, CPU delegate, main thread |
+| Cancel        | not interruptible: the lab waits for it                              | not interruptible: the lab waits for it                                          |
+
+Neither output is called a segmentation "truth". MODNet's is a matte estimate, MediaPipe's a
+confidence. A binary cut at 0.5 exists only as a diagnostic view (`thresholdView`); it is never
+on the path to the picture.
+
+## 2. Where it exists (`lib/backdrop-lab/gate.ts`)
+
+| Environment                              | `/backdrop-lab`                                                             |
+| ---------------------------------------- | --------------------------------------------------------------------------- |
+| `next dev`                               | open                                                                        |
+| production / Vercel preview, no variable | 404, and the build carries no lab bundle                                    |
+| production with `BACKDROP_LAB=1`         | only with a staff session (`authorizeStaffRequest`); otherwise the same 404 |
+| `BACKDROP_LAB=0`                         | 404 everywhere                                                              |
+
+`scripts/backdrop-lab-build.mjs` builds `public/backdrop-lab-assets/` only where the lab is on
+and deletes a stale one elsewhere. The page's Content-Security-Policy allows connections to the
+lab host and to two folders of its own origin (`/retouch/mediapipe/`, `/backdrop-lab-assets/`)
+and to nothing else: a request to `/api/*` from this page is refused by the browser.
+
+## 3. Running it
+
+```bash
+# 1. Unpack the input package OUTSIDE the repository. LAB_INPUT_DIR is its root.
+export LAB_INPUT_DIR=/path/to/unpacked/PROJECT_BACKDROP_LAB_INPUTS
+
+# 2. Weights and public test photos go to $LAB_INPUT_DIR/lab-inputs/{models,fixtures}/,
+#    named and hashed as benchmark/scripts/inputs.json lists them. A file whose SHA-256 is not
+#    the pinned one is not served.
+
+# 3. The lab host's own packages (onnxruntime-node; kept out of the app's dependencies).
+npm --prefix tools/backdrop-lab-host ci
+
+# 4. Host and page.
+npm run backdrop-lab:host -- --origin http://127.0.0.1:3000
+npm run dev                      # → http://127.0.0.1:3000/backdrop-lab
+
+# Checks (desktop Chromium) and the evidence run (writes backdrop-lab-evidence/, not committed).
+npm run test:backdrop-lab
+BACKDROP_LAB_EVIDENCE=1 npm run test:backdrop-lab -- -g evidence
+```
+
+`BACKDROP_LAB_HOST` names the host for the page (default `http://127.0.0.1:8787`; only a
+loopback http address or an https origin is accepted). No path is hard-coded anywhere.
+
+### The lab host (`scripts/backdrop-lab-host.mjs`)
+
+Loopback only. It serves the backdrops the manifest lists (each checked against the manifest's
+SHA-256), the pinned weights and photos, the SIMD build of the same MediaPipe release (desktop
+comparison only), and runs MODNet. It answers only the origins given with `--origin`, runs one
+inference at a time, writes no picture to disk and logs nothing about one. `--bind` to another
+address is accepted only with `--assets-only`, which removes the MODNet endpoint: a test
+photograph crossing a LAN is not a decision this tool takes.
+
+## 4. What is in the repository, and what is not
+
+| Item                              | In the repository                                                         | Licence                                          | Note                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| MODNet weights (25.9 MB)          | no                                                                        | Apache-2.0 per the input package's `inputs.json` | fetched by the person, SHA pinned; the licence was not re-verified upstream in this work |
+| Selfie landscape weights (249 KB) | no                                                                        | Apache-2.0 per its model card (input package)    | same                                                                                     |
+| MediaPipe WASM, non-SIMD          | already there: `public/retouch/mediapipe/`                                | Apache-2.0 (`public/retouch/NOTICE.md`)          | the booth's own files, reused, not copied                                                |
+| MediaPipe WASM, SIMD              | no: read from `node_modules/@mediapipe/tasks-vision/wasm` by the lab host | Apache-2.0                                       | desktop comparison only                                                                  |
+| onnxruntime-node 1.23.2           | no: `tools/backdrop-lab-host/` has only `package.json` + lockfile         | MIT                                              | not an app dependency                                                                    |
+| Curation backdrops                | no                                                                        | **RELEASE PENDING**                              | served from `LAB_INPUT_DIR`; never event or booth assets                                 |
+| NASA test photographs             | no                                                                        | research use only here                           | never event or booth assets                                                              |
+
+## 5. Contracts
+
+**Coordinates** (`coords.ts`). EXIF orientation is applied once (by the browser if it does so,
+else by the lab, and the capture says which), the mirror once, then cover-crop (or pad) to the
+4:3 capture. The model input is a plain stretch of that capture, and the transform is carried
+with every result (`ModelTransform`); the mask comes back through its inverse, centre-aligned.
+
+**Alpha** (`composite.ts`). Straight alpha, sRGB 8-bit pictures, blended in linear light. The
+alpha plane is never resampled together with colour. `premultiply`/`unpremultiply` exist for
+the tests of that contract.
+
+**Refinement** (`refine.ts`), three independent results of one inference: `raw` (bilinear to
+the capture), `edge` (joint bilateral upsampling, radius 2, σs 1.2, σr 0.1), `guided` (guided
+filter, luminance guide, radius 4, ε 1e-3: the research baseline).
+
+**One inference at a time** (`session.ts`). A single slot. A model that cannot be interrupted
+keeps the slot until it settles, even after its job timed out; `terminate` frees an engine that
+never answers. Results carry `sessionId`, `captureId`, `jobId`, `generation`, `renderRevision`;
+one that arrives for an ended session or an overtaken render is recorded `stale` and applied
+nowhere.
+
+**Cache**. The matte is keyed by source hash, capture id, orientation, mirror, fit, model,
+weights hash, runtime and preprocessing, and lives for the session. The render revision is the
+backdrop id, its asset hash and the output settings. Another backdrop is another render and no
+inference.
+
+**Output**. Only a verified final JPEG exists as an output: frozen record, immutable
+`outputId`, SHA-256 of its bytes. Every failure (init, timeout, bad mask, memory, composite,
+encode, backdrop) ends with no output. **There is no path that returns the original picture
+instead.** One retry per job, only for a step that can be recovered (init, composite, encode).
+
+**Mock delivery**. A mock link is issued only for a verified output of the current session and
+is bound to those bytes; reading it re-hashes them. It talks to nothing.
+
+**Export**. JSON / CSV of environment, settings, ids, timings, error codes, mask statistics.
+No picture, mask, file name or path.
+
+### Who owns what
+
+| Thing                               | Owner                 | Let go                                   |
+| ----------------------------------- | --------------------- | ---------------------------------------- |
+| captures, mattes, alphas, outputs   | `LabController`       | session reset                            |
+| mock links                          | `LabController`       | expiry (10 min) or 전체 비우기           |
+| decoded backdrop plates (at most 2) | `LabHost`             | session reset                            |
+| pane and slot canvases              | their pane            | redraw, removal, reset (sized to 0)      |
+| blob URLs (final JPEG, thumbnails)  | the page's `urls` set | replaced, reset, 전체 비우기, `pagehide` |
+| MediaPipe segmenter                 | its adapter           | 전체 비우기, runtime change              |
+| Workers, OffscreenCanvas            | none are created      | –                                        |
+
+## 6. Diagnostics and their blind spots
+
+Mask statistics (`mask.ts`) refuse only what is certainly broken: wrong shape, NaN, out of
+range, empty, full. Fragments, holes, a mask touching every edge and a mostly soft mask are
+flags, not failures. **A mask with normal numbers can still be a bad picture.**
+
+Marker readings (`fixtures.ts`) compare the final JPEG with the backdrop in linear light:
+a background marker that keeps more than 8 % of its contrast is "left behind"; a held prop
+that lost more than 25 % is "lost"; under 6 levels of contrast the answer is "cannot tell".
+Known blind spots, each seen in this work:
+
+- **The mean hides a fragment.** STS-132, mission patch, MODNet on backdrop 01: 4.0 %, "within
+  limit", while a readable piece of the patch is plainly in the picture.
+- **Low contrast.** A marker close to the backdrop's colour reads "cannot tell"
+  (`syn-6p-logo-wide`, `tripod-side`).
+- **Places are chosen by hand** on the letterboxed plate; on a cover crop they do not apply and
+  are not drawn.
+- **A drawn scene is not a person.** The real models are judged on photographs only; the drawn
+  scenes exist to check the diagnostics (a drawn truth passes, the same truth with 12 % left in
+  the background is caught).
+
+Quality is a person's verdict on the final JPEG and the slot crops.
+
+## 7. Results of this run
+
+Desktop Chromium 141 (headless, SwiftShader) on a 4-core Xeon 2.1 GHz Linux container. **None
+of these is a tablet number.** Raw files: `backdrop-lab-evidence/` (not committed).
+
+Medians of warm runs, STS-132 (six people), guided refinement, milliseconds:
+
+| Profile              | Candidate       | Cold init | First infer | Preprocess | Infer | Readback | Refine | Composite | JPEG |  Total |
+| -------------------- | --------------- | --------: | ----------: | ---------: | ----: | -------: | -----: | --------: | ---: | -----: |
+| Legacy 960 × 720     | MODNet (host)   |     178.5 |       746.7 |       23.4 | 715.5 |     66.5 |  141.5 |      26.3 | 15.9 | 1088.8 |
+| Legacy 960 × 720     | Selfie non-SIMD |     807.7 |       128.7 |        2.0 |  27.8 |      1.7 |  184.2 |      11.2 | 17.0 |  276.9 |
+| Legacy 960 × 720     | Selfie SIMD     |     329.8 |       183.8 |        2.2 |  21.8 |      2.0 |  163.4 |      10.9 | 28.1 |  254.4 |
+| Standard 1440 × 1080 | MODNet (host)   |         – |           – |       26.9 | 678.1 |    145.0 |  313.0 |      47.5 | 36.2 | 1278.7 |
+| Standard 1440 × 1080 | Selfie non-SIMD |     332.5 |       205.2 |        4.1 |  44.2 |      4.0 |  333.8 |      33.2 | 42.9 |  490.4 |
+| Standard 1440 × 1080 | Selfie SIMD     |     351.5 |       203.1 |        4.5 |  40.5 |      4.3 |  337.3 |      27.5 | 41.5 |  477.1 |
+
+- MODNet's "readback" is the trip to the host and back, not a GPU readback. Its cold numbers
+  are from the first inference of a fresh host process.
+- n = 5 warm runs per row (6 for MODNet). Small: read these as orders of magnitude.
+- The guided refinement, not the Selfie inference, is the largest cost in the browser, and it
+  runs on the main thread: the longest stall seen was 198–239 ms (Legacy) and 430–530 ms
+  (Standard).
+- Memory: host RSS about 430 MB with MODNet loaded; page JS heap 30–147 MB as Chromium reports
+  it (`performance.memory`, not available in Safari).
+
+What the pictures show (36 of 36 renders verified: 3 photographs × 6 backdrops × 2 candidates):
+
+- **Astronaut (1 person).** MODNet: clean. Selfie: the flag behind her stays (58–66 % of its
+  contrast) on every backdrop.
+- **Gemini 12 (2 people).** Both keep the spacecraft the two men stand in. Selfie adds soft
+  halos around it.
+- **STS-132 (6 people).** MODNet: people clean, a piece of the mission patch stays (4–14 %).
+  Selfie: the patch stays (15–23 %), halos round the heads, the mask in two pieces.
+- **Held props** (the same shapes drawn in a hand): kept by both (loss 4–11 %).
+- **Artemis II (4 people): BLOCKED.** `upload.wikimedia.org` answered HTTP 429 to every
+  attempt; no four-person photograph was run.
+
+## 8. Gates
+
+| Gate                                                    | Verdict                  | Evidence                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. Independence                                         | PASS                     | `tests/unit/backdrop-lab-gate.test.ts` (the lab imports nothing of the booth; nothing but its route imports the lab), `tests/unit/backdrop-lab-route.test.ts`. Real `next build` + `next start`: without the variable no bundle and 404; with `BACKDROP_LAB=1` no session 404, forged cookie 404, staff session 200 |
+| B. Contracts (coordinates, alpha, cache, one inference) | PASS                     | `backdrop-lab-coords`, `-pixels`, `-session` unit tests; `lab.spec.ts` EXIF 1–8, "another backdrop…"                                                                                                                                                                                                                |
+| C. Both candidates run on the same input                | PARTIAL                  | `lab.spec.ts`, `backdrop-lab-evidence/matrix.json`: 1, 2 and 6 people; 4 people BLOCKED (fixture download)                                                                                                                                                                                                          |
+| D. Failure handling, no fallback to the original        | PASS                     | `lab.spec.ts` "every failure…", "one retry…", `-session` unit tests                                                                                                                                                                                                                                                 |
+| E. Privacy and session isolation                        | PASS (desktop)           | `lab.spec.ts` A/B, "ten sessions…", request allow-list, nothing stored; CSP                                                                                                                                                                                                                                         |
+| F. Legacy profile                                       | PARTIAL                  | non-SIMD, single thread, no Worker, no OffscreenCanvas: runs in desktop Chromium. Real iPad mini 4: NOT TESTED                                                                                                                                                                                                      |
+| G. Quality verdict                                      | NOT TESTED as a decision | the material is in `backdrop-lab-evidence/`; the verdict is a person's                                                                                                                                                                                                                                              |
+
+## 9. iPad mini 4: NOT TESTED
+
+Nothing here was run on the tablet. To do it:
+
+1. A hub or laptop on the venue network with `BACKDROP_LAB=1`, built with it, served over
+   https (the page hashes with Web Crypto where it can, and falls back to plain JS where not).
+2. The lab host on the same machine with `--assets-only --bind <address>`, and
+   `BACKDROP_LAB_HOST=https://…` in front of it. **MODNet does not run in this arrangement**
+   (it takes photographs on loopback only): on the tablet the row to measure is Selfie non-SIMD.
+3. Sign in at `/admin`, open `/backdrop-lab` on the tablet, write the device in 기기 메모.
+4. Read 브라우저 기능 점검 first: WebAssembly SIMD should be false, and "Worker API" present
+   but "used by adapters" false.
+5. Legacy profile, the three photographs, guided and raw, each backdrop; six sessions in a row
+   with 세션 리셋 between; then 지표 JSON.
+6. Write down what the export cannot hold: whether the page reloaded by itself (memory), how
+   long the screen stayed frozen, the tablet's warmth after ten runs.
+
+Open questions for the device: does the non-SIMD WASM initialise within the 30 s limit; does
+the guided refinement at 960 × 720 stall the page for more than a second; does Safari keep the
+page alive through ten sessions; does the WebP of every backdrop decode.
+
+## 10. For PROJECT FITTING
+
+- Failure fixtures: `photo:p1_astronaut` + Selfie (flag left behind, every backdrop);
+  `photo:p6_sts132` + both (mission patch); `photo:p2_gemini` + both (equipment kept as
+  foreground); `scene:syn-6p-logo-wide` (`tripod-side` cannot be measured).
+- Settings used: guided (r 4, ε 1e-3, keep < 0.03 and > 0.97), JPEG quality 0.92, pad fit for
+  the photographs, Legacy profile unless said.
+- Backdrops: the flag behind the astronaut reads 51–66 % with Selfie on every one of the six.
+  Which backdrop makes a leftover most visible to a person was not judged here.
+- Slots to look at first: 밈 이모지 540 × 292 (widest: the sides of the plate are all in it)
+  and 폴라로이드 (square: the sides are cut, so a marker at the edge disappears from the print
+  while it is still in the plate).
+- Zoom samples: head outlines in STS-132 at 100 % (Selfie halo), the helmet rim of the
+  astronaut, the hatch edges in Gemini 12.
+- Not answered here: a four-person photograph, real booth lighting, hair against a dark
+  backdrop, any tablet timing.

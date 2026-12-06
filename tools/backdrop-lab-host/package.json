@@ -1,0 +1,9 @@
+{
+  "name": "backdrop-lab-host",
+  "private": true,
+  "description": "Native runtime for the MODNet adapter of scripts/backdrop-lab-host.mjs. Kept out of the app's own dependencies on purpose: the booth and its deployments never install it.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "onnxruntime-node": "1.23.2"
+  }
+}
