@@ -73,15 +73,31 @@ photograph crossing a LAN is not a decision this tool takes.
 
 ## 4. What is in the repository, and what is not
 
-| Item                              | In the repository                                                         | Licence                                          | Note                                                                                     |
-| --------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| MODNet weights (25.9 MB)          | no                                                                        | Apache-2.0 per the input package's `inputs.json` | fetched by the person, SHA pinned; the licence was not re-verified upstream in this work |
-| Selfie landscape weights (249 KB) | no                                                                        | Apache-2.0 per its model card (input package)    | same                                                                                     |
-| MediaPipe WASM, non-SIMD          | already there: `public/retouch/mediapipe/`                                | Apache-2.0 (`public/retouch/NOTICE.md`)          | the booth's own files, reused, not copied                                                |
-| MediaPipe WASM, SIMD              | no: read from `node_modules/@mediapipe/tasks-vision/wasm` by the lab host | Apache-2.0                                       | desktop comparison only                                                                  |
-| onnxruntime-node 1.23.2           | no: `tools/backdrop-lab-host/` has only `package.json` + lockfile         | MIT                                              | not an app dependency                                                                    |
-| Curation backdrops                | no                                                                        | **RELEASE PENDING**                              | served from `LAB_INPUT_DIR`; never event or booth assets                                 |
-| NASA test photographs             | no                                                                        | research use only here                           | never event or booth assets                                                              |
+| Item                              | In the repository                                                         | Licence                                         | Note                                                     |
+| --------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------- |
+| MODNet weights (25.9 MB)          | no                                                                        | Apache-2.0, checked upstream 2026-12-06 (below) | fetched by the person, SHA pinned                        |
+| Selfie landscape weights (249 KB) | no                                                                        | Apache-2.0, checked upstream 2026-12-06 (below) | same                                                     |
+| MediaPipe WASM, non-SIMD          | already there: `public/retouch/mediapipe/`                                | Apache-2.0 (`public/retouch/NOTICE.md`)         | the booth's own files, reused, not copied                |
+| MediaPipe WASM, SIMD              | no: read from `node_modules/@mediapipe/tasks-vision/wasm` by the lab host | Apache-2.0                                      | desktop comparison only                                  |
+| onnxruntime-node 1.23.2           | no: `tools/backdrop-lab-host/` has only `package.json` + lockfile         | MIT                                             | not an app dependency                                    |
+| Curation backdrops                | no                                                                        | **RELEASE PENDING**                             | served from `LAB_INPUT_DIR`; never event or booth assets |
+| NASA test photographs             | no                                                                        | research use only here                          | never event or booth assets                              |
+
+**Weights licences, read at the source on 2026-12-06** (nothing was downloaded into the repository):
+
+- **MODNet.** The Hugging Face model card of `Xenova/modnet` says `license: apache-2.0` (commit
+  `fa2fa546`), and the hash it gives for `onnx/model.onnx` is the pinned SHA-256 (25,888,640
+  bytes). The original repository `ZHKKKe/MODNet` has an Apache-2.0 `LICENSE`, and its README
+  says "The code, models, and demos in this repository (excluding GIF files under the folder
+  `doc/gif`) are released under the Apache License 2.0". Not established: which original
+  checkpoint the ONNX file was exported from (the card does not say).
+- **Selfie landscape.** The file at Google's own address
+  (`storage.googleapis.com/mediapipe-models/…/selfie_segmenter_landscape.tflite`) has the pinned
+  SHA-256, and the model card "MediaPipe Selfie Segmentation" (2021-05-06) says "Licensed under
+  Apache License, Version 2.0".
+
+Apache-2.0 allows use at the event, commercial or not; a copy that is passed on needs the
+licence text and notices with it. This is a reading of the published terms, not legal advice.
 
 ## 5. Contracts
 
@@ -97,6 +113,29 @@ the tests of that contract.
 **Refinement** (`refine.ts`), three independent results of one inference: `raw` (bilinear to
 the capture), `edge` (joint bilateral upsampling, radius 2, σs 1.2, σr 0.1), `guided` (guided
 filter, luminance guide, radius 4, ε 1e-3: the research baseline).
+
+**Loose-piece removal** (`islands.ts`), an optional step after the refinement, **off unless a
+person ticks 「떨어진 조각 지우기」**. An island is alpha above 0.5, 8-connected. An island stays
+when it is at least 20 % of the largest island or reaches the bottom edge of the picture; every
+other island is set to 0 together with the soft rim nearest to it (`ISLANDS` in `config.ts`,
+PROVISIONAL). It measures size and position only: a piece that touches a person is that
+person's island and stays, and **a small person standing apart who does not reach the bottom
+edge is removed like any small piece**. It never adds alpha and never changes a pixel of an
+island it keeps. With and without it are two results of one inference and one refinement; the
+pane and the export say how many islands were found and removed.
+
+**Edge work from the picture's own colours** (`fringe.ts`), an optional step before the
+composite, **off unless a person ticks 「경계 번짐 줄이기」**. The model's soft band is often
+wider than the real edge, and a soft pixel was photographed as person mixed with the old wall;
+composited as it is, that is a light rim round dark hair on a dark backdrop. For each soft
+pixel (alpha between 0.02 and 0.98) the step takes two local mean colours, the solid person
+beside it and the plain background beside it, and (1) lowers the alpha toward where the
+captured colour sits between the two, only where they are far enough apart to tell, and (2)
+takes the wall's share out of the colour. An alpha is only ever lowered; a solid pixel keeps
+its alpha and its captured colour; the capture and the cached alpha are never written to
+(`FRINGE` in `config.ts`, PROVISIONAL). Both colours are estimates from neighbours, so **a
+light detail on a soft edge over a light wall (a grey hair, a thin glasses rim) looks like the
+wall and is thinned**, and where person and wall have nearly the same colour nothing happens.
 
 **One inference at a time** (`session.ts`). A single slot. A model that cannot be interrupted
 keeps the slot until it settles, even after its job timed out; `terminate` frees an engine that
@@ -180,7 +219,8 @@ Medians of warm runs, STS-132 (six people), guided refinement, milliseconds:
 - Memory: host RSS about 430 MB with MODNet loaded; page JS heap 30–147 MB as Chromium reports
   it (`performance.memory`, not available in Safari).
 
-What the pictures show (36 of 36 renders verified: 3 photographs × 6 backdrops × 2 candidates):
+What the pictures show (48 of 48 renders verified: 4 photographs × 6 backdrops × 2 candidates;
+the 36 from before the fourth photograph came out byte for byte the same in the second run):
 
 - **Astronaut (1 person).** MODNet: clean. Selfie: the flag behind her stays (58–66 % of its
   contrast) on every backdrop.
@@ -189,8 +229,51 @@ What the pictures show (36 of 36 renders verified: 3 photographs × 6 backdrops 
 - **STS-132 (6 people).** MODNet: people clean, a piece of the mission patch stays (4–14 %).
   Selfie: the patch stays (15–23 %), halos round the heads, the mask in two pieces.
 - **Held props** (the same shapes drawn in a hand): kept by both (loss 4–11 %).
-- **Artemis II (4 people): BLOCKED.** `upload.wikimedia.org` answered HTTP 429 to every
-  attempt; no four-person photograph was run.
+- **Artemis II at KSC (4 people standing, a spacecraft and scaffolding behind them), added
+  2026-12-06.** MODNet: the four people clean, feet included; pieces of the capsule's top stay
+  floating above their heads. Selfie: grey halos round every head, and the hardware between the
+  people stays in the picture. This is not the photograph the input package pins (the Artemis II
+  crew portrait on `upload.wikimedia.org`, which still answers HTTP 429): it is NASA's
+  `KSC-20230808-PH-KLS02_0098` (NASA/Kim Shiflett), the 1920 × 1280 file from
+  `images-assets.nasa.gov`, SHA-256 `4a92bbe1…192753`, named in the local `inputs.json` only. It
+  has no markers, so its rows carry no contamination readings.
+
+**A first reading of the 48 renders (2026-12-06, by the assistant that built the lab, from the
+pictures above and at 100 %; not the organiser's decision and not a measurement):**
+
+- **Selfie landscape is not good enough for a picture people keep.** On all four photographs
+  it leaves a soft halo of the old background round heads and shoulders, plain on the light
+  backdrop; it keeps large background objects (the flag, the hardware, the whole patch); and it
+  makes a held dark object half transparent (the astronaut's helmet turns grey).
+- **MODNet is the only one of the two worth taking further.** Edges of people are clean on the
+  light and the dark backdrop in all four photographs, hair included.
+- **MODNet's open fault is leftover pieces of the old background** that are not attached to
+  anybody (the capsule top, part of the patch), and it keeps whatever people touch or stand in
+  (the Gemini spacecraft). A booth with a plain wall behind the guests would give it little to
+  leave; a busy room would show. Loose-piece removal (section 5, off by default) was added for
+  this the same day; what it did on these pictures is below.
+- **Loose-piece removal on five pictures** (MODNet, guided, backdrop 02, desktop Chromium; the
+  four photographs above and one selfie a person supplied for the test, which is not in the
+  repository): the capsule top over the Artemis II crew is gone (13 of 16 islands, 1.50 % of the
+  picture; all four people, four separate islands, kept whole); the star beside the STS-132
+  patch is gone (5 of 6, 0.40 %) while the patch itself, which touches the crew, stays as the
+  rule says it must; a chair's corner beside the selfie's shoulder is gone (13 of 14, 0.29 %);
+  Gemini loses two specks (under 0.01 %) and keeps the spacecraft the crew stand in; the single
+  astronaut has one island and nothing is removed. No person lost a pixel in these five. Five
+  pictures do not show what happens to a child standing behind a group.
+- **Edge work on four pictures** (MODNet, guided, loose pieces off the alpha first, backdrops
+  04 and 15, desktop Chromium; three of the photographs and the selfie): the light rim of the
+  old wall round the hair is gone on the selfie and on the single astronaut, where it was
+  plainest; the two group photographs had little rim and change little. Alpha was lowered on
+  1.3–2.6 % of each picture, by 0.15–0.27 on average. **What it costs, seen at 100 %:** the edge
+  it leaves is harder than a photographed one; where the model's alpha is blocky (the selfie's
+  hair, upper right) the blocks turn from light to dark instead of going away; a few specks of
+  wrong colour remain on the astronaut's collar ring; a faint contour of the old rim can still
+  be made out on the dark backdrop. It is a trade, not a clean gain, which is why it is a
+  switch and off by default.
+- What these pictures cannot say: booth lighting and the tablet's camera, children, hands
+  raised in front of the backdrop, glasses, white clothes on the light backdrop, any speed on
+  the venue's hardware.
 
 ## 8. Gates
 
@@ -198,11 +281,11 @@ What the pictures show (36 of 36 renders verified: 3 photographs × 6 backdrops 
 | ------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. Independence                                         | PASS                     | `tests/unit/backdrop-lab-gate.test.ts` (the lab imports nothing of the booth; nothing but its route imports the lab), `tests/unit/backdrop-lab-route.test.ts`. Real `next build` + `next start`: without the variable no bundle and 404; with `BACKDROP_LAB=1` no session 404, forged cookie 404, staff session 200 |
 | B. Contracts (coordinates, alpha, cache, one inference) | PASS                     | `backdrop-lab-coords`, `-pixels`, `-session` unit tests; `lab.spec.ts` EXIF 1–8, "another backdrop…"                                                                                                                                                                                                                |
-| C. Both candidates run on the same input                | PARTIAL                  | `lab.spec.ts`, `backdrop-lab-evidence/matrix.json`: 1, 2 and 6 people; 4 people BLOCKED (fixture download)                                                                                                                                                                                                          |
+| C. Both candidates run on the same input                | PASS                     | `lab.spec.ts`, `backdrop-lab-evidence/matrix.json`: 1, 2, 4 and 6 people (the 4-person photograph is a substitute, section 7)                                                                                                                                                                                       |
 | D. Failure handling, no fallback to the original        | PASS                     | `lab.spec.ts` "every failure…", "one retry…", `-session` unit tests                                                                                                                                                                                                                                                 |
 | E. Privacy and session isolation                        | PASS (desktop)           | `lab.spec.ts` A/B, "ten sessions…", request allow-list, nothing stored; CSP                                                                                                                                                                                                                                         |
 | F. Legacy profile                                       | PARTIAL                  | non-SIMD, single thread, no Worker, no OffscreenCanvas: runs in desktop Chromium. Real iPad mini 4: NOT TESTED                                                                                                                                                                                                      |
-| G. Quality verdict                                      | NOT TESTED as a decision | the material is in `backdrop-lab-evidence/`; the verdict is a person's                                                                                                                                                                                                                                              |
+| G. Quality verdict                                      | NOT TESTED as a decision | the material is in `backdrop-lab-evidence/`; a first reading is in section 7 (MODNet ahead, Selfie not good enough); the decision is the organiser's                                                                                                                                                                |
 
 ## 9. iPad mini 4: NOT TESTED
 
@@ -239,5 +322,5 @@ page alive through ten sessions; does the WebP of every backdrop decode.
   while it is still in the plate).
 - Zoom samples: head outlines in STS-132 at 100 % (Selfie halo), the helmet rim of the
   astronaut, the hatch edges in Gemini 12.
-- Not answered here: a four-person photograph, real booth lighting, hair against a dark
+- Not answered here: real booth lighting, hair against a dark
   backdrop, any tablet timing.

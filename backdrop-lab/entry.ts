@@ -7,6 +7,8 @@ import {
   PROFILES,
   REFINE_MODES,
   type BackdropFormat,
+  type CleanupMode,
+  type FringeMode,
   type ProfileId,
   type RefineMode,
 } from "@/lib/backdrop-lab/config";
@@ -262,6 +264,10 @@ root.innerHTML = `
         <option value="webp">WebP</option>
         <option value="jpeg">JPEG 폴백</option>
       </select></label>
+    <label><input type="checkbox" id="bl-islands" data-testid="bl-islands">
+      떨어진 조각 지우기 (크기·위치만 봄 · 멀리 떨어진 작은 사람도 지워질 수 있음)</label>
+    <label><input type="checkbox" id="bl-fringe" data-testid="bl-fringe">
+      경계 번짐 줄이기 (옛 배경이 비친 경계를 사진 색으로 다시 계산 · 추정값임)</label>
     <button type="button" id="bl-run" data-testid="bl-run" class="bl-primary">실행</button>
     <button type="button" id="bl-cancel" data-testid="bl-cancel">취소</button>
     <span id="bl-progress" data-testid="bl-progress" role="status"></span>
@@ -455,6 +461,10 @@ async function paintBackdrops() {
 
 const profileNow = () => $<HTMLSelectElement>("#bl-profile").value as ProfileId;
 const formatNow = () => $<HTMLSelectElement>("#bl-format").value as BackdropFormat;
+const fringeNow = (): FringeMode =>
+  $<HTMLInputElement>("#bl-fringe").checked ? "estimate" : "off";
+const cleanupNow = (): CleanupMode =>
+  $<HTMLInputElement>("#bl-islands").checked ? "islands" : "off";
 
 function setCapture(
   image: Rgba,
@@ -763,6 +773,8 @@ function paintPane(pane: Pane) {
   el.dataset.outputSha = result.output.sha256;
   el.dataset.outputId = result.output.outputId;
   el.dataset.fallback = String(result.backdrop.fallback);
+  el.dataset.edgeColour = result.edgeColour ? "estimate" : "off";
+  el.dataset.islandsRemoved = result.islands ? String(result.islands.removed) : "";
   const facts = h("table", { class: "bl-table" });
   const fact = (k: string, v: string) => {
     const tr = h("tr");
@@ -787,6 +799,20 @@ function paintPane(pane: Pane) {
   fact(
     "마스크 수치",
     `범위 ${m.min.toFixed(3)}–${m.max.toFixed(3)} · 0.5 초과 ${(m.coverage * 100).toFixed(1)}% · 중간값 ${(m.softShare * 100).toFixed(1)}% · 조각 ${m.pieces} · 구멍 ${m.holes}${m.flags.length ? ` · 표시: ${m.flags.join(", ")}` : ""} (수치가 정상이어도 품질은 눈으로 판정)`,
+  );
+  const isl = result.islands;
+  fact(
+    "떨어진 조각",
+    isl
+      ? `켜짐 · 덩어리 ${isl.found}개 중 ${isl.removed}개 지움 · 지운 면적 ${(isl.removedShare * 100).toFixed(2)}%${isl.removed ? ` · 가장 큰 것이 최대 덩어리의 ${(isl.largestRemovedRatio * 100).toFixed(1)}%` : ""} (지운 것이 사람이 아닌지 눈으로 확인)`
+      : "꺼짐 (모델과 경계 보정이 준 그대로)",
+  );
+  const ec = result.edgeColour;
+  fact(
+    "경계 색",
+    ec
+      ? `켜짐 · 경계 픽셀 ${(ec.softShare * 100).toFixed(2)}% · alpha 낮춤 ${(ec.loweredShare * 100).toFixed(2)}% (평균 −${ec.meanDrop.toFixed(2)}) · 색 바꿈 ${(ec.changedShare * 100).toFixed(2)}% · 그대로 둠 ${(ec.leftShare * 100).toFixed(2)}% (추정값임: 머리카락·안경테를 100%로 확인)`
+      : "꺼짐 (찍힌 색 그대로)",
   );
   for (const r of pane.readings) {
     fact(
@@ -918,6 +944,8 @@ async function runPane(pane: Pane, retryOf?: string): Promise<void> {
         captureId,
         adapterId: pane.adapterId,
         refine: pane.refine,
+        cleanup: cleanupNow(),
+        fringe: fringeNow(),
         backdropId,
         format: formatNow(),
       },
@@ -1091,6 +1119,9 @@ $<HTMLInputElement>("#bl-file").addEventListener("change", (event) => {
   if (file) void report(importFile(file).then(() => void (input.value = "")));
 });
 $("#bl-run").addEventListener("click", () => void report(runAll()));
+// The same matte and the same refinement, with or without the step: nothing is inferred again.
+$("#bl-islands").addEventListener("change", () => void report(rerenderAll()));
+$("#bl-fringe").addEventListener("change", () => void report(rerenderAll()));
 $("#bl-cancel").addEventListener("click", () => {
   for (const pane of panes)
     if (pane.el.dataset.state === "running" && pane.jobId) controller.cancel(pane.jobId);
