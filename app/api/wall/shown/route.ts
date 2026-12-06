@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordServerEvent } from "@/lib/analytics/server";
 import { authenticateKioskRequest } from "@/lib/kiosk-auth/server";
 import { getServerConfig } from "@/lib/server/env";
 import { NO_STORE, jsonError, route } from "@/lib/server/http";
@@ -33,5 +34,9 @@ export const POST = route("wall_shown", async (request: Request) => {
   const onWall = ids(body?.onWall ?? []);
   if (!shown || !onWall) return jsonError(400, "shown and onWall must be lists of photo ids");
   await wallReport(shown, onWall);
+  // PROJECT INSIGHT: each appearance this enrolled display reports (fire-and-forget).
+  const at = new Date();
+  for (const photoId of shown)
+    recordServerEvent({ type: "wall_display_confirmed", photoId, kioskId: auth.kioskId, at });
   return NextResponse.json({ ok: true }, { headers: NO_STORE });
 });

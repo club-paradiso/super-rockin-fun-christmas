@@ -15,12 +15,12 @@ export const GET = route(
   async (request: Request, { params }: { params: Promise<{ token: string }> }) => {
     if (!limiters.guest.take(clientIp(request))) return jsonError(429, "too many requests");
     const { token } = await params;
-    const found = await readGuestImage(token);
+    const download = new URL(request.url).searchParams.has("download");
+    const found = await readGuestImage(token, download ? "download" : "inline");
     if (!found)
       return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
 
     const ext = found.photo.mime === "image/png" ? "png" : "jpg";
-    const download = new URL(request.url).searchParams.has("download");
     const filename = `studio-shalom-${found.photo.createdAt.slice(0, 10)}.${ext}`;
     return new Response(found.data as BodyInit, {
       headers: {

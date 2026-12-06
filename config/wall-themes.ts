@@ -343,6 +343,10 @@ const BASE_THEMES: readonly WallTheme[] = [
  *   left edge and the cross, so it hangs as many photos as the theme does (five, five, four,
  *   four) and none of them, at full swing, reaches the cross or the chapel's cross. Where they
  *   hang closer together than in the 32:9 picture, `wideMax` is smaller so neighbours keep apart.
+ * - `strip` (board px, D138): a photo sized for the 1080-line canvas hangs small on the 1290-line
+ *   board, which has more sky under the rope. Where the theme's strip is the small one (성탄의 별,
+ *   베들레헴) the board cut has its own, as large as what is under the rope allows: `keepClear`
+ *   (board px) is what no photo may cover there (Bethlehem's village and manger, the setting sun).
  * - The four 32:9 originals (C01–C04) have no more height: a board shows the middle 2592 px of
  *   them, enlarged 1.19×, which is the window itself (`LED_LOOKS`). Two of them carry their paper
  *   tag far to one side; there the board look hangs the same tag nearer the photos, so that the
@@ -361,6 +365,9 @@ const BOARD_CUTS: Record<
     /** The logo's place in the board picture, where the theme's own point is not clear there. */
     wordmarkX?: number;
     wordmarkY?: number;
+    /** The board's own strip box and what no photo may cover there, in board px (D138). */
+    strip?: WallTheme["scene"]["strip"];
+    keepClear?: WallTheme["keepClear"];
   }
 > = {
   "peace-wall": {
@@ -397,6 +404,11 @@ const BOARD_CUTS: Record<
   "star-of-peace": {
     top: 60,
     left: 778,
+    // Larger on the board (D138): 190 × 570 is 44 % of its height (170 × 510 was 40 %). The places
+    // and `wideMax` stay: a wider photo in the fourth place would reach the cross or the sun.
+    strip: { width: 190, height: 570, drop: 16 },
+    // The setting sun (centre 1899, 922), seen between the third and the fourth place.
+    keepClear: [{ x: 1840, y: 880, width: 115, height: 90 }],
     slots: [
       { x: 1098, tilt: -0.5 },
       { x: 1713, tilt: 0.4 },
@@ -407,11 +419,29 @@ const BOARD_CUTS: Record<
   bethlehem: {
     top: 100,
     left: 778,
+    // Larger on the board (D138): 174 × 522 is 40 % of its height (150 × 450 was 35 %). The four
+    // places moved right, off the high end of the village (first place 324 → 790 board px), so the
+    // photos sit in the middle of the board between village and cross.
+    // Spread as far as those two allow (D139, a user request: more room between the photos): the
+    // widest photo of the first place ends at the village's high end (board x 588), the fourth
+    // place's swing ends 5 px short of the cross. A strip 6 px shorter and a widest photo of 400
+    // (410 before) pay for it: 86 px between two wide photos (45 before).
+    strip: { width: 174, height: 522, drop: 16 },
+    wideMax: 400,
+    // The village's skyline in steps (its highest point under each run of columns, cypress tops
+    // included) and the manger's roof, read off the board picture column by column.
+    keepClear: [
+      { x: 0, y: 865, width: 580, height: 315 },
+      { x: 580, y: 945, width: 80, height: 235 },
+      { x: 660, y: 971, width: 200, height: 209 },
+      { x: 860, y: 997, width: 560, height: 183 },
+      { x: 2020, y: 943, width: 300, height: 110 },
+    ],
     slots: [
-      { x: 1092, tilt: -0.5 },
-      { x: 1752, tilt: 0.4 },
-      { x: 2424, tilt: -0.3 },
-      { x: 2960, tilt: 0.5 },
+      { x: 1554, tilt: -0.5 },
+      { x: 2036, tilt: 0.4 },
+      { x: 2518, tilt: -0.3 },
+      { x: 3000, tilt: 0.5 },
     ],
   },
 };

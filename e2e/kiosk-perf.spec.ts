@@ -14,7 +14,11 @@ const LEGACY_UA =
   "Mozilla/5.0 (iPad; CPU OS 15_8_8 like Mac OS X) AppleWebKit/605.1.15 " +
   "(KHTML, like Gecko) Version/15.8 Mobile/15E148 Safari/604.1";
 
-type Beat = { perf?: Record<string, Record<string, unknown>>; perfProfile?: string };
+type Beat = {
+  perf?: Record<string, Record<string, unknown>>;
+  perfProfile?: string;
+  analytics?: unknown[];
+};
 
 /** One whole session with the mock camera, to the QR and back to the first screen. */
 async function oneSession(page: Page) {
@@ -93,7 +97,13 @@ test("?perf=1: the booth shows staff how long each step took, and the heartbeat 
     }
   }
   // Nothing that identifies a guest or a photo travels with them.
-  expect(JSON.stringify(sent)).not.toMatch(/session|token|data:|blob:|https?:/i);
+  const perfOnly = sent.map((b) => ({ perf: b.perf, perfProfile: b.perfProfile }));
+  expect(JSON.stringify(perfOnly)).not.toMatch(/session|token|data:|blob:|https?:/i);
+  // The analytics batch on the same beat (docs/ANALYTICS.md) is a closed list too: no token, no
+  // link, no picture; its session id is hashed by the server before anything is stored
+  // (tests/unit/analytics-heartbeat.test.ts).
+  const analytics = sent.flatMap((b) => b.analytics ?? []);
+  expect(JSON.stringify(analytics)).not.toMatch(/token|data:|blob:|https?:|\/p\//i);
 });
 
 test("without ?perf=1 a guest never sees the speed log", async ({ page }) => {

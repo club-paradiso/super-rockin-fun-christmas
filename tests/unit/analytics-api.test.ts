@@ -1,0 +1,154 @@
+// @vitest-environment node
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { JPEG, uuid } from "../helpers/images";
+
+/** PROJECT INSIGHT through the real route handlers on a hub: access, server events, privacy. */
+const ORIGIN = "http://192.168.0.10:3000";
+let dir: string;
+let staff = "";
+let token = "";
+let photoId = "";
+const sessionId = uuid();
+
+const req = (url: string, cookie?: string, method = "GET", body?: unknown) =>
+  new Request(`${ORIGIN}${url}`, {
+    method,
+    headers: { "content-type": "application/json", origin: ORIGIN, ...(cookie ? { cookie } : {}) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+const cookieOf = (res: Response) => (res.headers.get("set-cookie") ?? "").split(";")[0]!;
+const noParams = { params: Promise.resolve({}) };
+
+beforeAll(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), "ftl-analytics-api-"));
+  Object.assign(process.env, {
+    FTL_ROLE: "hub",
+    FTL_DATA_DIR: path.join(dir, "data"),
+    PHOTO_STORE: "local",
+    KIOSK_SESSION_SECRET: "s".repeat(48),
+  });
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const { resetAnalyticsForTests } = await import("@/lib/analytics/server");
+  const { MemoryAnalyticsStore } = await import("@/lib/analytics/store");
+  resetAnalyticsForTests(new MemoryAnalyticsStore());
+  const { addPinStaffMember } = await import("@/lib/ops/staff-admin");
+  const id = (await addPinStaffMember("책임자", "482913", null)).userId;
+  const { POST } = await import("@/app/api/admin/auth/pin/route");
+  staff = cookieOf(
+    await POST(req("/api/admin/auth/pin", undefined, "POST", { userId: id, pin: "482913" })),
+  );
+  const { getPhotoService } = await import("@/lib/storage/server");
+  const put = await getPhotoService().put({
+    sessionId,
+    kioskId: null,
+    frameId: "film4-cream",
+    mime: "image/jpeg",
+    data: JPEG,
+  });
+  token = put.token;
+  photoId = put.photo.id;
+});
+afterAll(() => rm(dir, { recursive: true, force: true }));
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+describe("analytics routes", () => {
+  it("refuse anyone without a staff session", async () => {
+    const routes = {
+      report: (await import("@/app/api/admin/analytics/report/route")).GET,
+      export: (await import("@/app/api/admin/analytics/export/route")).GET,
+      explorer: (await import("@/app/api/admin/analytics/explorer/route")).GET,
+    };
+    for (const [mod, GET] of Object.entries(routes))
+      expect((await GET(req(`/api/admin/analytics/${mod}?range=today`), noParams)).status).toBe(
+        401,
+      );
+  });
+
+  it("guest page and image record events by photo id, never the token", async () => {
+    const { findGuestPhoto, readGuestImage } = await import("@/lib/storage/guest");
+    expect(await findGuestPhoto(token, "page")).not.toBeNull();
+    expect(await readGuestImage(token, "download")).not.toBeNull();
+    await findGuestPhoto("not-a-real-token-at-all-0000", "page");
+    await settle();
+    const { getAnalyticsStore } = await import("@/lib/analytics/server");
+    const rows = await getAnalyticsStore().list(
+      "2000-01-01T00:00:00Z",
+      "2100-01-01T00:00:00Z",
+      100,
+    );
+    const types = rows.map((r) => r.type).sort();
+    // An unknown (guessed) token is not counted: only expired or deleted links are.
+    expect(types).toEqual(["image_served", "photo_page_opened"]);
+    expect(rows.find((r) => r.type === "photo_page_opened")!.photoId).toBe(photoId);
+    const dump = JSON.stringify(rows);
+    expect(dump).not.toContain(token);
+    expect(dump).not.toContain("not-a-real-token");
+    expect(dump).not.toContain(sessionId);
+  });
+
+  it("staff get the report; the photo and server events are counted", async () => {
+    const { GET } = await import("@/app/api/admin/analytics/report/route");
+    const res = await GET(req("/api/admin/analytics/report?range=today", staff), noParams);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const k = Object.fromEntries(
+      body.overview.map((x: { id: string; value: unknown }) => [x.id, x.value]),
+    );
+    expect(k.photos_stored).toBe(1);
+    expect(k.sessions_started).toBeNull();
+    expect(body.delivery.pageOpenPhotos).toBe(1);
+    expect(body.delivery.downloadServedPhotos).toBe(1);
+    expect(JSON.stringify(body)).not.toContain(token);
+  });
+
+  it("a bad custom range is a 400; CSV export is an attachment with a BOM", async () => {
+    const { GET } = await import("@/app/api/admin/analytics/export/route");
+    expect(
+      (
+        await GET(
+          req("/api/admin/analytics/export?range=custom&from=2026-12-09&to=2026-12-01", staff),
+          noParams,
+        )
+      ).status,
+    ).toBe(400);
+    const res = await GET(
+      req("/api/admin/analytics/export?range=today&format=csv", staff),
+      noParams,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toMatch(/attachment/);
+    // text() strips a BOM; read the bytes.
+    expect([...new Uint8Array(await res.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  });
+
+  it("the explorer refuses a dimension outside the allowlist", async () => {
+    const { GET } = await import("@/app/api/admin/analytics/explorer/route");
+    const res = await GET(
+      req("/api/admin/analytics/explorer?range=today&dataset=photos&dim=object_path", staff),
+      noParams,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("raw-event retention deletes only events older than the window", async () => {
+    const { getAnalyticsStore, purgeAnalyticsEvents } = await import("@/lib/analytics/server");
+    const { serverEvent } = await import("@/lib/analytics/events");
+    const now = new Date("2027-04-01T00:00:00Z");
+    await getAnalyticsStore().insert([
+      serverEvent({ id: "old", type: "photo_page_opened", at: new Date("2026-12-20T00:00:00Z") }),
+      serverEvent({ id: "new", type: "photo_page_opened", at: new Date("2027-03-20T00:00:00Z") }),
+    ]);
+    expect(await purgeAnalyticsEvents(now)).toBeGreaterThanOrEqual(1);
+    const ids = (
+      await getAnalyticsStore().list("2000-01-01T00:00:00Z", "2100-01-01T00:00:00Z", 100)
+    ).map((e) => e.id);
+    expect(ids).toContain("new");
+    expect(ids).not.toContain("old");
+  });
+});

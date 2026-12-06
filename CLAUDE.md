@@ -16,7 +16,9 @@ as it is. Change each rule in the same PR that changes the behaviour it describe
 - **No personal contact collection.** No phone, email, account, SNS login. A QR token is enough.
 - **Download and wall consent are independent.** Declining the wall must never affect the photo
   link. Consent UI gives both answers equal weight — no dark patterns.
-- **No face recognition, biometrics, or analytics.** Store only what the service needs.
+- **No face recognition, biometrics, or visitor tracking.** Store only what the service needs.
+  Operational analytics is allowed only as PROJECT INSIGHT describes it (below): pseudonymous
+  booth sessions, closed metadata lists, never a person.
 - **A person can always decide; the AI may only approve** (D95, a user decision that replaced
   "no AI moderation"). `moderationMode` is `auto` (the default since 2026-11-25, a user decision:
   a photo the AI finds clearly fine goes up at once; migration `20261125120000` switches an existing
@@ -275,6 +277,17 @@ looks:measure`). `/looks` is the comparison
   (`WALL_FIT.fullBleedMinSlots`). A new theme, slot or logo place keeps
   `tests/unit/wall-fit.test.ts` 「the 2.4:1 LED board」 green; never drop a cross to get there. Any new wall look or slot change must keep
   `tests/unit/wall-fit.test.ts` green. The wall re-plans on resize/fullscreen without a reload.
+  **Photos are made larger by the board cut's own `strip`, never by hanging fewer** (D138,
+  2026-12-05, a user decision: "3자리로 줄이지 말고"): the board is 1290 lines against the
+  canvas's 1080, so 성탄의 별 and 베들레헴 have a strip of their own there (190 × 570 and
+  174 × 522; every board cut's strip is at least 40 % of the board's height). What limits a size
+  is what the picture is about under the line, written down as `keepClear` (Bethlehem's village
+  and manger, the setting sun): no photo of any format, two strips sharing a place included, may
+  hang over it (`tests/unit/wall-themes.test.ts`). Measure it in the picture before enlarging a
+  strip; never cover it to gain size, and never touch the picture or its cut for it. Bethlehem's
+  four places are spread as far as the village's high end and the cross allow (D139, 2026-12-06,
+  a user request: "간격 좀 더 벌려줘"; 86 px between two wide photos): more room there means
+  smaller photos, which is the user's decision.
 - **전체화면 on the wall: one way in, only Escape out** (a user decision, 2026-11-25,
   `lib/wall/fullscreen.ts`, `components/wall/fullscreen-button.tsx`). A browser opened by hand gets
   the 「전체화면」 button (bottom right, says "끌 때는 Esc"), only while the window does not cover the
@@ -723,6 +736,20 @@ looks:measure`). `/looks` is the comparison
   back instead. No weights, backdrops or test photographs in the repository. Turning a virtual
   backdrop on in the booth is a user decision this page does not take; a number measured in a
   desktop browser is never an iPad number.
+
+- **Analytics never stands in a guest's way and never invents a number** (PROJECT INSIGHT,
+  2026-12-06, `docs/ANALYTICS.md`, `lib/analytics`). Booth journey events are derived from state
+  transitions outside the reducer (`lib/analytics/booth-events.ts`), queued in localStorage and
+  carried by the heartbeat that is sent anyway: never a new booth request, never awaited, never
+  an analytics rule in `lib/kiosk/machine.ts`. Server events are fire-and-forget. Event metadata is
+  a closed list per type (`lib/analytics/taxonomy.ts`): never a token, link, name, IP, user agent,
+  free text or the raw session id (stored only as `hashSession`). Missing data is null and shown as
+  「계산 불가」/「계측 전」, never 0; sessions are never called visitors; consent, approval and
+  confirmed display stay separate. Every metric has a dictionary entry (`lib/analytics/dictionary.ts`)
+  and a line in `docs/ANALYTICS.md` (`tests/unit/analytics-dictionary.test.ts`). Pages and APIs
+  are staff-only on the server. `ANALYTICS=off` stops collection; raw events go after
+  `rawRetentionDays`. Insights are rule-based and labelled as such: no LLM path without a user
+  decision.
 
 ## The user's words
 
