@@ -419,11 +419,15 @@ const BOARD_CUTS: Record<
   bethlehem: {
     top: 100,
     left: 778,
-    // Larger on the board (D138): 176 × 528 is 41 % of its height (150 × 450 was 35 %). The four
-    // places moved right, off the high end of the village (first place 324 → 860 board px), and
-    // closer together, so the photos sit in the middle of the board between village and cross.
-    strip: { width: 176, height: 528, drop: 16 },
-    wideMax: 410,
+    // Larger on the board (D138): 174 × 522 is 40 % of its height (150 × 450 was 35 %). The four
+    // places moved right, off the high end of the village (first place 324 → 790 board px), so the
+    // photos sit in the middle of the board between village and cross.
+    // Spread as far as those two allow (D139, a user request: more room between the photos): the
+    // widest photo of the first place ends at the village's high end (board x 588), the fourth
+    // place's swing ends 5 px short of the cross. A strip 6 px shorter and a widest photo of 400
+    // (410 before) pay for it: 86 px between two wide photos (45 before).
+    strip: { width: 174, height: 522, drop: 16 },
+    wideMax: 400,
     // The village's skyline in steps (its highest point under each run of columns, cypress tops
     // included) and the manger's roof, read off the board picture column by column.
     keepClear: [
@@ -434,10 +438,10 @@ const BOARD_CUTS: Record<
       { x: 2020, y: 943, width: 300, height: 110 },
     ],
     slots: [
-      { x: 1624, tilt: -0.5 },
-      { x: 2075, tilt: 0.4 },
-      { x: 2525, tilt: -0.3 },
-      { x: 2976, tilt: 0.5 },
+      { x: 1554, tilt: -0.5 },
+      { x: 2036, tilt: 0.4 },
+      { x: 2518, tilt: -0.3 },
+      { x: 3000, tilt: 0.5 },
     ],
   },
 };

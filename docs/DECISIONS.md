@@ -2526,6 +2526,44 @@ in Chromium: the QR on the screen is photographed and decoded, and the bytes dow
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
 
+## D139 · Bethlehem on the board: the four places spread out (2026-12-06)
+
+A user request after D138 was merged and seen: "베들레헴 간격 좀 더 벌려줘". D138 had left 45 px
+between two wide photos (polaroids 410 wide, places 455 apart).
+
+What holds the row in, measured on the board picture (3096 × 1290):
+
+- **Left**: the village's high end. Left of board x 580 the skyline is at y 865, above where any
+  photo ends, so no photo may reach past x 588 (8 px kept). Between x 580 and 660 it is a
+  cypress top at y 945: a photo may hang over it only if it ends above y 937. D138's strips
+  ended at y 941, so two strips sharing the first place could not pass x 668, and that is what
+  put the first place at 860.
+- **Right**: the cross (`protectedScenery`, from board x 2571). The fourth place's widest photo
+  at full swing, shadow included, must end before it.
+
+The change, all in `BOARD_CUTS.bethlehem`:
+
+|                             | D138                     | D139                     |
+| --------------------------- | ------------------------ | ------------------------ |
+| places (board px)           | 860 / 1315 / 1769 / 2224 | 790 / 1276 / 1762 / 2248 |
+| strip                       | 176 × 528 (40.9 %)       | 174 × 522 (40.5 %)       |
+| widest photo (`wideMax`)    | 410 (polaroid 410 × 498) | 400 (polaroid 400 × 486) |
+| between two wide photos     | 45 px                    | 86 px                    |
+| between two pairs of strips | 85 px                    | 121 px                   |
+
+A strip 6 px shorter ends at y 934 in the first place, 11 px above the cypress top, so the
+first place may move left to where its widest photo ends at x 590. The fourth place moves right
+until its swing ends 5 px short of the cross (23 px before). `wideMax` 400 is the theme's own.
+Photos stay larger than before D138 (strip 450 → 522, polaroid 370 → 400 wide). The middle of
+the row is 29 px left of the board's middle (6 px in D138). 성탄의 별 and every other theme are
+unchanged; so are the picture, its cut, the cross, the logo and `keepClear`.
+
+What was not taken: more room still (a `wideMax` of 390 gives 99 px) costs more of the size
+D138 was for; the strip was not cut to the 40 % floor (516).
+
+Measured in Chromium at 3096 × 1290, see `docs/STATUS.md`. Not measured: the LED, the venue's
+PC, Millumin.
+
 ## D138 · Larger photos on the board for 성탄의 별 and 베들레헴, with four places kept (2026-12-05)
 
 D136 measured the photos on these two as the small ones on the LED and left them alone. Asked
