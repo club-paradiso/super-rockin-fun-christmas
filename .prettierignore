@@ -18,3 +18,6 @@ public/looks-sheet-assets/
 public/camera-lab-assets/
 # What a real Chrome answered on its status port, kept byte for byte (tests/unit/wall-mac.test.ts).
 tests/fixtures/wall-mac/
+public/backdrop-lab-assets/
+backdrop-lab-evidence/
+tools/backdrop-lab-host/package-lock.json

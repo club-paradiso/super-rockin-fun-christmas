@@ -50,3 +50,8 @@ public/camera-lab-assets/
 
 # Written by `next dev` / `next build` (agent rules for Next.js); not part of this project.
 /AGENTS.md
+
+# /backdrop-lab: its bundle (built only where the lab is on), the host's own packages, local evidence
+public/backdrop-lab-assets/
+tools/backdrop-lab-host/node_modules/
+backdrop-lab-evidence/
