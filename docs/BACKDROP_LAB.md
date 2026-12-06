@@ -73,15 +73,31 @@ photograph crossing a LAN is not a decision this tool takes.
 
 ## 4. What is in the repository, and what is not
 
-| Item                              | In the repository                                                         | Licence                                          | Note                                                                                     |
-| --------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| MODNet weights (25.9 MB)          | no                                                                        | Apache-2.0 per the input package's `inputs.json` | fetched by the person, SHA pinned; the licence was not re-verified upstream in this work |
-| Selfie landscape weights (249 KB) | no                                                                        | Apache-2.0 per its model card (input package)    | same                                                                                     |
-| MediaPipe WASM, non-SIMD          | already there: `public/retouch/mediapipe/`                                | Apache-2.0 (`public/retouch/NOTICE.md`)          | the booth's own files, reused, not copied                                                |
-| MediaPipe WASM, SIMD              | no: read from `node_modules/@mediapipe/tasks-vision/wasm` by the lab host | Apache-2.0                                       | desktop comparison only                                                                  |
-| onnxruntime-node 1.23.2           | no: `tools/backdrop-lab-host/` has only `package.json` + lockfile         | MIT                                              | not an app dependency                                                                    |
-| Curation backdrops                | no                                                                        | **RELEASE PENDING**                              | served from `LAB_INPUT_DIR`; never event or booth assets                                 |
-| NASA test photographs             | no                                                                        | research use only here                           | never event or booth assets                                                              |
+| Item                              | In the repository                                                         | Licence                                         | Note                                                     |
+| --------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------- |
+| MODNet weights (25.9 MB)          | no                                                                        | Apache-2.0, checked upstream 2026-12-06 (below) | fetched by the person, SHA pinned                        |
+| Selfie landscape weights (249 KB) | no                                                                        | Apache-2.0, checked upstream 2026-12-06 (below) | same                                                     |
+| MediaPipe WASM, non-SIMD          | already there: `public/retouch/mediapipe/`                                | Apache-2.0 (`public/retouch/NOTICE.md`)         | the booth's own files, reused, not copied                |
+| MediaPipe WASM, SIMD              | no: read from `node_modules/@mediapipe/tasks-vision/wasm` by the lab host | Apache-2.0                                      | desktop comparison only                                  |
+| onnxruntime-node 1.23.2           | no: `tools/backdrop-lab-host/` has only `package.json` + lockfile         | MIT                                             | not an app dependency                                    |
+| Curation backdrops                | no                                                                        | **RELEASE PENDING**                             | served from `LAB_INPUT_DIR`; never event or booth assets |
+| NASA test photographs             | no                                                                        | research use only here                          | never event or booth assets                              |
+
+**Weights licences, read at the source on 2026-12-06** (nothing was downloaded into the repository):
+
+- **MODNet.** The Hugging Face model card of `Xenova/modnet` says `license: apache-2.0` (commit
+  `fa2fa546`), and the hash it gives for `onnx/model.onnx` is the pinned SHA-256 (25,888,640
+  bytes). The original repository `ZHKKKe/MODNet` has an Apache-2.0 `LICENSE`, and its README
+  says "The code, models, and demos in this repository (excluding GIF files under the folder
+  `doc/gif`) are released under the Apache License 2.0". Not established: which original
+  checkpoint the ONNX file was exported from (the card does not say).
+- **Selfie landscape.** The file at Google's own address
+  (`storage.googleapis.com/mediapipe-models/…/selfie_segmenter_landscape.tflite`) has the pinned
+  SHA-256, and the model card "MediaPipe Selfie Segmentation" (2021-05-06) says "Licensed under
+  Apache License, Version 2.0".
+
+Apache-2.0 allows use at the event, commercial or not; a copy that is passed on needs the
+licence text and notices with it. This is a reading of the published terms, not legal advice.
 
 ## 5. Contracts
 
