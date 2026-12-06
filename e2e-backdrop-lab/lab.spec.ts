@@ -258,6 +258,35 @@ test("loose-piece removal is a switch: off by default, another render, never ano
   expect(requests.filter((r) => r.includes("/modnet/segment"))).toHaveLength(1);
 });
 
+test("edge work is a switch: off by default, another render, never another inference", async ({
+  page,
+}) => {
+  needInputs();
+  await openLab(page);
+  await chooseModels(page, ["modnet"]);
+  await loadFixture(page, "photo:p1_astronaut:native");
+  await expect(page.getByTestId("bl-fringe")).not.toBeChecked();
+  const off = await run(page);
+  const pane = page.getByTestId("bl-pane-modnet-guided");
+  await expect(pane).toHaveAttribute("data-edge-colour", "off");
+  await expect(pane).toContainText("꺼짐 (찍힌 색 그대로)");
+
+  await page.getByTestId("bl-fringe").check();
+  await expect(pane).toHaveAttribute("data-edge-colour", "estimate", { timeout: 120_000 });
+  await settled(page);
+  await expect(pane).toContainText("alpha 낮춤");
+  const on = await state(page);
+  expect(on.panes[0]!.state).toBe("verified");
+  expect(on.panes[0]!.sha256).not.toBe(off.panes[0]!.sha256);
+
+  await page.getByTestId("bl-fringe").uncheck();
+  await expect(pane).toHaveAttribute("data-edge-colour", "off", { timeout: 120_000 });
+  await settled(page);
+  const again = await state(page);
+  expect(again.panes[0]!.sha256).toBe(off.panes[0]!.sha256);
+  expect(again.inferenceCalls).toEqual({ modnet: 1 });
+});
+
 test("raw, edge-aware and guided are three separate results of one inference", async ({ page }) => {
   needInputs();
   await openLab(page);

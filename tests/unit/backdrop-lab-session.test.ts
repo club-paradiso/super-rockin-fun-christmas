@@ -228,6 +228,39 @@ describe("the matte is reused only where it is the same matte", () => {
     expect(controller.heldBytes()).toMatchObject({ alphas: 0 });
   });
 
+  it("estimates edge colour only when asked, as its own result, with no new inference", async () => {
+    // A soft edge down the middle: alpha falls from 1 to 0 over 40 pixels.
+    const softEdge: MatteAdapter = {
+      ...instant,
+      segment: async (frame) => {
+        const data = new Float32Array(frame.width * frame.height);
+        for (let y = 0; y < frame.height; y++)
+          for (let x = 0; x < frame.width; x++)
+            data[y * frame.width + x] = Math.min(1, Math.max(0, (500 - x) / 40));
+        return envelopeFor(frame, data);
+      },
+    };
+    const { controller } = controllerWith({ synthetic: softEdge });
+    const a = legacy(RED, "a");
+    const pixels = new Uint8ClampedArray(a.data);
+    controller.addCapture(a);
+    const off = await controller.render(request(a));
+    const on = await controller.render(request(a, { fringe: "estimate" }));
+    const offAgain = await controller.render(request(a, { fringe: "off" }));
+    expect(controller.inferenceCalls.get("synthetic")).toBe(1);
+    expect(off.edgeColour).toBeNull();
+    expect(on.edgeColour!.softShare).toBeGreaterThan(0);
+    expect(on.job.renderRevision).not.toBe(off.job.renderRevision);
+    expect(offAgain.output.sha256).toBe(off.output.sha256);
+    // The alpha is never raised, and neither the cached alpha nor the capture is written to.
+    expect(on.alpha.data.every((v, i) => v <= off.alpha.data[i]!)).toBe(true);
+    expect(offAgain.alpha).toBe(off.alpha);
+    expect(a.data.every((v, i) => v === pixels[i])).toBe(true);
+    expect(controller.runs.map((r) => r.fringe)).toEqual(["off", "estimate", "off"]);
+    controller.reset();
+    expect(controller.heldBytes()).toMatchObject({ alphas: 0, edgeColours: 0 });
+  });
+
   it("asks again for a new capture, another model, and after a reset", async () => {
     const { controller } = controllerWith({ synthetic: instant, "synthetic-residual": instant });
     const a = legacy(RED, "a");

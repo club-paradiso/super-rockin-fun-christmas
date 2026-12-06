@@ -82,6 +82,41 @@ export const ISLANDS = {
 export type CleanupMode = "off" | "islands";
 export const CLEANUP_MODES: readonly CleanupMode[] = ["off", "islands"];
 
+/**
+ * Edge work from the picture's own colours (lib/backdrop-lab/fringe.ts), an optional step
+ * before the composite.
+ * PROVISIONAL numbers, chosen on five test pictures; not tuned on a guest's photo.
+ */
+export const FRINGE = {
+  /** Alpha at or below this is not an edge: such a pixel adds under 2 % of itself to the picture. */
+  from: 0.02,
+  /** Alpha from here up lends its colour to the soft pixels near it. */
+  solid: 0.95,
+  /** Alpha from here up keeps its captured colour exactly. */
+  keepAbove: 0.98,
+  /** Below this the estimate is used whole; between here and `keepAbove` it hands over. */
+  blendFrom: 0.8,
+  /** Neighbourhoods tried in turn (pixels at capture size): the first with enough solid in it. */
+  radii: [4, 12, 32],
+  /** The same for the plain background behind an edge: a model's soft band can be wide. */
+  wallRadii: [6, 16, 40],
+  /** Least share of a neighbourhood that must be solid (or plain background) to be trusted. */
+  minWeight: 0.04,
+  /**
+   * How far apart, in linear light, the person's and the wall's local colours must be before
+   * the alpha is touched: nothing below this, in full from twice this.
+   */
+  minContrast: 0.08,
+  /**
+   * A captured colour this near the wall's (as a share of the way to the person's) is the wall:
+   * a wall is not one flat colour, and the local mean is off by about this much.
+   */
+  wallSlack: 0.12,
+  /** The colour is solved per pixel from twice this alpha up; below this, neighbours only. */
+  solveFrom: 0.3,
+} as const;
+export type FringeMode = "off" | "estimate";
+
 export type RefineMode = "raw" | "edge" | "guided";
 export const REFINE_MODES: readonly RefineMode[] = ["raw", "edge", "guided"];
 

@@ -1,4 +1,11 @@
-import type { BackdropFormat, CleanupMode, ModelId, ProfileId, RefineMode } from "./config";
+import type {
+  BackdropFormat,
+  CleanupMode,
+  FringeMode,
+  ModelId,
+  ProfileId,
+  RefineMode,
+} from "./config";
 
 /** Why a job did not produce an output. One code per job, never free text from a runtime. */
 export type LabErrorCode =
@@ -137,6 +144,8 @@ export interface RenderRequest {
   refine: RefineMode;
   /** Loose-piece removal after the boundary work. Left out means "off". */
   cleanup?: CleanupMode;
+  /** Edge colour estimated from the solid pixels beside it. Left out means "off". */
+  fringe?: FringeMode;
   backdropId: string;
   format: BackdropFormat;
 }

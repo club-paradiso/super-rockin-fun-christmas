@@ -4,11 +4,13 @@ import {
   RUN_LIMITS,
   type BackdropFormat,
   type CleanupMode,
+  type FringeMode,
   type ProfileId,
   type RefineMode,
   type RunLimits,
 } from "./config";
 import { compositeOver } from "./composite";
+import { estimateEdgeColour, type FringeReport, type FringeResult } from "./fringe";
 import { removeIslands, type IslandReport, type IslandResult } from "./islands";
 import { requireUsableMask, type MaskReport } from "./mask";
 import { refineAlpha } from "./refine";
@@ -103,10 +105,12 @@ export interface RenderResult {
   output: OutputRecord;
   envelope: MatteEnvelope;
   maskReport: MaskReport;
-  /** The alpha that was composited: after the boundary work and, when asked for, loose-piece removal. */
+  /** The alpha that was composited: after the boundary work and whichever optional steps were asked for. */
   alpha: Plane;
   /** What loose-piece removal did; null when it was off. */
   islands: IslandReport | null;
+  /** What the edge-colour step did; null when it was off. */
+  edgeColour: FringeReport | null;
   composite: Rgba;
   backdrop: BackdropPlate;
   timings: StageTimings;
@@ -124,6 +128,9 @@ export interface RunRecord {
   cleanup: CleanupMode;
   /** What loose-piece removal did; null when it was off or the job did not get that far. */
   islands: IslandReport | null;
+  fringe: FringeMode;
+  /** What the edge-colour step did; null when it was off or the job did not get that far. */
+  edgeColour: FringeReport | null;
   backdropId: string;
   format: BackdropFormat;
   profile: ProfileId;
@@ -206,6 +213,8 @@ export class LabController {
   private readonly alphas = new Map<string, Plane>();
   /** Alphas after loose-piece removal, kept apart from the ones it was given. */
   private readonly cleaned = new Map<string, IslandResult>();
+  /** Captures with their soft edges recoloured, one per alpha they were made for. */
+  private readonly recoloured = new Map<string, FringeResult>();
   private readonly outputs = new Map<string, OutputRecord>();
   private readonly wanted = new Map<string, string>();
   private readonly inflight = new Map<string, Promise<RenderResult>>();
@@ -240,6 +249,7 @@ export class LabController {
     this.matteInflight.clear();
     this.alphas.clear();
     this.cleaned.clear();
+    this.recoloured.clear();
     this.outputs.clear();
     this.wanted.clear();
     this.inflight.clear();
@@ -290,6 +300,9 @@ export class LabController {
       captures: sum(this.captures.values()),
       mattes: sum([...this.mattes.values()].map((m) => m.envelope.mask)),
       alphas: sum(this.alphas.values()) + sum([...this.cleaned.values()].map((c) => c.alpha)),
+      edgeColours:
+        sum([...this.recoloured.values()].map((c) => c.foreground)) +
+        sum([...this.recoloured.values()].map((c) => c.alpha)),
       outputs,
       mockLinks: links,
     };
@@ -339,6 +352,7 @@ export class LabController {
       frame ? this.matteKey(frame, request.adapterId) : `missing:${request.captureId}`,
       request.refine,
       request.cleanup ?? "off",
+      request.fringe ?? "off",
       request.backdropId,
       request.format,
       assetSha256,
@@ -422,6 +436,8 @@ export class LabController {
       refine: request.refine,
       cleanup: request.cleanup ?? "off",
       islands: null,
+      fringe: request.fringe ?? "off",
+      edgeColour: null,
       backdropId: request.backdropId,
       format: request.format,
       profile: this.captures.get(request.captureId)?.profile ?? "standard",
@@ -560,6 +576,22 @@ export class LabController {
       alpha = clean.alpha;
       record.islands = clean.report;
     }
+    let foreground: Rgba = frame;
+    if ((request.fringe ?? "off") === "estimate") {
+      // The capture itself is never written to: this is a second picture, for the composite only.
+      const colourKey = `${alphaKey}|${request.cleanup ?? "off"}|fringe`;
+      let colour = this.recoloured.get(colourKey);
+      if (!colour) {
+        await step(this.deps.pause());
+        current();
+        colour = estimateEdgeColour(frame, alpha);
+        requireUsableMask(colour.alpha, frame);
+        this.recoloured.set(colourKey, colour);
+      }
+      foreground = colour.foreground;
+      alpha = colour.alpha;
+      record.edgeColour = colour.report;
+    }
     const refineMs = this.deps.now() - refineStart;
 
     await step(this.deps.pause());
@@ -570,7 +602,7 @@ export class LabController {
         this.faults.composite -= 1;
         throw new LabError("composite", "forced");
       }
-      return compositeOver(frame, backdrop, alpha);
+      return compositeOver(foreground, backdrop, alpha);
     });
     const compositeMs = this.deps.now() - compositeStart;
 
@@ -641,6 +673,7 @@ export class LabController {
       maskReport: report,
       alpha,
       islands: record.islands,
+      edgeColour: record.edgeColour,
       composite,
       backdrop,
       timings,

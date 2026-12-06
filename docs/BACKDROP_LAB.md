@@ -124,6 +124,19 @@ edge is removed like any small piece**. It never adds alpha and never changes a 
 island it keeps. With and without it are two results of one inference and one refinement; the
 pane and the export say how many islands were found and removed.
 
+**Edge work from the picture's own colours** (`fringe.ts`), an optional step before the
+composite, **off unless a person ticks 「경계 번짐 줄이기」**. The model's soft band is often
+wider than the real edge, and a soft pixel was photographed as person mixed with the old wall;
+composited as it is, that is a light rim round dark hair on a dark backdrop. For each soft
+pixel (alpha between 0.02 and 0.98) the step takes two local mean colours, the solid person
+beside it and the plain background beside it, and (1) lowers the alpha toward where the
+captured colour sits between the two, only where they are far enough apart to tell, and (2)
+takes the wall's share out of the colour. An alpha is only ever lowered; a solid pixel keeps
+its alpha and its captured colour; the capture and the cached alpha are never written to
+(`FRINGE` in `config.ts`, PROVISIONAL). Both colours are estimates from neighbours, so **a
+light detail on a soft edge over a light wall (a grey hair, a thin glasses rim) looks like the
+wall and is thinned**, and where person and wall have nearly the same colour nothing happens.
+
 **One inference at a time** (`session.ts`). A single slot. A model that cannot be interrupted
 keeps the slot until it settles, even after its job timed out; `terminate` frees an engine that
 never answers. Results carry `sessionId`, `captureId`, `jobId`, `generation`, `renderRevision`;
@@ -248,6 +261,16 @@ pictures above and at 100 %; not the organiser's decision and not a measurement)
   Gemini loses two specks (under 0.01 %) and keeps the spacecraft the crew stand in; the single
   astronaut has one island and nothing is removed. No person lost a pixel in these five. Five
   pictures do not show what happens to a child standing behind a group.
+- **Edge work on four pictures** (MODNet, guided, loose pieces off the alpha first, backdrops
+  04 and 15, desktop Chromium; three of the photographs and the selfie): the light rim of the
+  old wall round the hair is gone on the selfie and on the single astronaut, where it was
+  plainest; the two group photographs had little rim and change little. Alpha was lowered on
+  1.3–2.6 % of each picture, by 0.15–0.27 on average. **What it costs, seen at 100 %:** the edge
+  it leaves is harder than a photographed one; where the model's alpha is blocky (the selfie's
+  hair, upper right) the blocks turn from light to dark instead of going away; a few specks of
+  wrong colour remain on the astronaut's collar ring; a faint contour of the old rim can still
+  be made out on the dark backdrop. It is a trade, not a clean gain, which is why it is a
+  switch and off by default.
 - What these pictures cannot say: booth lighting and the tablet's camera, children, hands
   raised in front of the backdrop, glasses, white clothes on the light backdrop, any speed on
   the venue's hardware.
