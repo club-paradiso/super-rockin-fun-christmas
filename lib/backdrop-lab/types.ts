@@ -1,4 +1,4 @@
-import type { BackdropFormat, ModelId, ProfileId, RefineMode } from "./config";
+import type { BackdropFormat, CleanupMode, ModelId, ProfileId, RefineMode } from "./config";
 
 /** Why a job did not produce an output. One code per job, never free text from a runtime. */
 export type LabErrorCode =
@@ -135,6 +135,8 @@ export interface RenderRequest {
   captureId: string;
   modelId: MatteEnvelope["modelId"];
   refine: RefineMode;
+  /** Loose-piece removal after the boundary work. Left out means "off". */
+  cleanup?: CleanupMode;
   backdropId: string;
   format: BackdropFormat;
 }

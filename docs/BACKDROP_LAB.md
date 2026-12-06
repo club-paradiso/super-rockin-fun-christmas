@@ -114,6 +114,16 @@ the tests of that contract.
 the capture), `edge` (joint bilateral upsampling, radius 2, σs 1.2, σr 0.1), `guided` (guided
 filter, luminance guide, radius 4, ε 1e-3: the research baseline).
 
+**Loose-piece removal** (`islands.ts`), an optional step after the refinement, **off unless a
+person ticks 「떨어진 조각 지우기」**. An island is alpha above 0.5, 8-connected. An island stays
+when it is at least 20 % of the largest island or reaches the bottom edge of the picture; every
+other island is set to 0 together with the soft rim nearest to it (`ISLANDS` in `config.ts`,
+PROVISIONAL). It measures size and position only: a piece that touches a person is that
+person's island and stays, and **a small person standing apart who does not reach the bottom
+edge is removed like any small piece**. It never adds alpha and never changes a pixel of an
+island it keeps. With and without it are two results of one inference and one refinement; the
+pane and the export say how many islands were found and removed.
+
 **One inference at a time** (`session.ts`). A single slot. A model that cannot be interrupted
 keeps the slot until it settles, even after its job timed out; `terminate` frees an engine that
 never answers. Results carry `sessionId`, `captureId`, `jobId`, `generation`, `renderRevision`;
@@ -227,7 +237,17 @@ pictures above and at 100 %; not the organiser's decision and not a measurement)
 - **MODNet's open fault is leftover pieces of the old background** that are not attached to
   anybody (the capsule top, part of the patch), and it keeps whatever people touch or stand in
   (the Gemini spacecraft). A booth with a plain wall behind the guests would give it little to
-  leave; a busy room would show. Nothing in the lab removes such pieces today.
+  leave; a busy room would show. Loose-piece removal (section 5, off by default) was added for
+  this the same day; what it did on these pictures is below.
+- **Loose-piece removal on five pictures** (MODNet, guided, backdrop 02, desktop Chromium; the
+  four photographs above and one selfie a person supplied for the test, which is not in the
+  repository): the capsule top over the Artemis II crew is gone (13 of 16 islands, 1.50 % of the
+  picture; all four people, four separate islands, kept whole); the star beside the STS-132
+  patch is gone (5 of 6, 0.40 %) while the patch itself, which touches the crew, stays as the
+  rule says it must; a chair's corner beside the selfie's shoulder is gone (13 of 14, 0.29 %);
+  Gemini loses two specks (under 0.01 %) and keeps the spacecraft the crew stand in; the single
+  astronaut has one island and nothing is removed. No person lost a pixel in these five. Five
+  pictures do not show what happens to a child standing behind a group.
 - What these pictures cannot say: booth lighting and the tablet's camera, children, hands
   raised in front of the backdrop, glasses, white clothes on the light backdrop, any speed on
   the venue's hardware.

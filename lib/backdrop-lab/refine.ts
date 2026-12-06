@@ -13,6 +13,8 @@ import type { Plane, Rgba } from "./types";
  *
  * None of them thresholds, erodes, blurs or feathers. A refinement can sharpen or move an
  * uncertain edge; it cannot bring back a hand the model lost or remove an object the model kept.
+ * Taking away a loose piece the model kept is a separate, optional step after these
+ * (`removeIslands`, lib/backdrop-lab/islands.ts), never part of a refinement path.
  */
 
 /** Rec. 709 luminance of the sRGB-encoded bytes, 0–1 (the research guide; not linearised). */

@@ -190,6 +190,44 @@ describe("the matte is reused only where it is the same matte", () => {
     expect(controller.inferenceCalls.get("synthetic")).toBe(1);
   });
 
+  it("removes loose pieces only when asked, as its own result, with no new inference", async () => {
+    // The left half is the person; a block in the upper right touches nobody.
+    const withPiece: MatteAdapter = {
+      ...instant,
+      segment: async (frame) => {
+        const data = halfMask(frame);
+        for (let y = 40; y < 100; y++)
+          for (let x = 800; x < 880; x++) data[y * frame.width + x] = 1;
+        return envelopeFor(frame, data);
+      },
+    };
+    const { controller } = controllerWith({ synthetic: withPiece });
+    const a = legacy(RED, "a");
+    controller.addCapture(a);
+    const off = await controller.render(request(a));
+    const on = await controller.render(request(a, { cleanup: "islands" }));
+    const offAgain = await controller.render(request(a, { cleanup: "off" }));
+    expect(controller.inferenceCalls.get("synthetic")).toBe(1);
+    expect(off.islands).toBeNull();
+    expect(on.islands).toMatchObject({ found: 2, kept: 1, removed: 1 });
+    expect(on.output.sha256).not.toBe(off.output.sha256);
+    expect(on.job.renderRevision).not.toBe(off.job.renderRevision);
+    // Turning it off again is the first picture, not a picture that lost its piece for good.
+    expect(offAgain.output.sha256).toBe(off.output.sha256);
+    const at = (r: typeof off, x: number, y: number) => r.alpha.data[y * a.width + x];
+    expect(at(off, 840, 70)).toBe(1);
+    expect(at(on, 840, 70)).toBe(0);
+    expect(at(on, 100, 300)).toBe(1);
+    const rows = controller.runs.map((r) => [r.cleanup, r.islands?.removed ?? null]);
+    expect(rows).toEqual([
+      ["off", null],
+      ["islands", 1],
+      ["off", null],
+    ]);
+    controller.reset();
+    expect(controller.heldBytes()).toMatchObject({ alphas: 0 });
+  });
+
   it("asks again for a new capture, another model, and after a reset", async () => {
     const { controller } = controllerWith({ synthetic: instant, "synthetic-residual": instant });
     const a = legacy(RED, "a");

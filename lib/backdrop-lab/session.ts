@@ -3,11 +3,13 @@ import {
   PROFILES,
   RUN_LIMITS,
   type BackdropFormat,
+  type CleanupMode,
   type ProfileId,
   type RefineMode,
   type RunLimits,
 } from "./config";
 import { compositeOver } from "./composite";
+import { removeIslands, type IslandReport, type IslandResult } from "./islands";
 import { requireUsableMask, type MaskReport } from "./mask";
 import { refineAlpha } from "./refine";
 import {
@@ -101,7 +103,10 @@ export interface RenderResult {
   output: OutputRecord;
   envelope: MatteEnvelope;
   maskReport: MaskReport;
+  /** The alpha that was composited: after the boundary work and, when asked for, loose-piece removal. */
   alpha: Plane;
+  /** What loose-piece removal did; null when it was off. */
+  islands: IslandReport | null;
   composite: Rgba;
   backdrop: BackdropPlate;
   timings: StageTimings;
@@ -116,6 +121,9 @@ export interface RunRecord {
   sourceId: string;
   adapterId: AdapterId;
   refine: RefineMode;
+  cleanup: CleanupMode;
+  /** What loose-piece removal did; null when it was off or the job did not get that far. */
+  islands: IslandReport | null;
   backdropId: string;
   format: BackdropFormat;
   profile: ProfileId;
@@ -196,6 +204,8 @@ export class LabController {
     Promise<{ envelope: MatteEnvelope; report: MaskReport; fresh: boolean }>
   >();
   private readonly alphas = new Map<string, Plane>();
+  /** Alphas after loose-piece removal, kept apart from the ones it was given. */
+  private readonly cleaned = new Map<string, IslandResult>();
   private readonly outputs = new Map<string, OutputRecord>();
   private readonly wanted = new Map<string, string>();
   private readonly inflight = new Map<string, Promise<RenderResult>>();
@@ -229,6 +239,7 @@ export class LabController {
     this.mattes.clear();
     this.matteInflight.clear();
     this.alphas.clear();
+    this.cleaned.clear();
     this.outputs.clear();
     this.wanted.clear();
     this.inflight.clear();
@@ -278,7 +289,7 @@ export class LabController {
     return {
       captures: sum(this.captures.values()),
       mattes: sum([...this.mattes.values()].map((m) => m.envelope.mask)),
-      alphas: sum(this.alphas.values()),
+      alphas: sum(this.alphas.values()) + sum([...this.cleaned.values()].map((c) => c.alpha)),
       outputs,
       mockLinks: links,
     };
@@ -327,6 +338,7 @@ export class LabController {
     return JSON.stringify([
       frame ? this.matteKey(frame, request.adapterId) : `missing:${request.captureId}`,
       request.refine,
+      request.cleanup ?? "off",
       request.backdropId,
       request.format,
       assetSha256,
@@ -408,6 +420,8 @@ export class LabController {
       sourceId: this.captures.get(request.captureId)?.sourceId ?? "",
       adapterId: request.adapterId,
       refine: request.refine,
+      cleanup: request.cleanup ?? "off",
+      islands: null,
       backdropId: request.backdropId,
       format: request.format,
       profile: this.captures.get(request.captureId)?.profile ?? "standard",
@@ -532,6 +546,20 @@ export class LabController {
       requireUsableMask(alpha, frame);
       this.alphas.set(alphaKey, alpha);
     }
+    if ((request.cleanup ?? "off") === "islands") {
+      // Its own cache entry: the alpha without the step stays what the model and the refinement gave.
+      const cleanKey = `${alphaKey}|islands`;
+      let clean = this.cleaned.get(cleanKey);
+      if (!clean) {
+        await step(this.deps.pause());
+        current();
+        clean = removeIslands(alpha);
+        requireUsableMask(clean.alpha, frame);
+        this.cleaned.set(cleanKey, clean);
+      }
+      alpha = clean.alpha;
+      record.islands = clean.report;
+    }
     const refineMs = this.deps.now() - refineStart;
 
     await step(this.deps.pause());
@@ -606,7 +634,17 @@ export class LabController {
     record.outputSha256 = sha256;
     record.outputBytes = frozen.byteLength;
     record.retriesUsed = job.retriesUsed;
-    return { job, output, envelope, maskReport: report, alpha, composite, backdrop, timings };
+    return {
+      job,
+      output,
+      envelope,
+      maskReport: report,
+      alpha,
+      islands: record.islands,
+      composite,
+      backdrop,
+      timings,
+    };
   }
 
   /** One inference for one matte key, however many renders are waiting for it. */

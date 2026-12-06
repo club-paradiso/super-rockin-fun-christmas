@@ -67,6 +67,21 @@ export const REFINE = {
   /** Diagnostic only: where the binary view cuts. Never part of the alpha path. */
   thresholdView: 0.5,
 } as const;
+/**
+ * Loose-piece removal (lib/backdrop-lab/islands.ts), an optional step after the boundary work.
+ * PROVISIONAL numbers, chosen on five test pictures; not tuned on a guest's photo.
+ */
+export const ISLANDS = {
+  /** An island is alpha above this, 8-connected. */
+  core: 0.5,
+  /** The soft rim that goes with its nearest island is alpha above this. */
+  rim: 0.02,
+  /** An island at least this share of the largest one stays, wherever it is. */
+  keepRatio: 0.2,
+} as const;
+export type CleanupMode = "off" | "islands";
+export const CLEANUP_MODES: readonly CleanupMode[] = ["off", "islands"];
+
 export type RefineMode = "raw" | "edge" | "guided";
 export const REFINE_MODES: readonly RefineMode[] = ["raw", "edge", "guided"];
 
