@@ -1,0 +1,205 @@
+const { chromium, webkit, devices } = require("playwright");
+const proxy = { server: process.env.HTTPS_PROXY };
+const snap = (page) =>
+  page.evaluate(() => {
+    const vis = (e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    return {
+      text: document.body.innerText.replace(/\s+/g, " ").slice(0, 300),
+      btns: [...document.querySelectorAll("button,a,input")].filter(vis).map((e) => {
+        const r = e.getBoundingClientRect();
+        return `${(e.innerText || e.getAttribute("aria-label") || e.type || "").trim().slice(0, 28)}|${Math.round(r.width)}x${Math.round(r.height)}`;
+      }),
+      vw: innerWidth,
+      vh: innerHeight,
+      scrollW: document.documentElement.scrollWidth,
+      scrollH: document.documentElement.scrollHeight,
+      anims: document.getAnimations().length,
+    };
+  });
+const enter = async (page) => {
+  await page.locator("button").first().click({ force: true });
+  await page.waitForTimeout(3500);
+};
+async function run(name, launcher, launchOpts, ctxOpts, fn) {
+  let b;
+  try {
+    b = await launcher.launch({ proxy, ...launchOpts });
+    const ctx = await b.newContext(ctxOpts);
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => console.log(name, "[pageerror]", e.message.slice(0, 150)));
+    page.on("console", (m) => {
+      if (m.type() === "error") console.log(name, "[cerr]", m.text().slice(0, 150));
+    });
+    await page.goto("https://aitrend-photobooth.pages.dev/", { waitUntil: "load" });
+    await page.waitForTimeout(1500);
+    console.log(`\n## ${name} landing`, JSON.stringify(await snap(page)));
+    await page.screenshot({ path: `shots/v-${name}-0.png` });
+    await fn(page, name);
+  } catch (e) {
+    console.log(name, "FAILED", e.message.slice(0, 300));
+  } finally {
+    if (b) await b.close();
+  }
+}
+(async () => {
+  // 1. camera denied on desktop chromium
+  await run(
+    "denied",
+    chromium,
+    { args: ["--use-fake-device-for-media-stream"] },
+    { viewport: { width: 1280, height: 800 }, permissions: [] },
+    async (page, n) => {
+      await page.addInitScript(() => {});
+      await page.evaluate(() => {
+        navigator.mediaDevices.getUserMedia = () =>
+          Promise.reject(new DOMException("denied", "NotAllowedError"));
+      });
+      await enter(page);
+      console.log(n, "after enter", JSON.stringify(await snap(page)));
+      await page.screenshot({ path: `shots/v-${n}-1.png` });
+      const s = page
+        .locator("button")
+        .filter({ hasText: /sample/i })
+        .first();
+      if (await s.count()) {
+        await s.click({ force: true });
+        await page.waitForTimeout(2500);
+        console.log(n, "sample", JSON.stringify(await snap(page)));
+        await page.screenshot({ path: `shots/v-${n}-2.png` });
+      }
+      console.log(
+        n,
+        "file inputs",
+        JSON.stringify(
+          await page.evaluate(() =>
+            [...document.querySelectorAll("input[type=file]")].map((i) => ({
+              accept: i.accept,
+              multiple: i.multiple,
+              capture: i.capture,
+            })),
+          ),
+        ),
+      );
+    },
+  );
+  // 2. no camera device at all
+  await run(
+    "nodevice",
+    chromium,
+    {},
+    { viewport: { width: 1280, height: 800 } },
+    async (page, n) => {
+      await enter(page);
+      console.log(n, "after enter", JSON.stringify(await snap(page)));
+      await page.screenshot({ path: `shots/v-${n}-1.png` });
+    },
+  );
+  // 3. mobile chromium portrait + landscape
+  for (const [nm, d] of [
+    ["pixel7", devices["Pixel 7"]],
+    ["pixel7-land", devices["Pixel 7 landscape"]],
+    ["ipadmini-chromium", { ...devices["iPad Mini"], defaultBrowserType: undefined }],
+  ]) {
+    const { defaultBrowserType, ...o } = d;
+    await run(
+      nm,
+      chromium,
+      { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+      { ...o, permissions: ["camera"] },
+      async (page, n) => {
+        await enter(page);
+        console.log(
+          n,
+          "camera",
+          JSON.stringify(await snap(page)),
+          JSON.stringify(
+            await page.evaluate(() =>
+              [...document.querySelectorAll("video")].map((v) => ({
+                w: v.videoWidth,
+                h: v.videoHeight,
+                cw: v.clientWidth,
+                ch: v.clientHeight,
+              })),
+            ),
+          ),
+        );
+        await page.screenshot({ path: `shots/v-${n}-1.png` });
+      },
+    );
+  }
+  // 4. reduced motion
+  await run(
+    "reduced-motion",
+    chromium,
+    { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+    { viewport: { width: 390, height: 844 }, reducedMotion: "reduce", permissions: ["camera"] },
+    async (page, n) => {
+      const t = Date.now();
+      await page.locator("button").first().click({ force: true });
+      for (let i = 0; i < 20; i++) {
+        await page.waitForTimeout(150);
+        if (await page.locator("video").count()) break;
+      }
+      console.log(
+        n,
+        "time to camera screen ms",
+        Date.now() - t,
+        "matches",
+        await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches),
+      );
+    },
+  );
+  await run(
+    "normal-motion",
+    chromium,
+    { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+    { viewport: { width: 390, height: 844 }, permissions: ["camera"] },
+    async (page, n) => {
+      const t = Date.now();
+      await page.locator("button").first().click({ force: true });
+      for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(150);
+        if (await page.locator("video").count()) break;
+      }
+      console.log(n, "time to camera screen ms", Date.now() - t);
+    },
+  );
+  // 5. Instagram / KakaoTalk in-app UA
+  for (const [nm, ua] of [
+    [
+      "instagram-ua",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0.0",
+    ],
+    [
+      "kakao-ua",
+      "Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.0.0 Mobile Safari/537.36 KAKAOTALK 10.8.0",
+    ],
+  ]) {
+    await run(
+      nm,
+      chromium,
+      {},
+      { viewport: { width: 390, height: 844 }, userAgent: ua, isMobile: true, hasTouch: true },
+      async () => {},
+    );
+  }
+  // 6. WebKit
+  await run("webkit-iphone", webkit, {}, { ...devices["iPhone 13"] }, async (page, n) => {
+    await enter(page);
+    console.log(n, "after enter", JSON.stringify(await snap(page)));
+    await page.screenshot({ path: `shots/v-${n}-1.png` });
+  });
+  await run(
+    "webkit-desktop",
+    webkit,
+    {},
+    { viewport: { width: 1280, height: 800 } },
+    async (page, n) => {
+      await enter(page);
+      console.log(n, "after enter", JSON.stringify(await snap(page)));
+    },
+  );
+})();

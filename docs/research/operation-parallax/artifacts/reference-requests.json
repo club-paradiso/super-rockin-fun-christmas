@@ -1,0 +1,365 @@
+{
+  "note": "Response metadata only (no bodies), one full session of the reference booth, Chromium headless with a synthetic fake camera, 2026-12-05.",
+  "requests": [
+    {
+      "status": 200,
+      "decodedBytes": 46188,
+      "type": "text/html",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 9027,
+      "type": "text/css",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/1ncog-6rv45bd.css"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 34664,
+      "type": "text/css",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/1ic6zlpnizavc.css"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 14324,
+      "type": "font/woff2",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/media/bfa02c878ea4ecca-s.p.257evxe-10jj3.woff2"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 17026,
+      "type": "application/javascript",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/0j1we3cwg31qe.js"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 9974,
+      "type": "application/javascript",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/turbopack-2u1d16houkiyo.js"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 13994,
+      "type": "application/javascript",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/3qfy96eoyh-ek.js"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 187255,
+      "type": "application/javascript",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/1cuyxw6v18rxx.js"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 215,
+      "type": "application/javascript",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/2qfww00_n7spc.js"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 57018,
+      "type": "application/javascript",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/1dhpsljnxuyl0.js"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 229288,
+      "type": "application/javascript",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/39_j1bdzreq0m.js"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 154848,
+      "type": "application/javascript",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/_next/static/chunks/0ixi-4zituppx.js"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 336624,
+      "type": "application/javascript",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/mediapipe/wasm/vision_wasm_internal.js"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 14665716,
+      "type": "application/wasm",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/mediapipe/wasm/vision_wasm_internal.wasm"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 3758596,
+      "type": "",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/mediapipe/face_landmarker.task"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 10075,
+      "type": "audio/mpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/sfx/print.mp3"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 5059,
+      "type": "audio/mpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/sfx/shutter.mp3"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 2285,
+      "type": "image/svg+xml",
+      "encoding": "br",
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/brand/ai-trend-wordmark.svg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 755006,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "blob: (in-page)"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 3088625,
+      "type": "image/png",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "blob: (in-page)"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 117514,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/cream-wrinkled-dots.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 301345,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/red-glitter.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 41568,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/indigo-paper.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 323198,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/lilac-fabric.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 216199,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/purple-dots.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 148746,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/blue-stars.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 123596,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/green-cross.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 198705,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/pink-knit.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 208261,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/orange-linen.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 216721,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/taupe-lace.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 31274,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/black-cream-dots.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 198807,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/red-pink-stripes.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 191464,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/dusty-blue.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 19076,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/moss-paper.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 286467,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/bg/fir-lights.jpeg"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 470712,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "blob: (in-page)"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 60629,
+      "type": "image/png",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/fx/dec2026/dec/01.png"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 64639,
+      "type": "image/png",
+      "encoding": null,
+      "cacheControl": "public, max-age=300",
+      "url": "https://aitrend-photobooth.pages.dev/fx/dec2026/y2026/01.png"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 36139,
+      "type": "image/png",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "blob: (in-page)"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 98016,
+      "type": "image/png",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "blob: (in-page)"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 201931,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "blob: (in-page)"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 271105,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "blob: (in-page)"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 755006,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "blob: (in-page)"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 755006,
+      "type": "image/jpeg",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "blob: (in-page)"
+    },
+    {
+      "status": 200,
+      "decodedBytes": 0,
+      "type": "application/x-protobuf",
+      "encoding": null,
+      "cacheControl": null,
+      "url": "https://odml.pa.googleapis.com/v1/log"
+    }
+  ]
+}
