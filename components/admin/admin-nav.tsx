@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 
 const ITEMS = [
   ["/admin", "개요"],
+  ["/admin/analytics", "통계 분석"],
   ["/admin/moderation", "검수"],
   ["/admin/sessions", "최근 세션"],
   ["/admin/photos", "사진"],

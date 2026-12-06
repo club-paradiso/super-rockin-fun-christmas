@@ -362,6 +362,8 @@ describe.skipIf(!enabled)("staff + kiosk APIs on local Supabase", () => {
         photoLooks: true,
         mobileUpload: false,
         cameraEngine: defaultCameraEngine(),
+        // PROJECT INSIGHT: whether the booth should queue journey events.
+        analytics: true,
         // The booth dates photos by the server's clock (틀 선택 v2 date stamp).
         serverNow: expect.any(String),
       });
@@ -577,6 +579,8 @@ describe.skipIf(!enabled)("staff + kiosk APIs on local Supabase", () => {
         photoLooks: true,
         mobileUpload: false,
         cameraEngine: defaultCameraEngine(),
+        // PROJECT INSIGHT: whether the booth should queue journey events.
+        analytics: true,
         // The booth dates photos by the server's clock (틀 선택 v2 date stamp).
         serverNow: expect.any(String),
       });

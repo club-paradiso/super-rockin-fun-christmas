@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isKnownFrameId } from "@/config/frames";
+import { recordServerEvent } from "@/lib/analytics/server";
 import { getCloudSync } from "@/lib/cloud/server";
 import { authenticateKioskRequest, kioskCookieHeader } from "@/lib/kiosk-auth/server";
 import { getServerConfig } from "@/lib/server/env";
@@ -78,10 +79,22 @@ export const POST = route("upload", async (request: Request) => {
       // Two different pictures under one session id. The stored one keeps its link; this one
       // is refused. It should never happen: say so loudly.
       logEvent("upload_session_mismatch", { kioskId: auth.kioskId, ...trace }, "error");
+      recordServerEvent({
+        type: "upload_refused",
+        sessionId,
+        kioskId: auth.kioskId,
+        meta: { reason: "session_mismatch" },
+      });
       return jsonError(409, "session holds a different picture");
     }
     if (err instanceof DuplicateSessionError) {
       logEvent("upload_session_closed", { kioskId: auth.kioskId, ...trace }, "warn");
+      recordServerEvent({
+        type: "upload_refused",
+        sessionId,
+        kioskId: auth.kioskId,
+        meta: { reason: "session_closed" },
+      });
       return jsonError(409, "session already closed");
     }
     logEvent(
@@ -89,6 +102,12 @@ export const POST = route("upload", async (request: Request) => {
       { kioskId: auth.kioskId, message: (err as Error).message },
       "error",
     );
+    recordServerEvent({
+      type: "upload_refused",
+      sessionId,
+      kioskId: auth.kioskId,
+      meta: { reason: "storage_failed" },
+    });
     return jsonError(502, "storage unavailable");
   }
 

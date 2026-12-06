@@ -16,7 +16,9 @@ as it is. Change each rule in the same PR that changes the behaviour it describe
 - **No personal contact collection.** No phone, email, account, SNS login. A QR token is enough.
 - **Download and wall consent are independent.** Declining the wall must never affect the photo
   link. Consent UI gives both answers equal weight — no dark patterns.
-- **No face recognition, biometrics, or analytics.** Store only what the service needs.
+- **No face recognition, biometrics, or visitor tracking.** Store only what the service needs.
+  Operational analytics is allowed only as PROJECT INSIGHT describes it (below): pseudonymous
+  booth sessions, closed metadata lists, never a person.
 - **A person can always decide; the AI may only approve** (D95, a user decision that replaced
   "no AI moderation"). `moderationMode` is `auto` (the default since 2026-11-25, a user decision:
   a photo the AI finds clearly fine goes up at once; migration `20261125120000` switches an existing
@@ -722,6 +724,20 @@ looks:measure`). `/looks` is the comparison
   English; sizes are for elderly guests (body 18 px, buttons ≥ 56 px, one filled button: 보내기).
   Any change keeps `tests/unit/inquiry-*.test.ts` and `e2e/help.spec.ts` green, and a new store
   passes `tests/helpers/inquiry-contract.ts`.
+
+- **Analytics never stands in a guest's way and never invents a number** (PROJECT INSIGHT,
+  2026-12-06, `docs/ANALYTICS.md`, `lib/analytics`). Booth journey events are derived from state
+  transitions outside the reducer (`lib/analytics/booth-events.ts`), queued in localStorage and
+  carried by the heartbeat that is sent anyway: never a new booth request, never awaited, never
+  an analytics rule in `lib/kiosk/machine.ts`. Server events are fire-and-forget. Event metadata is
+  a closed list per type (`lib/analytics/taxonomy.ts`): never a token, link, name, IP, user agent,
+  free text or the raw session id (stored only as `hashSession`). Missing data is null and shown as
+  「계산 불가」/「계측 전」, never 0; sessions are never called visitors; consent, approval and
+  confirmed display stay separate. Every metric has a dictionary entry (`lib/analytics/dictionary.ts`)
+  and a line in `docs/ANALYTICS.md` (`tests/unit/analytics-dictionary.test.ts`). Pages and APIs
+  are staff-only on the server. `ANALYTICS=off` stops collection; raw events go after
+  `rawRetentionDays`. Insights are rule-based and labelled as such: no LLM path without a user
+  decision.
 
 ## The user's words
 

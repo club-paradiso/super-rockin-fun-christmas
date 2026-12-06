@@ -350,6 +350,8 @@ describe("Phase 3 kiosk APIs on the local backend", () => {
       mobileUpload: false,
       // 「카메라 자동 보정」: off until staff turn it on.
       cameraEngine: defaultCameraEngine(),
+      // PROJECT INSIGHT: whether the booth should queue journey events (ANALYTICS=off says no).
+      analytics: true,
       // The booth dates photos by the server's clock, never the tablet's (v2 date stamp).
       serverNow: expect.any(String),
     });

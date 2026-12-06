@@ -805,6 +805,14 @@ export class InquiryService {
     return total;
   }
 
+  /**
+   * PROJECT INSIGHT (lib/analytics/facts.ts): conversations for the support figures. Times,
+   * status and the handoff reason are read from them; never a message.
+   */
+  async threadsForAnalytics(limit: number): Promise<Thread[]> {
+    return this.store.listThreads({ limit });
+  }
+
   // ── Staff console ──────────────────────────────────────────────────────────────────────
 
   async console(): Promise<{ threads: Thread[]; incidents: Incident[] }> {

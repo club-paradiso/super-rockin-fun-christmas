@@ -1,3 +1,4 @@
+import { analyticsEnabled, ingestBoothBatch, recordHeartbeat } from "@/lib/analytics/server";
 import { sweepReviewAlertsSoon } from "@/lib/notify/server";
 import { NextResponse } from "next/server";
 import { parseCameraEngineStatus } from "@/lib/camera-engine/status";
@@ -57,6 +58,9 @@ export const POST = route("kiosk_heartbeat", async (request: Request) => {
     perf?: unknown;
     perfProfile?: unknown;
     cameraEngine?: unknown;
+    analytics?: unknown;
+    analyticsNow?: unknown;
+    analyticsDropped?: unknown;
   };
   // Skin retouch failed on that booth since its last beat: a code and a count for the log, so a
   // booth that is quietly sending unretouched photos is seen (nothing about a face is sent).
@@ -126,7 +130,26 @@ export const POST = route("kiosk_heartbeat", async (request: Request) => {
     ? (body.camera as CameraState)
     : "unknown";
 
+  // PROJECT INSIGHT (lib/analytics): the booth's queued journey events ride on this beat. The
+  // answer lists the ids stored or refused for good, so the booth forgets only those. Bounded in
+  // time, and nothing about it can fail the heartbeat.
+  const ingest = await ingestBoothBatch(body.analytics, {
+    kioskId: auth.kioskId,
+    boothNowMs: typeof body.analyticsNow === "number" ? body.analyticsNow : null,
+  }).catch(() => null);
+  if (
+    typeof body.analyticsDropped === "number" &&
+    Number.isInteger(body.analyticsDropped) &&
+    body.analyticsDropped > 0
+  )
+    logEvent(
+      "analytics_booth_dropped",
+      { kioskId: auth.kioskId ?? "dev", count: Math.min(body.analyticsDropped, 100_000) },
+      "warn",
+    );
+
   const backend = getBackend();
+  if (auth.kioskId) recordHeartbeat(auth.kioskId, new Date(), queueDepth, cameraState);
   if (auth.kioskId) {
     await backend.kiosks.heartbeat(auth.kioskId, {
       atIso: new Date().toISOString(),
@@ -160,6 +183,9 @@ export const POST = route("kiosk_heartbeat", async (request: Request) => {
       cameraEngine: settings.cameraEngine,
       // The booth keeps its clock offset from this (polaroid date stamp, never the tablet clock).
       serverNow: new Date().toISOString(),
+      // PROJECT INSIGHT: off = the booth stops recording and forgets its queue (kill switch).
+      analytics: analyticsEnabled(),
+      ...(ingest?.handled.length ? { analyticsAck: ingest.handled } : {}),
     },
     { headers },
   );
