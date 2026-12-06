@@ -196,7 +196,8 @@ Medians of warm runs, STS-132 (six people), guided refinement, milliseconds:
 - Memory: host RSS about 430 MB with MODNet loaded; page JS heap 30–147 MB as Chromium reports
   it (`performance.memory`, not available in Safari).
 
-What the pictures show (36 of 36 renders verified: 3 photographs × 6 backdrops × 2 candidates):
+What the pictures show (48 of 48 renders verified: 4 photographs × 6 backdrops × 2 candidates;
+the 36 from before the fourth photograph came out byte for byte the same in the second run):
 
 - **Astronaut (1 person).** MODNet: clean. Selfie: the flag behind her stays (58–66 % of its
   contrast) on every backdrop.
@@ -205,8 +206,31 @@ What the pictures show (36 of 36 renders verified: 3 photographs × 6 backdrops 
 - **STS-132 (6 people).** MODNet: people clean, a piece of the mission patch stays (4–14 %).
   Selfie: the patch stays (15–23 %), halos round the heads, the mask in two pieces.
 - **Held props** (the same shapes drawn in a hand): kept by both (loss 4–11 %).
-- **Artemis II (4 people): BLOCKED.** `upload.wikimedia.org` answered HTTP 429 to every
-  attempt; no four-person photograph was run.
+- **Artemis II at KSC (4 people standing, a spacecraft and scaffolding behind them), added
+  2026-12-06.** MODNet: the four people clean, feet included; pieces of the capsule's top stay
+  floating above their heads. Selfie: grey halos round every head, and the hardware between the
+  people stays in the picture. This is not the photograph the input package pins (the Artemis II
+  crew portrait on `upload.wikimedia.org`, which still answers HTTP 429): it is NASA's
+  `KSC-20230808-PH-KLS02_0098` (NASA/Kim Shiflett), the 1920 × 1280 file from
+  `images-assets.nasa.gov`, SHA-256 `4a92bbe1…192753`, named in the local `inputs.json` only. It
+  has no markers, so its rows carry no contamination readings.
+
+**A first reading of the 48 renders (2026-12-06, by the assistant that built the lab, from the
+pictures above and at 100 %; not the organiser's decision and not a measurement):**
+
+- **Selfie landscape is not good enough for a picture people keep.** On all four photographs
+  it leaves a soft halo of the old background round heads and shoulders, plain on the light
+  backdrop; it keeps large background objects (the flag, the hardware, the whole patch); and it
+  makes a held dark object half transparent (the astronaut's helmet turns grey).
+- **MODNet is the only one of the two worth taking further.** Edges of people are clean on the
+  light and the dark backdrop in all four photographs, hair included.
+- **MODNet's open fault is leftover pieces of the old background** that are not attached to
+  anybody (the capsule top, part of the patch), and it keeps whatever people touch or stand in
+  (the Gemini spacecraft). A booth with a plain wall behind the guests would give it little to
+  leave; a busy room would show. Nothing in the lab removes such pieces today.
+- What these pictures cannot say: booth lighting and the tablet's camera, children, hands
+  raised in front of the backdrop, glasses, white clothes on the light backdrop, any speed on
+  the venue's hardware.
 
 ## 8. Gates
 
@@ -214,11 +238,11 @@ What the pictures show (36 of 36 renders verified: 3 photographs × 6 backdrops 
 | ------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. Independence                                         | PASS                     | `tests/unit/backdrop-lab-gate.test.ts` (the lab imports nothing of the booth; nothing but its route imports the lab), `tests/unit/backdrop-lab-route.test.ts`. Real `next build` + `next start`: without the variable no bundle and 404; with `BACKDROP_LAB=1` no session 404, forged cookie 404, staff session 200 |
 | B. Contracts (coordinates, alpha, cache, one inference) | PASS                     | `backdrop-lab-coords`, `-pixels`, `-session` unit tests; `lab.spec.ts` EXIF 1–8, "another backdrop…"                                                                                                                                                                                                                |
-| C. Both candidates run on the same input                | PARTIAL                  | `lab.spec.ts`, `backdrop-lab-evidence/matrix.json`: 1, 2 and 6 people; 4 people BLOCKED (fixture download)                                                                                                                                                                                                          |
+| C. Both candidates run on the same input                | PASS                     | `lab.spec.ts`, `backdrop-lab-evidence/matrix.json`: 1, 2, 4 and 6 people (the 4-person photograph is a substitute, section 7)                                                                                                                                                                                       |
 | D. Failure handling, no fallback to the original        | PASS                     | `lab.spec.ts` "every failure…", "one retry…", `-session` unit tests                                                                                                                                                                                                                                                 |
 | E. Privacy and session isolation                        | PASS (desktop)           | `lab.spec.ts` A/B, "ten sessions…", request allow-list, nothing stored; CSP                                                                                                                                                                                                                                         |
 | F. Legacy profile                                       | PARTIAL                  | non-SIMD, single thread, no Worker, no OffscreenCanvas: runs in desktop Chromium. Real iPad mini 4: NOT TESTED                                                                                                                                                                                                      |
-| G. Quality verdict                                      | NOT TESTED as a decision | the material is in `backdrop-lab-evidence/`; the verdict is a person's                                                                                                                                                                                                                                              |
+| G. Quality verdict                                      | NOT TESTED as a decision | the material is in `backdrop-lab-evidence/`; a first reading is in section 7 (MODNet ahead, Selfie not good enough); the decision is the organiser's                                                                                                                                                                |
 
 ## 9. iPad mini 4: NOT TESTED
 
@@ -255,5 +279,5 @@ page alive through ten sessions; does the WebP of every backdrop decode.
   while it is still in the plate).
 - Zoom samples: head outlines in STS-132 at 100 % (Selfie halo), the helmet rim of the
   astronaut, the hatch edges in Gemini 12.
-- Not answered here: a four-person photograph, real booth lighting, hair against a dark
+- Not answered here: real booth lighting, hair against a dark
   backdrop, any tablet timing.
