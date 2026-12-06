@@ -16,7 +16,9 @@ as it is. Change each rule in the same PR that changes the behaviour it describe
 - **No personal contact collection.** No phone, email, account, SNS login. A QR token is enough.
 - **Download and wall consent are independent.** Declining the wall must never affect the photo
   link. Consent UI gives both answers equal weight — no dark patterns.
-- **No face recognition, biometrics, or analytics.** Store only what the service needs.
+- **No face recognition, biometrics, or visitor tracking.** Store only what the service needs.
+  Operational analytics is allowed only as PROJECT INSIGHT describes it (below): pseudonymous
+  booth sessions, closed metadata lists, never a person.
 - **A person can always decide; the AI may only approve** (D95, a user decision that replaced
   "no AI moderation"). `moderationMode` is `auto` (the default since 2026-11-25, a user decision:
   a photo the AI finds clearly fine goes up at once; migration `20261125120000` switches an existing
