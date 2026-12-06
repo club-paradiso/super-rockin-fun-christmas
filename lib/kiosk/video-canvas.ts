@@ -138,7 +138,9 @@ export class FramedVideo<Stream = MediaStream> {
       // Black until the first frame: a stream with no frame yet may never start on Safari.
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, width, height);
-      const stream = canvas.captureStream(this.fps);
+      // The draw timer already sets the cadence. A second FPS gate can miss a paint
+      // when the two clocks drift, leaving a duplicate frame followed by a gap.
+      const stream = canvas.captureStream();
       this.canvas = canvas;
       this.ctx = ctx;
       this.stream = stream;

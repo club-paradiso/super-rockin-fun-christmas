@@ -447,13 +447,13 @@ the Next.js server.
   the share sheet with the file when `navigator.canShare({files})` is supported (iPhone → 이미지
   저장) and otherwise downloads. There is also a **파일로 받기** link and long-press guidance.
   JavaScript cannot save straight to the iOS Photos library.
-- **촬영 영상**: the same QR page checks `HEAD /p/[token]/video` every 3 s for up to 1 minute
-  when video is not available on the first render (the camera upload/cloud copy may finish later).
-  Once actual video bytes are stored, the video preview, **영상 저장**, and **파일로 받기**
-  appear without reloading. The share sheet offers iOS **비디오 저장** when supported; the
-  plain file download remains available on other browsers. Failed/unsupported recording leaves
-  the photo accessible and does not expose an unusable video link. The iPadOS 15 legacy budget
-  records a smaller video (480 px, 15 fps, D130).
+- **촬영 영상** uses a private GET on the QR page. For late uploads the page retries up to
+  20 times, 3 s apart. Each HEAD or range request would read the full private object, so the
+  first valid response supplies one in-memory file for preview, seeking, sharing and download.
+  Playback waits for the complete clip (at most 3.5 MB). Changing QR or leaving the page aborts
+  pending work and releases the object URL. The explicit **파일로 받기** link still downloads
+  from the server. The photo remains independent. The iPadOS 15 recording target is 576 px on
+  the long edge at 20 fps and 680 kbit/s. Other booths target 720 px, 24 fps and 740 kbit/s.
 
 ## Retention
 
