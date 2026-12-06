@@ -91,6 +91,13 @@ export interface WallTheme {
   scene: WallSceneConfig;
   /** Background details that must remain on screen (scene px), clear of hung photos. */
   protectedScenery?: readonly Rect[];
+  /**
+   * Background details no hung photo may cover (scene px): what the picture is about and sits
+   * under the line (a village, a manger, the setting sun). Unlike `protectedScenery` a screen may
+   * crop them; the planner does not read this. tests/unit/wall-themes.test.ts holds every format a
+   * place can hold, two strips sharing it included, clear of each.
+   */
+  keepClear?: readonly Rect[];
   /** Low-spec mode shows only these slot indexes. */
   liteSlots: readonly number[];
   /**
@@ -159,6 +166,7 @@ export type WallThemeLook = Pick<
   | "wordmark"
   | "emptyTextY"
   | "protectedScenery"
+  | "keepClear"
 >;
 
 /**
@@ -188,21 +196,30 @@ export interface Recut {
    * hangs its photos closer together (to keep them all beside a cross) gives a smaller one.
    */
   wideMax?: number;
+  /**
+   * The box of a 1:3 strip in this cut (D138). Default: the theme's, in the theme's pixels. A cut
+   * that is taller than the theme's own picture (the 1290-line board against the 1080-line canvas)
+   * has more room under the line, and a strip sized for 1080 lines hangs small in it.
+   */
+  strip?: WallSceneConfig["strip"];
+  /** `keepClear` of this cut, in the cut's own pixels (measured in its picture). */
+  keepClear?: readonly Rect[];
 }
 
 /**
  * The theme's numbers carried into a recut picture (D91). Pure arithmetic on numbers measured
  * once in Figma: nothing is measured again, so a variant keeps the designer's placement.
- * Photos keep their pixel size (strip, wideMax, phone card); the line, the slots and the
- * empty-wall text move with the picture, and so does the logo, which belongs to the picture (D116);
- * it keeps its size (`wordmarkY` can move it).
+ * Photos keep their pixel size (strip, wideMax, phone card) unless the cut gives its own (`strip`,
+ * `wideMax`); the line, the slots and the empty-wall text move with the picture, and so does the
+ * logo, which belongs to the picture (D116); it keeps its size (`wordmarkY` can move it).
  */
 export function recutTheme(theme: WallTheme, cut: Recut): WallThemeLook {
   const { scale, left, top } = cut;
   const x = (v: number) => scale * v - left;
   const y = (v: number) => scale * (v + top);
   const wideMax = cut.wideMax ?? theme.wideMax;
-  const half = Math.max(wideMax, PHONE_CARD.width, theme.scene.strip.width) / 2;
+  const strip = cut.strip ?? theme.scene.strip;
+  const half = Math.max(wideMax, PHONE_CARD.width, strip.width) / 2;
   const slots = (cut.slots ?? theme.scene.slots)
     .map((s) => ({ x: Math.round(x(s.x)), tilt: s.tilt }))
     .filter((s) => s.x - half > 0 && s.x + half < cut.width);
@@ -220,10 +237,11 @@ export function recutTheme(theme: WallTheme, cut: Recut): WallThemeLook {
         y0: y(theme.scene.line.y0),
         curve: theme.scene.line.curve / scale,
       },
-      strip: theme.scene.strip,
+      strip,
       slots,
     },
     liteSlots,
+    keepClear: cut.keepClear,
     protectedScenery: theme.protectedScenery?.map((r) => {
       const left = Math.max(0, x(r.x));
       const right = Math.min(cut.width, x(r.x + r.width));
