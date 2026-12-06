@@ -287,7 +287,12 @@ looks:measure`). `/looks` is the comparison
   strip; never cover it to gain size, and never touch the picture or its cut for it. Bethlehem's
   four places are spread as far as the village's high end and the cross allow (D139, 2026-12-06,
   a user request: "간격 좀 더 벌려줘"; 86 px between two wide photos): more room there means
-  smaller photos, which is the user's decision.
+  smaller photos, which is the user's decision. 성탄의 별's four places already ran from the
+  board's left edge to the cross, so its room comes from the widest photo alone (D140, 2026-12-06,
+  a user request: "성탄의 별도 간격 좀 더 벌려줘"; `wideMax` 420, 208 px between two wide photos):
+  its strip keeps the size D138 gave it, and two pairs of strips are 229 px apart, 8 more than
+  before. More than that for strips means a smaller strip or another gap inside a pair
+  (`STRIP_PAIR_GAP`), each the user's decision.
 - **전체화면 on the wall: one way in, only Escape out** (a user decision, 2026-11-25,
   `lib/wall/fullscreen.ts`, `components/wall/fullscreen-button.tsx`). A browser opened by hand gets
   the 「전체화면」 button (bottom right, says "끌 때는 Esc"), only while the window does not cover the

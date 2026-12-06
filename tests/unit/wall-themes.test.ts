@@ -395,6 +395,8 @@ describe("a theme cut for the screen's shape (D91)", () => {
       { width: 190, height: 570, drop: 16 },
       { width: 174, height: 522, drop: 16 },
     ]);
+    // D140: 성탄의 별 pays for the room between its places with the widest photo, not the strip.
+    expect(board("star-of-peace")!.wideMax).toBe(420);
   });
 
   it("no photo of any format hangs over what the picture is about under the line (D138)", () => {

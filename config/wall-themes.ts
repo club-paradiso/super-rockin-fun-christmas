@@ -404,16 +404,21 @@ const BOARD_CUTS: Record<
   "star-of-peace": {
     top: 60,
     left: 778,
-    // Larger on the board (D138): 190 × 570 is 44 % of its height (170 × 510 was 40 %). The places
-    // and `wideMax` stay: a wider photo in the fourth place would reach the cross or the sun.
+    // Larger on the board (D138): 190 × 570 is 44 % of its height (170 × 510 was 40 %).
+    // More room between the photos (D140, a user request). The four places already ran from the
+    // board's left edge to the cross, so the room comes from the widest photo: 420 (440 before,
+    // still wider than the theme's own 419), and the 20 px that frees at each end go to the
+    // places. 208 px between two wide photos (180 before), 229 between two pairs of strips (221).
+    // The strip keeps its size: a narrower one would give D138 back.
     strip: { width: 190, height: 570, drop: 16 },
+    wideMax: 420,
     // The setting sun (centre 1899, 922), seen between the third and the fourth place.
     keepClear: [{ x: 1840, y: 880, width: 115, height: 90 }],
     slots: [
-      { x: 1098, tilt: -0.5 },
-      { x: 1713, tilt: 0.4 },
-      { x: 2328, tilt: -0.3 },
-      { x: 2942, tilt: 0.5 },
+      { x: 1083, tilt: -0.5 },
+      { x: 1706, tilt: 0.4 },
+      { x: 2329, tilt: -0.3 },
+      { x: 2952, tilt: 0.5 },
     ],
   },
   bethlehem: {
