@@ -1,3 +1,4 @@
+import type { Placement } from "./placement";
 import type {
   BackdropFormat,
   CleanupMode,
@@ -146,6 +147,7 @@ export interface RenderRequest {
   cleanup?: CleanupMode;
   /** Edge colour estimated from the solid pixels beside it. Left out means "off". */
   fringe?: FringeMode;
+  placement?: Placement;
   backdropId: string;
   format: BackdropFormat;
 }

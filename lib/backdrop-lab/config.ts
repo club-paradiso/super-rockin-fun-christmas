@@ -182,3 +182,37 @@ export const LAB_SLOTS = [
   { key: "check-blue", label: "체크 파랑 316×362", width: 316, height: 362 },
 ] as const;
 export type SlotKey = (typeof LAB_SLOTS)[number]["key"];
+
+/** Normalized centre, radii and relative importance of details in the six research plates.
+ * No automatic crop on seamless paper or the ocean window (keep all four sides of its frame). */
+export const PLACEMENT = {
+  manualMax: 120,
+  autoZoom: [1, 1.06, 1.12],
+  anchors: [0.5, 0, 1],
+  samplesPerRadius: 6,
+  mirrorCost: 0.035,
+  zoomCost: 0.65,
+  motifs: {
+    // Velvet folds, village windows, prism edges, paper stars.
+    "04": [
+      [0.1, 0.29, 0.055, 0.25, 1],
+      [0.93, 0.58, 0.055, 0.29, 1],
+    ],
+    "12": [
+      [0.12, 0.54, 0.09, 0.15, 2],
+      [0.33, 0.61, 0.07, 0.09, 1],
+      [0.79, 0.59, 0.08, 0.1, 1],
+      [0.94, 0.47, 0.055, 0.18, 2],
+    ],
+    "14": [
+      [0.35, 0.58, 0.035, 0.32, 1],
+      [0.685, 0.61, 0.035, 0.29, 1],
+    ],
+    "15": [
+      [0.17, 0.24, 0.15, 0.21, 3],
+      [0.755, 0.17, 0.105, 0.135, 1],
+      [0.91, 0.47, 0.08, 0.14, 1],
+    ],
+  },
+  reversible: ["12", "15"],
+} as const;

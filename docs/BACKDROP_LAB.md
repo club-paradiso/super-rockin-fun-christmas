@@ -137,6 +137,21 @@ its alpha and its captured colour; the capture and the cached alpha are never wr
 light detail on a soft edge over a light wall (a grey hair, a thin glasses rim) looks like the
 wall and is thinned**, and where person and wall have nearly the same colour nothing happens.
 
+**Backdrop placement** (`placement.ts`). In 배경 배치, 원래 구도 is the default and bypasses
+resampling. 인물에 맞춰 자동 배치 scores the final alpha at hand-marked details in Velvet,
+Snow Globe, Prism and Stardust. A cropped-out sample costs as much as a fully obscured one.
+A small penalty favours keeping the original over zooming (6% or 12%) or flipping (Snow Globe
+and Stardust only). Milk and Ocean Room keep their native framing. Each pane may choose a
+different crop because its alpha differs. Use original or the same manual settings across
+panes to compare models under identical framing.
+
+직접 조절 works on all six plates. Zoom from 100% to 120%, select the portion to keep
+(left/top at 0%, right/bottom at 100% of crop travel), or mirror the background only.
+The opaque plate is sampled once, preserving aspect ratio. The cached plate, person and mask
+stay untouched. Marker readings use the transformed background, and slot previews use the
+final JPEG. Changes affect render revision only. JSON and CSV include the placement mode,
+zoom factor, normalized crop anchors and flip flag. These are research settings.
+
 **One inference at a time** (`session.ts`). A single slot. A model that cannot be interrupted
 keeps the slot until it settles, even after its job timed out; `terminate` frees an engine that
 never answers. Results carry `sessionId`, `captureId`, `jobId`, `generation`, `renderRevision`;
@@ -233,7 +248,7 @@ the 36 from before the fourth photograph came out byte for byte the same in the 
   2026-12-06.** MODNet: the four people clean, feet included; pieces of the capsule's top stay
   floating above their heads. Selfie: grey halos round every head, and the hardware between the
   people stays in the picture. This is not the photograph the input package pins (the Artemis II
-  crew portrait on `upload.wikimedia.org`, which still answers HTTP 429): it is NASA's
+  crew portrait on `upload.wikimedia.org`, which answered HTTP 429 in that run): it is NASA's
   `KSC-20230808-PH-KLS02_0098` (NASA/Kim Shiflett), the 1920 × 1280 file from
   `images-assets.nasa.gov`, SHA-256 `4a92bbe1…192753`, named in the local `inputs.json` only. It
   has no markers, so its rows carry no contamination readings.
@@ -275,13 +290,38 @@ pictures above and at 100 %; not the organiser's decision and not a measurement)
   raised in front of the backdrop, glasses, white clothes on the light backdrop, any speed on
   the venue's hardware.
 
+### Placement comparison (2026-12-07 KST)
+
+The originally pinned Artemis II portrait was available on this run and matched its SHA-256
+(`dfb33e63…0b51`). This supersedes the earlier download blocker. The earlier observations on
+the substitute photograph still refer only to that photograph.
+
+Desktop Chromium 141, Legacy, guided, both cleanup options off. Four public pictures × six
+plates × two candidates yielded 48 verified JPEGs in each mode. Compared by picture, model
+and plate, 40 pairs were byte-identical. Seven Prism results zoomed by 12% and one Stardust
+result flipped (Selfie, astronaut). Each run reused its matte on 40 of 48 renders.
+On the seven zoomed pairs, median composite time was 34.6 ms versus 17.0 ms for original
+on this machine. This is a composition option, with additional CPU and temporary pixel storage.
+
+On the single astronaut, the Prism edge moved away from the collar. On the Selfie star image
+the larger star moved clear of the residual flag, but the flag itself remained. A poor mask
+can steer the framing, a group can hide most details, and a slot can crop them away again.
+The score does not measure photographic realism. No booth pictures or tablet were tested.
+
+To repeat, set `LAB_INPUT_DIR` and run the matrix twice in separate evidence directories:
+
+```bash
+BACKDROP_LAB_EVIDENCE=1 BACKDROP_LAB_EVIDENCE_DIR=backdrop-lab-evidence/original npm run test:backdrop-lab -- -g 'matrix: public'
+BACKDROP_LAB_EVIDENCE=1 BACKDROP_LAB_AUTO=1 BACKDROP_LAB_EVIDENCE_DIR=backdrop-lab-evidence/auto npm run test:backdrop-lab -- -g 'matrix: public'
+```
+
 ## 8. Gates
 
 | Gate                                                    | Verdict                  | Evidence                                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. Independence                                         | PASS                     | `tests/unit/backdrop-lab-gate.test.ts` (the lab imports nothing of the booth; nothing but its route imports the lab), `tests/unit/backdrop-lab-route.test.ts`. Real `next build` + `next start`: without the variable no bundle and 404; with `BACKDROP_LAB=1` no session 404, forged cookie 404, staff session 200 |
 | B. Contracts (coordinates, alpha, cache, one inference) | PASS                     | `backdrop-lab-coords`, `-pixels`, `-session` unit tests; `lab.spec.ts` EXIF 1–8, "another backdrop…"                                                                                                                                                                                                                |
-| C. Both candidates run on the same input                | PASS                     | `lab.spec.ts`, `backdrop-lab-evidence/matrix.json`: 1, 2, 4 and 6 people (the 4-person photograph is a substitute, section 7)                                                                                                                                                                                       |
+| C. Both candidates run on the same input                | PASS                     | `lab.spec.ts`, `backdrop-lab-evidence/matrix.json`: 1, 2, 4 and 6 people (section 7 covers both four-person photographs)                                                                                                                                                                                            |
 | D. Failure handling, no fallback to the original        | PASS                     | `lab.spec.ts` "every failure…", "one retry…", `-session` unit tests                                                                                                                                                                                                                                                 |
 | E. Privacy and session isolation                        | PASS (desktop)           | `lab.spec.ts` A/B, "ten sessions…", request allow-list, nothing stored; CSP                                                                                                                                                                                                                                         |
 | F. Legacy profile                                       | PARTIAL                  | non-SIMD, single thread, no Worker, no OffscreenCanvas: runs in desktop Chromium. Real iPad mini 4: NOT TESTED                                                                                                                                                                                                      |

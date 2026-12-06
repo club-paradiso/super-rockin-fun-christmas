@@ -69,6 +69,8 @@ test.describe("evidence", () => {
 
   test("matrix: public photographs × six backdrops × two candidates", async ({ page }) => {
     await openLab(page);
+    const automatic = process.env.BACKDROP_LAB_AUTO === "1";
+    if (automatic) await page.getByTestId("bl-placement").selectOption("auto");
     const fixtures = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLOptionElement>("#bl-fixture option")]
         .map((o) => o.value)
@@ -115,6 +117,7 @@ test.describe("evidence", () => {
     }
     const s = await state(page);
     write("matrix.json", {
+      automatic,
       fixtures,
       backdrops: BACKDROPS,
       rows,
