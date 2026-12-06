@@ -2526,6 +2526,49 @@ in Chromium: the QR on the screen is photographed and decoded, and the bytes dow
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
 
+## D140 · 성탄의 별 on the board: room from the widest photo, strips left alone (2026-12-06)
+
+A user request after D139: "성탄의 별도 간격 좀 더 벌려줘".
+
+Unlike Bethlehem, this row had nowhere to go. Measured on the board picture (3096 × 1290) before
+the change: the first place's swing began 16 px from the left edge, the fourth place's swing
+(shadow included) ended 5 px short of the cross (`protectedScenery`, from board x 2541), and the
+gaps were already 180 px between two wide photos and 221 px between two pairs of strips. Moving
+places could give 5 px a gap at most.
+
+So the room is taken from the widest photo, in `BOARD_CUTS["star-of-peace"]`:
+
+|                             | D138                     | D140                     |
+| --------------------------- | ------------------------ | ------------------------ |
+| places (board px)           | 330 / 950 / 1570 / 2190  | 315 / 943 / 1571 / 2200  |
+| strip                       | 190 × 570 (44.2 %)       | 190 × 570 (unchanged)    |
+| widest photo (`wideMax`)    | 440 (polaroid 440 × 535) | 420 (polaroid 420 × 511) |
+| between two wide photos     | 180 px                   | 208 px                   |
+| between two pairs of strips | 221 px                   | 229 px                   |
+| inside a pair of strips     | 19 px                    | 19 px (unchanged)        |
+
+A photo 20 px narrower swings 10 px less far at each end, and those 10 px go to the places: the
+first place's swing now begins 11 px from the left edge, the fourth's still ends 5 px short of
+the cross. 420 is the least `wideMax` that keeps D138 true for wide photos (a polaroid on the
+theme's own picture is 419 wide; `tests/unit/wall-themes.test.ts` fails at 419). The sun
+(`keepClear`) has more room than before: 59 px to the third place's widest photo, 27 px to the
+fourth's (7 before).
+
+**Strips gain almost nothing, and that is said plainly**: eight strips of 190 take 1520 of the
+2300 px between the edge and the cross, and their size is D138's. Two further steps were
+measured in Chromium and not taken, because each trades something the user decided:
+
+- a wider gap inside a pair (19 → 40 px, the most a place has room for): the two strips of a
+  pair stop looking glued together, and the pairs come 21 px closer to each other (208 px).
+  `STRIP_PAIR_GAP` is one number for every theme today; this would make it theme data.
+- a strip 5 % smaller (180 × 540, 41.9 % of the board's height): 254 px between pairs.
+
+Unchanged: the picture, its cut, the cross, the logo, `keepClear`, the strip, four places, the
+32:9 theme (3840 × 1080), Bethlehem and every other theme.
+
+Measured in Chromium at 3096 × 1290 and 1920 × 1080, see `docs/STATUS.md`. Not measured: the
+LED, the venue's PC, Millumin.
+
 ## D139 · Bethlehem on the board: the four places spread out (2026-12-06)
 
 A user request after D138 was merged and seen: "베들레헴 간격 좀 더 벌려줘". D138 had left 45 px
