@@ -58,6 +58,33 @@ describe("a pair of strips in one slot", () => {
     }
   });
 
+  it("a picture's own gap inside a pair never costs the strips their size (D141)", () => {
+    // 2026-12-06, a user request for more room between the photos on 성탄의 별: where the places
+    // are far apart, 19 px inside a pair read as one photo. A gap that did not fit the place would
+    // make `stripPairBoxes` narrow the strips without a word, so it has to fit.
+    const withGap: string[] = [];
+    for (const theme of WALL_THEMES) {
+      for (const { cut, theme: look } of themeCuts(theme)) {
+        const { strip } = look.scene;
+        if (strip.pairGap === undefined) continue;
+        withGap.push(`${theme.id}@${cut}`);
+        expect(strip.pairGap, theme.id).toBeGreaterThan(Math.round(strip.width * 0.1));
+        for (const place of wallLayout(look.scene).slots) {
+          const [a, b] = stripPairBoxes(place, strip, look.wideMax);
+          expect(b.x - (a.x + a.width)).toBeCloseTo(strip.pairGap, 6);
+          expect(a.width).toBeCloseTo(strip.width, 6);
+          expect(a.height).toBeCloseTo(strip.height, 6);
+        }
+      }
+    }
+    expect(withGap).toEqual(["star-of-peace@-1", "star-of-peace@0"]);
+    // Every other picture keeps the default: a tenth of a strip's width.
+    const plain = WALL_THEMES.find((t) => t.id === "bethlehem")!;
+    const place = wallLayout(plain.scene).slots[0]!;
+    const [a, b] = stripPairBoxes(place, plain.scene.strip, plain.wideMax);
+    expect(b.x - (a.x + a.width)).toBeCloseTo(Math.round(plain.scene.strip.width * 0.1), 6);
+  });
+
   it("the booth's strip frames are strips; its square and wide frames are not", () => {
     const strip = WALL_THEMES[0]!.scene.strip;
     const shapes = V2_FRAMES.map((f) => ({

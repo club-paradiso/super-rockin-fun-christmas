@@ -2526,6 +2526,48 @@ in Chromium: the QR on the screen is photographed and decoded, and the bytes dow
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
 
+## D141 · 성탄의 별: two strips sharing a place hang 40 px apart (2026-12-06)
+
+After D140 the user was shown what was left for strips (a wider gap inside a pair, or a smaller
+strip) and answered "너가 알아서 잘 작업 좀 해줘". Claude chose the gap inside a pair: it costs
+no photo any size.
+
+Before: two strips of a pair 19 px apart (`STRIP_PAIR_GAP`, a tenth of a strip's width, one
+number for every theme) and 229 px between pairs. On a picture whose places are that far apart
+a pair read as one object, and that was the tight spot on the wall, not the room between places.
+
+The change:
+
+- `scene.strip.pairGap` (px of the picture, optional): the space inside a pair where a picture
+  names its own. `stripPairBoxes` uses it in place of the default and still never makes a pair
+  wider than the place. No theme id in any component.
+- 성탄의 별, board cut: `pairGap` 40. 190 + 40 + 190 = 420 = `wideMax`, so a pair is exactly as
+  wide as the widest photo: it reaches no further than D140's photos did, and pairs and wide
+  photos have the same 208 px between places. The theme's own 32:9 picture: 36 (the same share
+  of its 170 strip), 307 to 322 px between pairs there.
+- `tests/unit/wall-pairs.test.ts`: a `pairGap` must leave the strips their full size, and only
+  these two pictures have one.
+
+|                           | D140    | D141    |
+| ------------------------- | ------- | ------- |
+| inside a pair (board)     | 19 px   | 40 px   |
+| between two pairs (board) | 229 px  | 208 px  |
+| between two wide photos   | 208 px  | 208 px  |
+| strip                     | 190×570 | 190×570 |
+| on 1920 × 1080: inside    | 9 px    | 22 px   |
+| on 1920 × 1080: between   | 136–142 | 123–129 |
+
+Not taken: the smaller strip (180 × 540), which gives back half of D138. Not touched: the other
+seven themes. 베들레헴 keeps the default (its outer gap is what D139 was asked to widen). 평화의
+벽 (65 px between places) and 눈 덮인 예배당 (45 px) were measured for free room and have none
+worth taking: 평화의 벽 has 46 px at the left edge and 7 px before the cross (9 px a gap at
+most), 눈 덮인 예배당 is held between the left edge (27 px) and the chapel, which no photo may
+cover. More room on those two means smaller photos or four places, which nobody has asked for.
+
+Measured in Chromium (3096 × 1290, 1920 × 1080, 3840 × 1080 and six more sizes: the scale, the
+share of the screen the picture covers and the photo sizes are the same as D140's on all of
+them), see `docs/STATUS.md`. Not measured: the LED, the venue's PC, Millumin.
+
 ## D140 · 성탄의 별 on the board: room from the widest photo, strips left alone (2026-12-06)
 
 A user request after D139: "성탄의 별도 간격 좀 더 벌려줘".
