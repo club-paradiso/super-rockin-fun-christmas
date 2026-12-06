@@ -291,8 +291,14 @@ looks:measure`). `/looks` is the comparison
   board's left edge to the cross, so its room comes from the widest photo alone (D140, 2026-12-06,
   a user request: "성탄의 별도 간격 좀 더 벌려줘"; `wideMax` 420, 208 px between two wide photos):
   its strip keeps the size D138 gave it, and two pairs of strips are 229 px apart, 8 more than
-  before. More than that for strips means a smaller strip or another gap inside a pair
-  (`STRIP_PAIR_GAP`), each the user's decision.
+  before D140. Two strips sharing a place there hang 40 px apart, not 19 (D141, 2026-12-06, the
+  user left the choice to Claude: `strip.pairGap`, data of the picture, also on the theme's own
+  32:9 picture, 36): a pair is exactly as wide as the widest photo, so pairs and wide photos both
+  keep 208 px between places and the strips keep their size. A `pairGap` must fit the place
+  without narrowing the strips (`tests/unit/wall-pairs.test.ts`); every other picture keeps
+  `STRIP_PAIR_GAP`. A smaller strip is still the user's decision. 평화의 벽 and 눈 덮인 예배당
+  hang five and have no free room (the cross, the chapel): more room there means smaller photos
+  or fewer places, which nobody has asked for.
 - **전체화면 on the wall: one way in, only Escape out** (a user decision, 2026-11-25,
   `lib/wall/fullscreen.ts`, `components/wall/fullscreen-button.tsx`). A browser opened by hand gets
   the 「전체화면」 button (bottom right, says "끌 때는 Esc"), only while the window does not cover the

@@ -145,7 +145,9 @@ const BASE_THEMES: readonly WallTheme[] = [
     scene: {
       ...CANVAS,
       line: { midX: 1864, y0: 330.3, curve: 3.5e-5 },
-      strip: { width: 170, height: 510, drop: 16 },
+      // Two strips sharing a place hang a fifth of a strip apart here (D141): the places are far
+      // apart in this picture, and 17 px made a pair look like one photo.
+      strip: { width: 170, height: 510, drop: 16, pairGap: 36 },
       slots: [
         { x: 706, tilt: -0.5 },
         { x: 1402, tilt: 0.4 },
@@ -410,7 +412,10 @@ const BOARD_CUTS: Record<
     // still wider than the theme's own 419), and the 20 px that frees at each end go to the
     // places. 208 px between two wide photos (180 before), 229 between two pairs of strips (221).
     // The strip keeps its size: a narrower one would give D138 back.
-    strip: { width: 190, height: 570, drop: 16 },
+    // Two strips sharing a place are 40 px apart (D141; 19 before): a pair is then exactly as wide
+    // as the widest photo (190 + 40 + 190 = 420), so it reaches no further than before and pairs
+    // and wide photos keep the same 208 px between places.
+    strip: { width: 190, height: 570, drop: 16, pairGap: 40 },
     wideMax: 420,
     // The setting sun (centre 1899, 922), seen between the third and the fourth place.
     keepClear: [{ x: 1840, y: 880, width: 115, height: 90 }],

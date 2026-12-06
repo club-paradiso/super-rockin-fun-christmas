@@ -14,7 +14,12 @@ export interface WallSceneConfig {
   width: number;
   height: number;
   line: { midX: number; y0: number; curve: number };
-  strip: { width: number; height: number; drop: number };
+  /**
+   * The box of a 1:3 strip. `pairGap` (px of this picture, D141) is the space between two strips
+   * sharing a place where the picture has room for more than the default
+   * (`STRIP_PAIR_GAP` of a strip's width); a pair is still never wider than the place.
+   */
+  strip: { width: number; height: number; drop: number; pairGap?: number };
   slots: readonly { x: number; tilt: number }[];
 }
 
@@ -214,7 +219,7 @@ export function stripPairBoxes(
   wideMax: number = PHONE_CARD.width,
 ): [Rect, Rect] {
   const room = Math.max(wideMax, PHONE_CARD.width, strip.width);
-  const gap = Math.round(strip.width * STRIP_PAIR_GAP);
+  const gap = strip.pairGap ?? Math.round(strip.width * STRIP_PAIR_GAP);
   const width = Math.min(strip.width, (room - gap) / 2);
   const height = (width * strip.height) / strip.width;
   const left = place.x - width - gap / 2;
@@ -225,7 +230,7 @@ export function stripPairBoxes(
   ];
 }
 
-/** Space between the two strips of a pair, as a share of a strip's width. */
+/** Space between the two strips of a pair, as a share of a strip's width, unless the strip names its own (`pairGap`). */
 export const STRIP_PAIR_GAP = 0.1;
 
 /** A frame of the strip's own shape (1:3): such photos may hang two to a slot. */
