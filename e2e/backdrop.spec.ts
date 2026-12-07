@@ -5,6 +5,7 @@ import {
   SHOOT_TIMEOUT,
   answerForQr,
   enrollKiosk,
+  nextGuest,
   selectDefaultPhotos,
   shootAllWithMock,
   startSession,
@@ -127,6 +128,33 @@ test.describe("with the staff switch on", () => {
       ]);
       expect(size[0]).toBeGreaterThan(0);
       await answerForQr(page, "no");
+    } finally {
+      await setBackdropSwitch(false);
+    }
+  });
+
+  test("a load that failed is tried again for the next guest", async ({ page }) => {
+    test.setTimeout(150_000);
+    await enrollKiosk(page);
+    await setBackdropSwitch(true);
+    try {
+      // The person model cannot be fetched (a network moment): this guest gets no backdrop row.
+      await page.route("**/backdrops/model/**", (route) => route.abort());
+      await page.goto("/kiosk?retouch=off");
+      await startSession(page, "film35");
+      await expect(page.getByTestId("screen-select")).toBeVisible({ timeout: SHOOT_TIMEOUT });
+      await expect(page.getByTestId("look-row")).toBeVisible();
+      await expect(page.getByTestId("decor-tab-backdrop")).toHaveCount(0);
+      await selectDefaultPhotos(page);
+      await answerForQr(page, "no");
+
+      // The network is back: the next guest's session tries again, and the row is offered.
+      await page.unroute("**/backdrops/model/**");
+      await nextGuest(page);
+      await startSession(page, "film35");
+      await expect(page.getByTestId("screen-select")).toBeVisible({ timeout: SHOOT_TIMEOUT });
+      await page.getByTestId("decor-tab-backdrop").click({ timeout: 30_000 });
+      await expect(page.getByTestId("backdrop-row")).toBeVisible();
     } finally {
       await setBackdropSwitch(false);
     }

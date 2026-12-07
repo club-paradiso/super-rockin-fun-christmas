@@ -5,6 +5,13 @@ import type { CapturedFrame } from "@/lib/camera/types";
 import { compositeBackdrop, type PersonMask } from "@/lib/backdrop/composite";
 import { BACKDROPS, getBackdrop } from "@/lib/backdrop/config";
 import type { BackdropError, PersonFinder } from "@/lib/backdrop/segmenter";
+import { boothPerf } from "@/lib/kiosk/perf";
+
+class BackdropPictureError extends Error {
+  constructor(readonly id: string) {
+    super(`backdrop picture ${id}`);
+  }
+}
 
 /** "none": the photo has no person to trust; it stays as taken under every backdrop. */
 type MaskResult = PersonMask | "none";
@@ -20,17 +27,39 @@ type MaskResult = PersonMask | "none";
  * once and kept with the shot (so the choice screen and the print use the very same mask), and
  * each composite is kept too, so going back to a backdrop already seen costs nothing.
  */
-export function useBackdrop(active: boolean) {
+export function useBackdrop(active: boolean, retryKey: string | null = null) {
   const finderRef = useRef<Promise<PersonFinder> | null>(null);
   const picturesRef = useRef(new Map<string, HTMLImageElement>());
   const masksRef = useRef(new WeakMap<CapturedFrame, MaskResult>());
   const composedRef = useRef(new WeakMap<CapturedFrame, Map<string, CapturedFrame>>());
   const [ready, setReady] = useState(false);
+  /** Where loading stands; read in effects without re-running them. */
+  const loadRef = useRef<"idle" | "loading" | "ready">("idle");
+  /** Bumped when the switch goes off: an answer from before is not this page's any more. */
+  const generationRef = useRef(0);
 
+  // Off (or the page going away): the finder is let go, and a later "on" loads it again.
+  useEffect(() => {
+    if (!active) return;
+    return () => {
+      generationRef.current += 1;
+      loadRef.current = "idle";
+      const held = finderRef.current;
+      finderRef.current = null;
+      void held?.then((f) => f.dispose()).catch(() => undefined);
+    };
+  }, [active]);
+
+  // Load while the booth waits for a guest. A failure is never final (a network moment, a
+  // device under memory pressure): it is tried again when the next guest starts (`retryKey`),
+  // and the row turns up as soon as a try succeeds. Each try is in the speed log: how long a
+  // load took, or which way it failed (lib/kiosk/perf.ts, codes and milliseconds only).
   useEffect(() => {
     // Off: `ready` below is false whatever was heard before (it is gated on `active`).
-    if (!active) return;
-    let live = true;
+    if (!active || loadRef.current !== "idle") return;
+    loadRef.current = "loading";
+    const generation = generationRef.current;
+    const started = performance.now();
     const finder = (finderRef.current ??= import("@/lib/backdrop/segmenter").then((m) =>
       m.createPersonFinder(),
     ));
@@ -45,26 +74,42 @@ export function useBackdrop(active: boolean) {
               picturesRef.current.set(b.id, img);
               resolve();
             };
-            img.onerror = () => reject(new Error(`backdrop picture ${b.id}`));
+            img.onerror = () => reject(new BackdropPictureError(b.id));
             img.src = b.url;
           }),
       ),
     );
     void Promise.all([finder, pictures]).then(
-      () => live && setReady(true),
+      () => {
+        if (generation !== generationRef.current) return;
+        loadRef.current = "ready";
+        boothPerf().record("backdrop_load", performance.now() - started);
+        setReady(true);
+      },
       (error: unknown) => {
-        // Never silently: the row is not offered, and the console says why.
-        console.error("[backdrop] not available", (error as BackdropError)?.code ?? error);
-        if (live) setReady(false);
+        if (generation !== generationRef.current) return;
+        // Never silently: the row is not offered, the console says why, the speed log counts it.
+        const code =
+          error instanceof BackdropPictureError
+            ? "picture"
+            : ((error as BackdropError)?.code ?? "init-failed");
+        console.error("[backdrop] not available", code, error);
+        boothPerf().record(
+          code === "picture"
+            ? "backdrop_fail_picture"
+            : code === "init-timeout"
+              ? "backdrop_fail_timeout"
+              : "backdrop_fail_init",
+          performance.now() - started,
+        );
+        // The next try loads the finder again (the pictures that came are kept).
+        if (finderRef.current === finder) finderRef.current = null;
+        void finder.then((f) => f.dispose()).catch(() => undefined);
+        loadRef.current = "idle";
+        setReady(false);
       },
     );
-    return () => {
-      live = false;
-      const held = finderRef.current;
-      finderRef.current = null;
-      void held?.then((f) => f.dispose()).catch(() => undefined);
-    };
-  }, [active]);
+  }, [active, retryKey]);
 
   const apply = useCallback(
     async (frames: readonly CapturedFrame[], backdropId: string): Promise<CapturedFrame[]> => {

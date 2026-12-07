@@ -933,7 +933,8 @@ export function KioskApp({
   const [backdropNow, setBackdropNow] = useState(initialVirtualBackdrop);
   const backdropNext = sessionBackdrop(state.phase, backdropNow, virtualBackdrop);
   if (backdropNext !== backdropNow) setBackdropNow(backdropNext);
-  const backdrop = useBackdrop(backdropAllowed(backdropNow));
+  // A load that failed is tried again when the next guest starts (the session id changes).
+  const backdrop = useBackdrop(backdropAllowed(backdropNow), state.sessionId);
   // The guest's backdrop is put behind the people of every shot as soon as it is chosen, and the
   // shots with it are what the choice screen, the colour row and the print all use from then on:
   // 촬영 → [배경] → [피부 보정] → [색감] → 틀. Kept with the session and the backdrop they are for.

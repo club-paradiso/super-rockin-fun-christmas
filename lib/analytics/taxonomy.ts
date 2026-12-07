@@ -247,6 +247,11 @@ export const PERF_ANALYTICS_CODES = new Set([
   "finish",
   "screen_pick",
   "screen_select",
+  // 「배경 설정」: whether the booth could offer the backdrops, and how long it took (or why not).
+  "backdrop_load",
+  "backdrop_fail_init",
+  "backdrop_fail_timeout",
+  "backdrop_fail_picture",
 ]);
 
 /** The stored metadata: only the event's own keys that pass their checks. */

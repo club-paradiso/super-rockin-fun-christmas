@@ -394,7 +394,10 @@ looks:measure`). `/looks` is the comparison
   retouch and the print all start from the same pictures, and each shot's mask is found once.
   The order is 촬영 → 배경 → 피부 보정 → 색감 → 틀; it is not a `photo-stages` stage. Confirm waits
   while a backdrop is being put in. All or nothing: a model or a picture that fails to load means
-  no row (console `[backdrop]`); a shot with no person keeps its own picture; an error while
+  no row for that guest (console `[backdrop]`), and the next guest's session tries again; every
+  try is in the speed log (`backdrop_load`, `backdrop_fail_*`). MediaPipe tasks (this and skin
+  retouch) are created one at a time (`lib/vision/one-at-a-time.ts`): their loader shares one
+  page-wide global; a shot with no person keeps its own picture; an error while
   choosing goes back to 「배경 없음」, never a half-made photo. Edge without `ctx.filter`
   (`lib/backdrop/alpha.ts`). Masks stay in the page: never sent, stored or logged. No face
   anything. The E2E run checks the fresh default is off (`e2e/global-setup.ts`);
