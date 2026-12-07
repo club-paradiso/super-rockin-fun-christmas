@@ -945,38 +945,39 @@ export function KioskApp({
   const [backdropUrls] = useState(() => new WeakMap<CapturedFrame, string>());
   const backdropWanted =
     state.phase === "select" && state.backdropId && backdrop.ready ? state.backdropId : null;
+  // `apply` is stable (a callback): never the hook's whole answer, which is new on every render
+  // and would put the backdrop in again after every render it causes.
+  const applyBackdrop = backdrop.apply;
   useEffect(() => {
     if (!backdropWanted || !state.shots.every((s) => s !== null)) return;
     const plain = state.shots as Shot[];
     const sessionId = state.sessionId;
     let cancelled = false;
-    backdrop
-      .apply(
-        plain.map((s) => s.frame),
-        backdropWanted,
-      )
-      .then(
-        (frames) => {
-          if (cancelled) return;
-          const shots = frames.map((frame, index) => {
-            const own = plain[index]!;
-            if (frame === own.frame) return own;
-            let url = backdropUrls.get(frame);
-            if (!url) {
-              url = plainShotUrl(frame, renderBudget.gradedShotEdge) ?? own.url;
-              backdropUrls.set(frame, url);
-            }
-            return { frame, url };
-          });
-          setBackdropShots({ sessionId, backdropId: backdropWanted, shots });
-        },
-        (error: unknown) => {
-          if (cancelled) return;
-          // Never silently, never a blocked guest: the photos go on as taken.
-          console.error("[backdrop] could not put the background in", error);
-          dispatch({ type: "SET_BACKDROP", backdropId: NO_BACKDROP });
-        },
-      );
+    applyBackdrop(
+      plain.map((s) => s.frame),
+      backdropWanted,
+    ).then(
+      (frames) => {
+        if (cancelled) return;
+        const shots = frames.map((frame, index) => {
+          const own = plain[index]!;
+          if (frame === own.frame) return own;
+          let url = backdropUrls.get(frame);
+          if (!url) {
+            url = plainShotUrl(frame, renderBudget.gradedShotEdge) ?? own.url;
+            backdropUrls.set(frame, url);
+          }
+          return { frame, url };
+        });
+        setBackdropShots({ sessionId, backdropId: backdropWanted, shots });
+      },
+      (error: unknown) => {
+        if (cancelled) return;
+        // Never silently, never a blocked guest: the photos go on as taken.
+        console.error("[backdrop] could not put the background in", error);
+        dispatch({ type: "SET_BACKDROP", backdropId: NO_BACKDROP });
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -984,7 +985,7 @@ export function KioskApp({
     backdropWanted,
     state.shots,
     state.sessionId,
-    backdrop,
+    applyBackdrop,
     backdropUrls,
     renderBudget.gradedShotEdge,
   ]);

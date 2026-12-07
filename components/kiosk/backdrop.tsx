@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CapturedFrame } from "@/lib/camera/types";
 import { compositeBackdrop, type PersonMask } from "@/lib/backdrop/composite";
 import { BACKDROPS, getBackdrop } from "@/lib/backdrop/config";
@@ -125,5 +125,6 @@ export function useBackdrop(active: boolean) {
     [],
   );
 
-  return { ready: active && ready, apply };
+  const shown = active && ready;
+  return useMemo(() => ({ ready: shown, apply }), [shown, apply]);
 }
