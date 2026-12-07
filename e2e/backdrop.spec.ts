@@ -1,6 +1,6 @@
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { ENROLL_SECRET } from "./env";
+import { request as apiRequest, expect, test, type Page } from "@playwright/test";
+import { ENROLL_SECRET, PORT } from "./env";
 import {
   SHOOT_TIMEOUT,
   answerForQr,
@@ -20,19 +20,18 @@ import {
  */
 const chromiumPath = process.env.E2E_CHROMIUM_PATH;
 
-async function setBackdropSwitch(page: Page, on: boolean) {
-  const origin = new URL(page.url()).origin;
-  const headers = { origin };
-  const login = await page.request.post("/api/admin/auth/password", {
-    data: { password: ENROLL_SECRET },
-    headers,
-  });
-  expect(login.status()).toBe(200);
-  const res = await page.request.post("/api/admin/settings", {
-    data: { virtualBackdrop: on },
-    headers,
-  });
-  expect(res.status()).toBe(200);
+/** The staff switch 「배경 설정」, set as e2e/global-setup.ts sets its switches. */
+async function setBackdropSwitch(on: boolean) {
+  const origin = `http://127.0.0.1:${PORT}`;
+  const api = await apiRequest.newContext({ baseURL: origin, extraHTTPHeaders: { origin } });
+  try {
+    const login = await api.post("/api/admin/auth/password", { data: { password: ENROLL_SECRET } });
+    expect(login.ok(), "staff login for the switch").toBe(true);
+    const res = await api.post("/api/admin/settings", { data: { virtualBackdrop: on } });
+    expect(res.ok(), "배경 설정").toBe(true);
+  } finally {
+    await api.dispose();
+  }
 }
 
 /** The mean colour of a band across the top of a tile picture (the backdrop behind a person). */
@@ -84,7 +83,7 @@ test.describe("with the staff switch on", () => {
   }) => {
     test.setTimeout(150_000);
     await enrollKiosk(page);
-    await setBackdropSwitch(page, true);
+    await setBackdropSwitch(true);
     try {
       await page.goto("/kiosk?retouch=off");
       await expect(page.locator("main[data-backdrop]")).toHaveAttribute("data-backdrop", "on");
@@ -129,7 +128,7 @@ test.describe("with the staff switch on", () => {
       expect(size[0]).toBeGreaterThan(0);
       await answerForQr(page, "no");
     } finally {
-      await setBackdropSwitch(page, false);
+      await setBackdropSwitch(false);
     }
   });
 });
