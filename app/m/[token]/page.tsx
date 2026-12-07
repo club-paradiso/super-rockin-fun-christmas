@@ -28,11 +28,16 @@ export default async function MobileUploadPage({ params }: { params: Promise<{ t
   if (status === "closed") return <Closed testId="mobile-expired" />;
   // Public wall on (D86): the page says so before the guest agrees, and the upload carries that
   // scope. The server checks the switch again when the photo arrives.
-  const publicWall = (await getBackend().settings.get()).wallPublic;
+  const settings = await getBackend().settings.get();
+  const publicWall = settings.wallPublic;
+  // 「배경 설정」 (2026-12-07): the same staff switch as the booth's, read once when the page is
+  // made (the phone's "화면을 눌러 시작"); off, the page loads no model and no picture.
+  const backdrop = settings.virtualBackdrop === true;
   return (
     <MobileUpload
       token={token}
       publicWall={publicWall}
+      backdrop={backdrop}
       expiresAt={new Date(verified.claims.expiresAt * 1000).toISOString()}
       alreadySent={status === "received"}
       serverNow={new Date().toISOString()}

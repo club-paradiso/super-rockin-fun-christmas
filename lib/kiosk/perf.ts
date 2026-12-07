@@ -41,6 +41,7 @@ export const PERF_CODES = [
   "finish", // photos chosen → the QR ready to show (the guest's own time at the wall question is not in it)
   // 「배경 설정」 (lib/backdrop): one load of the person finder and the backdrops, or how it failed.
   "backdrop_load", // loaded: the row can be offered
+  "backdrop_mask", // one photo's person found and its edge refined (once per photo)
   "backdrop_fail_init", // the person finder could not start (time until it said so)
   "backdrop_fail_timeout", // the person finder took longer than its limit
   "backdrop_fail_picture", // a backdrop picture did not load
@@ -82,6 +83,7 @@ export const PERF_LABELS: Record<PerfCode, string> = {
   qr: "QR 그리기",
   finish: "사진 확정 → QR 준비 (전체)",
   backdrop_load: "배경 설정 · 준비 완료",
+  backdrop_mask: "배경 설정 · 사진 1장 사람 찾기",
   backdrop_fail_init: "배경 설정 · 실패 (모델 시작)",
   backdrop_fail_timeout: "배경 설정 · 실패 (시간 초과)",
   backdrop_fail_picture: "배경 설정 · 실패 (배경 그림)",
