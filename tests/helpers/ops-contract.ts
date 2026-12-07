@@ -470,6 +470,27 @@ export function opsContract(name: string, make: () => Promise<OpsFixture>) {
       expect(both).toMatchObject({ mobileUpload: false, pauseWall: false });
     });
 
+    it("배경 설정: off by default, switched by staff, audited, kept by other changes", async () => {
+      const { backend, staffId } = await setup();
+      expect((await backend.settings.get()).virtualBackdrop).toBe(false);
+      const on = await backend.settings.update({ virtualBackdrop: true }, staffId);
+      expect(on).toMatchObject({ virtualBackdrop: true, updatedBy: staffId });
+      const [last] = await backend.audit.list({ subjectType: "settings", limit: 1 });
+      expect(last).toMatchObject({ action: "update_settings", actorId: staffId });
+      expect(JSON.parse(last!.fromState!)).toMatchObject({ virtual_backdrop: false });
+      expect(JSON.parse(last!.toState!)).toMatchObject({ virtual_backdrop: true });
+      expect((await backend.settings.update({ pauseWall: true }, staffId)).virtualBackdrop).toBe(
+        true,
+      );
+      const both = await backend.settings.update(
+        { virtualBackdrop: false, pauseWall: false },
+        staffId,
+      );
+      expect(both).toMatchObject({ virtualBackdrop: false, pauseWall: false });
+      // Independent of the phone way in.
+      expect((await backend.settings.get()).mobileUpload).toBe(false);
+    });
+
     it("camera engine: off by default, stored whole, audited, kept by other changes", async () => {
       const { backend, staffId } = await setup();
       expect((await backend.settings.get()).cameraEngine).toEqual(defaultCameraEngine());

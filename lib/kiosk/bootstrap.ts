@@ -18,6 +18,8 @@ export async function kioskBootstrap(
     initialPhotoLooks: settings.photoLooks,
     // 「내 사진으로 참여하기」: hidden on the cover unless staff turned it on.
     initialMobileUpload: settings.mobileUpload,
+    // 「배경 설정」: nothing of it on the booth unless staff turned it on.
+    initialVirtualBackdrop: settings.virtualBackdrop,
     // 「카메라 자동 보정」 (lib/camera-engine): off unless staff turned it on.
     initialCameraEngine: settings.cameraEngine,
     staffHelp: getServerConfig().staffAuth?.mode === "pin",

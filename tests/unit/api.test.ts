@@ -348,6 +348,8 @@ describe("Phase 3 kiosk APIs on the local backend", () => {
       photoLooks: true,
       // 「내 사진으로 참여하기」: off until staff turn it on.
       mobileUpload: false,
+      // 「배경 설정」: off until staff turn it on.
+      virtualBackdrop: false,
       // 「카메라 자동 보정」: off until staff turn it on.
       cameraEngine: defaultCameraEngine(),
       // PROJECT INSIGHT: whether the booth should queue journey events (ANALYTICS=off says no).

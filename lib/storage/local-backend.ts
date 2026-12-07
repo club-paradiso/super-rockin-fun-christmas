@@ -126,6 +126,8 @@ class FileDb {
         photoLooks: db.settings.photoLooks ?? true,
         // Files written before 2026-11-27: off, the default. A stored answer stays.
         mobileUpload: db.settings.mobileUpload ?? false,
+        // Files written before 2026-12-07: off, the default. A stored answer stays.
+        virtualBackdrop: db.settings.virtualBackdrop ?? false,
         // Files written before the camera engine: off. A damaged field reads as its default.
         cameraEngine: normalizeCameraEngine(db.settings.cameraEngine),
         // Files written before 2026-11-29: the default.

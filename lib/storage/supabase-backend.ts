@@ -162,6 +162,8 @@ const toSettings = (r: Row): EventSettings => ({
   photoLooks: r.photo_looks === true,
   // Absent before the mobile-upload migration: off.
   mobileUpload: r.mobile_upload === true,
+  // Absent before the virtual-backdrop migration: off.
+  virtualBackdrop: r.virtual_backdrop === true,
   // Absent before the camera-engine migration, or null: the defaults (mode off).
   cameraEngine: normalizeCameraEngine(r.camera_engine),
   // Absent before the review-alerts migration: the default.
@@ -569,7 +571,8 @@ class SupabaseSettingsRepository implements SettingsRepository {
   async update(patch: SettingsPatch, staffUserId: string) {
     // Looks have their own audited function (its own migration), so the call below keeps the
     // signature that exists with or without that migration.
-    const { photoLooks, mobileUpload, cameraEngine, reviewAlertMinutes, ...rest } = patch;
+    const { photoLooks, mobileUpload, virtualBackdrop, cameraEngine, reviewAlertMinutes, ...rest } =
+      patch;
     let changed: Row[] | null = null;
     if (photoLooks !== undefined) {
       changed = await rpcRows(this.db, "ftl_settings_set_looks", {
@@ -581,6 +584,13 @@ class SupabaseSettingsRepository implements SettingsRepository {
     if (mobileUpload !== undefined) {
       changed = await rpcRows(this.db, "ftl_settings_set_mobile_upload", {
         p_enabled: mobileUpload,
+        p_actor_id: staffUserId,
+      });
+    }
+    // 「배경 설정」 too: its own column, its own audited function, its own migration.
+    if (virtualBackdrop !== undefined) {
+      changed = await rpcRows(this.db, "ftl_settings_set_virtual_backdrop", {
+        p_enabled: virtualBackdrop,
         p_actor_id: staffUserId,
       });
     }

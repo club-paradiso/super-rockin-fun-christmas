@@ -361,6 +361,7 @@ describe.skipIf(!enabled)("staff + kiosk APIs on local Supabase", () => {
         aiReview: false,
         photoLooks: true,
         mobileUpload: false,
+        virtualBackdrop: false,
         cameraEngine: defaultCameraEngine(),
         // PROJECT INSIGHT: whether the booth should queue journey events.
         analytics: true,
@@ -578,6 +579,7 @@ describe.skipIf(!enabled)("staff + kiosk APIs on local Supabase", () => {
         aiReview: false,
         photoLooks: true,
         mobileUpload: false,
+        virtualBackdrop: false,
         cameraEngine: defaultCameraEngine(),
         // PROJECT INSIGHT: whether the booth should queue journey events.
         analytics: true,
