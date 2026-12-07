@@ -1138,7 +1138,7 @@ describe("language (D78): a view, per guest", () => {
     // The Chinese screens are Chinese, not English: every string has Han characters, except
     // where it names something on purpose (the event name, the language picker's label).
     const han = /\p{Script=Han}/u;
-    // The backdrops keep the user's English theme names (First Collection) in every language.
+    // The backdrops keep the user's English theme names (First Collection) on the Chinese screen.
     const backdropNames = BACKDROP_IDS.map((id) => `.select.backdrops.${id}`);
     const notChinese = new Set([".attract.event", ".langGroup", ...captions, ...backdropNames]);
     for (const [path, text] of strings(KIOSK_COPY.zh))
