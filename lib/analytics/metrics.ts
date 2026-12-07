@@ -44,7 +44,16 @@ export interface SessionView {
   outcome: SessionOutcome;
   /** Photo row with this session (server-confirmed store). */
   photoId: string | null;
+  /** First time each step was observed on the booth (null when that event never arrived). */
+  times: {
+    frame: string | null;
+    captureStarted: string | null;
+    captureCompleted: string | null;
+    selected: string | null;
+  };
 }
+
+const earliest = (a: string | null, b: string) => (!a || b < a ? b : a);
 
 export function buildSessions(facts: Facts): SessionView[] {
   const nowMs = Date.parse(facts.generatedAt);
@@ -78,6 +87,7 @@ export function buildSessions(facts: Facts): SessionView[] {
         uploadRefused: false,
         outcome: "active",
         photoId: byPhotoSession.get(e.session) ?? null,
+        times: { frame: null, captureStarted: null, captureCompleted: null, selected: null },
       };
       map.set(e.session, s);
     }
@@ -93,15 +103,20 @@ export function buildSessions(facts: Facts): SessionView[] {
         s.card = typeof m.card === "string" ? m.card : s.card;
         s.frame = typeof m.frame === "string" ? m.frame : s.frame;
         s.isDefaultCard = typeof m.isDefaultCard === "boolean" ? m.isDefaultCard : s.isDefaultCard;
+        // The LAST frame choice is the one that was shot; its time ends the picking.
+        if (!s.times.frame || e.occurredAt > s.times.frame) s.times.frame = e.occurredAt;
         break;
       case "capture_started":
         s.captureStarted = true;
+        s.times.captureStarted = earliest(s.times.captureStarted, e.occurredAt);
         break;
       case "capture_completed":
         s.captureCompleted = true;
+        s.times.captureCompleted = earliest(s.times.captureCompleted, e.occurredAt);
         break;
       case "photo_selection_completed":
         s.selected = true;
+        s.times.selected = earliest(s.times.selected, e.occurredAt);
         s.look = typeof m.look === "string" ? m.look : s.look;
         s.retouch = typeof m.retouch === "string" ? m.retouch : s.retouch;
         break;

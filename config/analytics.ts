@@ -22,6 +22,25 @@ export const ANALYTICS_CONFIG = {
   maxRows: { photos: 50_000, events: 200_000, audit: 50_000, threads: 1_000 },
   /** Range a staff query may cover. */
   maxRangeDays: 120,
+  /** Completed sessions needed before a median cycle time (and the capacity estimate) is shown. */
+  minCycleSample: 10,
+  /**
+   * The 「영역별 상태」 lines on /admin/analytics: where a number turns 주의 or 확인 필요.
+   * These are the organiser's working targets, not facts about the booth: change them here and
+   * the page, the report and the tests follow. A line with too small a sample says 「판단 보류」.
+   */
+  health: {
+    /** QR reached ÷ sessions that ended (completed, cancelled or left). */
+    boothFlow: { good: 0.8, warn: 0.6 },
+    /** QR success after the photos were chosen. */
+    qrSuccess: { good: 0.97, warn: 0.9 },
+    /** Review wait P90 (consent → first decision), minutes. */
+    reviewWaitP90Min: { good: 10, warn: 30 },
+    /** Worst kiosk's uptime in opening hours. */
+    uptime: { good: 0.95, warn: 0.85 },
+    /** Booth photos whose booth journey was reported. */
+    coverage: { good: 0.9, warn: 0.7 },
+  },
   /** Cells with fewer sessions than this are shown as 「<5」 in exports and the explorer. */
   smallCell: 5,
   /**

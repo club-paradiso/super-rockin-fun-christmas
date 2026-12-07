@@ -5,7 +5,7 @@
  * (tests/unit/analytics-dictionary.test.ts keeps them in step).
  */
 
-export const DICTIONARY_VERSION = "2026-12-06.1";
+export const DICTIONARY_VERSION = "2026-12-06.2";
 
 export type MetricSource = "photos" | "audit" | "events" | "threads" | "kiosks";
 
@@ -278,6 +278,222 @@ export const METRICS: readonly MetricDef[] = [
     limitations: "대화 내용은 읽지 않는다. 시각과 상태만.",
     test: "analytics-metrics: support",
   }),
+  M({
+    id: "photos_per_hour",
+    name: "운영 1시간당 사진",
+    description:
+      "부스가 실제로 쓰인 날의 운영 시간 1시간에 평균 몇 장이 나왔는지. 바쁜 정도를 날짜 수와 상관없이 비교하는 값.",
+    sources: ["photos"],
+    calculation:
+      "운영 시간 안에 찍힌 부스 사진 ÷ (사진이 1장 이상 있던 운영일의 지난 운영 분 ÷ 60)",
+    numerator: "운영 시간(주최측 시간표) 안의 부스 사진",
+    denominator: "사진이 있던 운영일의 지난 운영 시간",
+    unit: "count",
+    grain: "운영 시간",
+    population: "부스 사진(휴대폰 업로드 제외)",
+    exclusions: "운영 시간 밖에 찍힌 사진(따로 셈), 사진이 하나도 없던 날(문을 안 연 날로 봄)",
+    missing: "운영 시간이 지나지 않았거나 사진이 없으면 「계산 불가」",
+    limitations:
+      "운영 시간은 주최측이 알려 준 시간표(18:00–21:00, 일요일 제외)라 실제로 문을 연 시간과 다를 수 있음. 이전 기간 비교는 포아송 비율 검정(로그 비율, 양쪽 30장 이상).",
+    test: "analytics-advanced: throughput",
+  }),
+  M({
+    id: "cycle_time",
+    name: "한 번 이용 시간(중앙값)",
+    description:
+      "한 세션이 시작해서 QR이 나올 때까지 걸린 시간의 중앙값. 부스 1대가 한 시간에 몇 팀을 받을 수 있는지 추정하는 바탕.",
+    sources: ["events"],
+    calculation:
+      "완료 세션의 (session_completed − session_started) 중앙값. 완료 세션 10개 이상일 때만",
+    unit: "ms",
+    grain: "세션",
+    population: "QR까지 간 부스 세션",
+    exclusions: "2시간 넘는 값(태블릿이 켜진 채 방치된 것)",
+    missing: EVENT_ERA,
+    limitations: "대기 줄은 재지 않으므로 손님이 기다린 시간은 포함되지 않음.",
+    test: "analytics-advanced: throughput",
+  }),
+  M({
+    id: "peak_load",
+    name: "가장 바빴던 1시간의 부스 사용률(추정)",
+    description:
+      "가장 바빴던 한 시간에 부스가 쉬지 않고 받을 수 있는 최대 팀 수 대비 실제로 찍은 사진 수. 100%에 가까우면 그 시간엔 부스가 거의 꽉 찼다는 뜻.",
+    sources: ["photos", "events"],
+    calculation:
+      "피크 시간 부스 사진 ÷ (60분 ÷ 이용 시간 중앙값 × 그 시간에 사진을 낸 키오스크 수)",
+    unit: "rate",
+    grain: "시간(KST 정시 단위)",
+    population: "부스 사진",
+    exclusions: "휴대폰 업로드",
+    missing: "이용 시간 중앙값이 없으면(완료 세션 10개 미만) 「계산 불가」",
+    limitations:
+      "추정치. 손님 사이 빈 시간, 대기 줄, 한 세션의 인원은 반영하지 못함. 장비를 늘릴지 판단하는 참고값이지 측정값이 아님.",
+    test: "analytics-advanced: throughput",
+  }),
+  M({
+    id: "step_time",
+    name: "단계별 소요 시간",
+    description:
+      "틀 고르기 · 카메라 준비 · 촬영 · 사진 고르기 · 미디어월 질문과 QR 각각에 걸린 시간. 어디서 시간이 가장 많이 가는지 본다.",
+    sources: ["events"],
+    calculation: "각 단계 시작 이벤트와 끝 이벤트의 시각 차이(세션별), 분포는 기간 전체 원값",
+    unit: "ms",
+    grain: "세션 × 단계",
+    population: "두 이벤트가 모두 도착한 부스 세션",
+    exclusions: "30분 넘는 값, 음수(시계 문제)",
+    missing: EVENT_ERA,
+    limitations:
+      "촬영 단계에는 고정된 카운트다운(5초 × 4컷)과 쉬는 시간이 들어 있어 줄일 수 있는 시간이 아님. 비중은 중앙값끼리의 비율.",
+    test: "analytics-advanced: stepTimes",
+  }),
+  M({
+    id: "photo_opened_rate",
+    name: "손님이 연 사진 비율",
+    description:
+      "서버 계측 이후 저장된 부스 사진 가운데 손님이 QR로 사진 페이지를 한 번이라도 연 비율.",
+    sources: ["photos", "events"],
+    calculation: "photo_page_opened가 1건 이상인 부스 사진 ÷ 서버 계측 시작 이후 부스 사진",
+    numerator: "페이지가 열린 부스 사진(고유)",
+    denominator: "서버 계측 시작 이후 저장된 부스 사진",
+    unit: "rate",
+    grain: "사진",
+    population: "부스 사진(휴대폰 업로드는 손님 링크가 없음)",
+    exclusions: "서버 계측 전 사진",
+    missing: "서버 계측 기록이 없으면 「계산 불가」",
+    limitations: "열었다고 저장했다는 뜻은 아님. 같은 사진을 여러 명이 열 수 있음(사람 수 아님).",
+    test: "analytics-advanced: engagement",
+  }),
+  M({
+    id: "onsite_open_rate",
+    name: "현장에서 바로 연 비율",
+    description:
+      "사진이 찍힌 뒤 10분 안에 사진 페이지가 처음 열린 비율. 부스 앞에서 QR을 바로 찍었는지 보는 값.",
+    sources: ["photos", "events"],
+    calculation: "첫 열람이 사진 생성 후 10분 이내인 부스 사진 ÷ 서버 계측 이후 부스 사진",
+    unit: "rate",
+    grain: "사진",
+    population: "서버 계측 이후 부스 사진",
+    exclusions: "서버 계측 전 사진",
+    missing: "서버 계측 기록이 없으면 「계산 불가」",
+    limitations: "10분은 임의로 정한 경계.",
+    test: "analytics-advanced: engagement",
+  }),
+  M({
+    id: "revisit_rate",
+    name: "나중에 다시 연 비율",
+    description:
+      "열린 사진 가운데, 찍은 지 1시간 이상 지나서도 다시 열린 비율. 집에 가서 다시 봤는지에 대한 신호.",
+    sources: ["photos", "events"],
+    calculation: "생성 1시간 이후 열람이 있는 사진 ÷ 한 번이라도 열린 사진",
+    unit: "rate",
+    grain: "사진",
+    population: "한 번이라도 열린 부스 사진",
+    exclusions: "없음",
+    missing: "열린 사진이 없으면 「계산 불가」",
+    limitations: "같은 사람인지 알 수 없음(링크를 공유받은 사람일 수도). 사람을 추적하지 않음.",
+    test: "analytics-advanced: engagement",
+  }),
+  M({
+    id: "time_to_first_open",
+    name: "사진 → 첫 열람 시간",
+    description: "사진이 저장되고 손님이 페이지를 처음 열기까지 걸린 시간.",
+    sources: ["photos", "events"],
+    calculation: "첫 photo_page_opened 시각 − 사진 생성 시각",
+    unit: "ms",
+    grain: "사진",
+    population: "열린 부스 사진",
+    exclusions: "음수(시계 문제)",
+    missing: "열린 사진이 없으면 「계산 불가」",
+    limitations: "기간 밖에서 열린 것은 보이지 않음.",
+    test: "analytics-advanced: engagement",
+  }),
+  M({
+    id: "download_rate",
+    name: "다운로드 버튼으로 받은 비율",
+    description: "열린 사진 가운데 다운로드 링크로 파일이 나간 비율.",
+    sources: ["events"],
+    calculation: "image_served(mode=download)가 있는 사진 ÷ 열린 사진",
+    unit: "rate",
+    grain: "사진",
+    population: "열린 부스 사진",
+    exclusions: "없음",
+    missing: "열린 사진이 없으면 「계산 불가」",
+    limitations:
+      "아이폰은 공유 시트로 저장해서 서버에 다운로드로 보이지 않음: 실제 저장률보다 낮게 나옴.",
+    test: "analytics-advanced: engagement",
+  }),
+  M({
+    id: "wall_approval_rate",
+    name: "동의한 사진의 승인 비율",
+    description: "미디어월 게시에 동의한 사진 가운데 한 번이라도 승인된 비율.",
+    sources: ["photos", "audit"],
+    calculation: "승인된 사진 ÷ 게시 동의 사진(기간 안에 찍힌 사진)",
+    unit: "rate",
+    grain: "사진",
+    population: "게시 동의 사진",
+    exclusions: "없음",
+    missing: "동의 사진이 없으면 「계산 불가」",
+    limitations: "아직 검수 대기 중인 사진이 있으면 낮게 나옴.",
+    test: "analytics-advanced: wallConversion",
+  }),
+  M({
+    id: "wall_display_rate",
+    name: "승인된 사진의 송출 확인 비율",
+    description: "승인된 사진 가운데 등록된 미디어월 화면이 띄웠다고 보고한 비율.",
+    sources: ["events"],
+    calculation: "송출 확인 사진 ÷ 승인 사진",
+    unit: "rate",
+    grain: "사진",
+    population: "승인 사진",
+    exclusions: "없음",
+    missing: "보고하는 화면이 없으면 「측정 불가」",
+    limitations: "공개 주소 화면(현장 LED)은 보고하지 않아 실제보다 낮게 나옴.",
+    test: "analytics-advanced: wallConversion",
+  }),
+  M({
+    id: "daily_variation",
+    name: "날마다 들쭉날쭉한 정도",
+    description:
+      "사진이 있던 날들의 하루 사진 수가 얼마나 고르지 않은지(변동계수). 0.3 이하면 대체로 고르고, 1에 가까우면 날마다 크게 다름.",
+    sources: ["photos"],
+    calculation: "하루 사진 수의 표준편차 ÷ 평균(사진이 있던 날 3일 이상)",
+    unit: "count",
+    grain: "일",
+    population: "사진이 1장 이상 있던 날",
+    exclusions: "사진이 없던 날",
+    missing: "사진이 있던 날이 3일 미만이면 「계산 불가」",
+    limitations: "요일·날씨·행사 일정의 영향을 구분하지 않음.",
+    test: "analytics-advanced: dayProfile",
+  }),
 ];
+
+/**
+ * How to read an overview number in one line, and which way is better. `better` is null where
+ * a number is neither good nor bad by itself (a count of photos is not a target).
+ */
+export const READING: Record<string, { plain: string; better: "up" | "down" | null }> = {
+  sessions_started: {
+    plain: "부스 첫 화면을 눌러 시작한 횟수(사람 수가 아니라 이용 횟수).",
+    better: null,
+  },
+  sessions_completed: { plain: "그중 QR 화면까지 간 횟수.", better: null },
+  capture_completion_rate: { plain: "촬영을 시작한 뒤 4컷을 끝까지 찍은 비율.", better: "up" },
+  photos_stored: { plain: "서버에 실제로 저장된 완성 사진 수.", better: null },
+  qr_success_rate: { plain: "사진을 고른 뒤 QR이 정상으로 나온 비율.", better: "up" },
+  page_open_rate: { plain: "QR을 받은 사진을 손님이 휴대폰으로 열어 본 비율.", better: "up" },
+  image_served_photos: {
+    plain: "사진 파일이 손님 휴대폰으로 나간 사진 수(저장 여부는 모름).",
+    better: null,
+  },
+  wall_consent_rate: { plain: "미디어월 질문에 「네」라고 답한 비율.", better: null },
+  wall_approved: { plain: "미디어월에 올라가도 된다고 승인된 사진 수.", better: null },
+  wall_confirmed: { plain: "등록된 미디어월 화면이 실제로 띄웠다고 보고한 사진 수.", better: null },
+  session_error_rate: {
+    plain: "카메라·업로드·QR 오류가 한 번이라도 난 세션 비율.",
+    better: "down",
+  },
+  session_duration: { plain: "시작부터 QR까지 보통 걸리는 시간(중앙값).", better: null },
+  kiosks_active: { plain: "지금 2분 안에 신호가 온 키오스크 수.", better: null },
+};
 
 export const METRIC_BY_ID = new Map(METRICS.map((m) => [m.id, m]));
