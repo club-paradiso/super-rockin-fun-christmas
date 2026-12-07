@@ -59,6 +59,8 @@ export const MEDIAPIPE_NOSIMD = {
   wasmBinaryPath: "/retouch/mediapipe/vision_wasm_nosimd_internal.wasm",
 } as const;
 
+/** Work blocks, not a change in the guided filter's sampling scale. */
+export const GUIDE_TILE = 64;
 export const REFINE = {
   /** Research baseline (benchmark.py edge_refine): luminance guide, radius 4, eps 1e-3. */
   guided: { radius: 4, eps: 1e-3, keepBelow: 0.03, keepAbove: 0.97 },
@@ -114,6 +116,9 @@ export const FRINGE = {
   wallSlack: 0.12,
   /** The colour is solved per pixel from twice this alpha up; below this, neighbours only. */
   solveFrom: 0.3,
+  /** Per-channel RMS distance from the local two-colour line in linear RGB. */
+  mismatchStart: 0.035,
+  mismatchEnd: 0.14,
 } as const;
 export type FringeMode = "off" | "estimate";
 

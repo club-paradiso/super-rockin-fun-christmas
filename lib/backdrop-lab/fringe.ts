@@ -1,6 +1,5 @@
 import { linearToSrgb, srgbToLinear } from "./composite";
 import { FRINGE } from "./config";
-import { boxMean } from "./refine";
 import { LabError, type Plane, type Rgba } from "./types";
 
 /**
@@ -56,28 +55,70 @@ const smooth = (edge0: number, edge1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Local mean colour (linear light) of the pixels `pick` chooses, over each radius in turn. */
-function localColour(
+/**
+ * A rolling summed-area table of count and linear RGB. Keep only enough prefix rows
+ * for the largest window. Queries cost four corner reads per channel, only at soft
+ * pixels, and stop at the first supported radius. Padding repeats the nearest pixel.
+ */
+function neighbourhood(
   image: Rgba,
   alpha: Plane,
   pick: (a: number) => boolean,
   radii: readonly number[],
+  minWeight: number,
 ) {
-  const { width, height } = image;
-  const n = width * height;
-  const weight = new Float32Array(n);
-  const channels = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
-  for (let p = 0, i = 0; p < n; p++, i += 4) {
-    if (!pick(alpha.data[p]!)) continue;
-    weight[p] = 1;
-    channels[0]![p] = srgbToLinear(image.data[i]!);
-    channels[1]![p] = srgbToLinear(image.data[i + 1]!);
-    channels[2]![p] = srgbToLinear(image.data[i + 2]!);
+  const { width, height, data } = image;
+  const pad = Math.max(...radii);
+  const rows = 2 * pad + 2,
+    stride = (width + 2 * pad + 1) * 4;
+  const table = new Float64Array(rows * stride);
+  let written = 0;
+  function advance(y: number) {
+    while (written <= y + 2 * pad) {
+      const source = Math.min(height - 1, Math.max(0, written - pad)) * width;
+      const above = (written % rows) * stride;
+      const current = (++written % rows) * stride;
+      let count = 0,
+        red = 0,
+        green = 0,
+        blue = 0;
+      for (let x = 0, i = 4; i < stride; x++, i += 4) {
+        const p = source + Math.min(width - 1, Math.max(0, x - pad));
+        if (pick(alpha.data[p]!)) {
+          count++;
+          red += srgbToLinear(data[p * 4]!);
+          green += srgbToLinear(data[p * 4 + 1]!);
+          blue += srgbToLinear(data[p * 4 + 2]!);
+        }
+        table[current + i] = table[above + i]! + count;
+        table[current + i + 1] = table[above + i + 1]! + red;
+        table[current + i + 2] = table[above + i + 2]! + green;
+        table[current + i + 3] = table[above + i + 3]! + blue;
+      }
+    }
   }
-  return radii.map((r) => ({
-    weight: boxMean(weight, width, height, r),
-    rgb: channels.map((c) => boxMean(c, width, height, r)),
-  }));
+  function read(x: number, y: number, out: number[]) {
+    for (const r of radii) {
+      const side = 2 * r + 1,
+        span = side * 4;
+      const left = (x + pad - r) * 4;
+      const top = ((y + pad - r) % rows) * stride + left;
+      const bottom = ((y + pad + r + 1) % rows) * stride + left;
+      const count = table[bottom + span]! - table[bottom]! - table[top + span]! + table[top]!;
+      if (count < minWeight * side * side) continue;
+      for (let c = 1; c <= 3; c++) {
+        out[c - 1] =
+          (table[bottom + span + c]! -
+            table[bottom + c]! -
+            table[top + span + c]! +
+            table[top + c]!) /
+          count;
+      }
+      return true;
+    }
+    return false;
+  }
+  return { advance, read };
 }
 
 /** The capture and its alpha with the old background taken out of the soft edges. */
@@ -103,8 +144,20 @@ export function estimateEdgeColour(image: Rgba, alpha: Plane, options = FRINGE):
   };
   if (soft === 0) return { foreground: image, alpha, report };
 
-  const person = localColour(image, alpha, (a) => a >= options.solid, options.radii);
-  const wall = localColour(image, alpha, (a) => a <= options.from, options.wallRadii);
+  const person = neighbourhood(
+    image,
+    alpha,
+    (a) => a >= options.solid,
+    options.radii,
+    options.minWeight,
+  );
+  const wall = neighbourhood(
+    image,
+    alpha,
+    (a) => a <= options.from,
+    options.wallRadii,
+    options.minWeight,
+  );
   const out = new Uint8ClampedArray(src);
   const outAlpha = new Float32Array(alpha.data);
   let changed = 0;
@@ -118,25 +171,18 @@ export function estimateEdgeColour(image: Rgba, alpha: Plane, options = FRINGE):
   for (let p = 0, i = 0; p < n; p++, i += 4) {
     const a = alpha.data[p]!;
     if (!(a > options.from) || a >= options.keepAbove) continue;
-    const near = person.find((q) => q.weight[p]! >= options.minWeight);
-    if (!near) {
+    const y = Math.floor(p / width),
+      x = p - y * width;
+    person.advance(y);
+    wall.advance(y);
+    if (!person.read(x, y, f) || !wall.read(x, y, b)) {
       left++;
       continue;
     }
-    const behind = wall.find((q) => q.weight[p]! >= options.minWeight);
-    if (!behind) {
-      // Without the wall's colour nothing can be told apart: painting the neighbours' colour
-      // over such a pixel only trades a light rim for a dark one.
-      left++;
-      continue;
-    }
-    for (let k = 0; k < 3; k++) {
-      f[k] = near.rgb[k]![p]! / near.weight[p]!;
-      c[k] = srgbToLinear(src[i + k]!);
-      b[k] = behind.rgb[k]![p]! / behind.weight[p]!;
-    }
+    for (let k = 0; k < 3; k++) c[k] = srgbToLinear(src[i + k]!);
     let next = a;
     let sure = 0;
+    let trust = 0;
     {
       // Where the captured colour sits on the line from the wall to the person.
       let dot = 0;
@@ -149,13 +195,23 @@ export function estimateEdgeColour(image: Rgba, alpha: Plane, options = FRINGE):
       sure = smooth(options.minContrast, options.minContrast * 2, Math.sqrt(length2));
       if (sure > 0) {
         const along = dot / length2;
+        // A coloured edge (e.g. a thin glasses rim) may belong to neither neighbour.
+        // Do not paint it with their colours or cut its alpha on an implausible fit.
+        let error = 0;
+        for (let k = 0; k < 3; k++) {
+          const residual = c[k]! - b[k]! - along * (f[k]! - b[k]!);
+          error += residual * residual;
+        }
+        trust =
+          sure * (1 - smooth(options.mismatchStart, options.mismatchEnd, Math.sqrt(error / 3)));
         const seen = Math.min(
           1,
           Math.max(0, (along - options.wallSlack) / (1 - options.wallSlack)),
         );
-        next = a + sure * (Math.min(a, seen) - a);
+        next = a + trust * (Math.min(a, seen) - a);
       }
     }
+    if (trust === 0) continue;
     if (a - next > 0.01) {
       lowered++;
       drop += a - next;
@@ -164,7 +220,7 @@ export function estimateEdgeColour(image: Rgba, alpha: Plane, options = FRINGE):
     if (!(next > 0)) continue;
     // The person's own colour at this pixel where that can be solved, the neighbours' otherwise.
     const exact = sure * smooth(options.solveFrom, options.solveFrom * 2, next);
-    const keep = smooth(options.blendFrom, options.keepAbove, next);
+    const keep = 1 - trust * (1 - smooth(options.blendFrom, options.keepAbove, next));
     let moved = 0;
     for (let k = 0; k < 3; k++) {
       // Solved from C = aF + (1 − a)B, and held between the captured colour and the

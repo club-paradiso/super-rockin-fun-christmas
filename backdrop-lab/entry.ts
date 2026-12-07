@@ -271,9 +271,11 @@ root.innerHTML = `
     <label><input type="checkbox" id="bl-fringe" data-testid="bl-fringe">
       경계 번짐 줄이기 (옛 배경이 비친 경계를 사진 색으로 다시 계산 · 추정값임)</label>
     <button type="button" id="bl-run" data-testid="bl-run" class="bl-primary">실행</button>
+    <button type="button" id="bl-portrait" data-testid="bl-portrait" aria-describedby="bl-portrait-description">인물 합성 1장</button>
     <button type="button" id="bl-cancel" data-testid="bl-cancel">취소</button>
     <span id="bl-progress" data-testid="bl-progress" role="status"></span>
   </div>
+  <p class="bl-note" id="bl-portrait-description">‘인물 합성 1장’은 로컬 호스트의 MODNet만 선택하고 guided와 경계 번짐 줄이기를 켭니다. 배경 배치와 조각 지우기는 선택한 대로 유지해요.</p>
   <fieldset id="bl-composition">
     <legend>배경 배치</legend>
     <div class="bl-row">
@@ -980,10 +982,12 @@ async function runPane(pane: Pane, retryOf?: string): Promise<void> {
   const controls = $<HTMLFieldSetElement>("#bl-composition");
   rendering++;
   controls.disabled = true;
+  $<HTMLButtonElement>("#bl-portrait").disabled = true;
   try {
     await renderPane(pane, retryOf);
   } finally {
     controls.disabled = --rendering > 0;
+    $<HTMLButtonElement>("#bl-portrait").disabled = controls.disabled;
   }
 }
 
@@ -1177,6 +1181,14 @@ $<HTMLInputElement>("#bl-file").addEventListener("change", (event) => {
   if (file) void report(importFile(file).then(() => void (input.value = "")));
 });
 $("#bl-run").addEventListener("click", () => void report(runAll()));
+$("#bl-portrait").addEventListener("click", () => {
+  if (current) {
+    for (const { id } of ADAPTERS) $<HTMLInputElement>(`#bl-model-${id}`).checked = id === "modnet";
+    $<HTMLSelectElement>("#bl-refine").value = "guided";
+    $<HTMLInputElement>("#bl-fringe").checked = true;
+  }
+  void report(runAll());
+});
 // The same matte and the same refinement, with or without the step: nothing is inferred again.
 $("#bl-composition").addEventListener("change", () => {
   const { mode } = placementNow();

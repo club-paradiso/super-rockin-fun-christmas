@@ -10,14 +10,14 @@ Base of the work: `c054b207778df14d8d0b6d4bb009ef46c551123d`.
 
 ## 1. What is compared
 
-|               | MODNet photographic                                                  | MediaPipe Selfie (landscape)                                                     |
-| ------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Role          | quality baseline                                                     | light candidate                                                                  |
-| Weights       | `Xenova/modnet` `onnx/model.onnx`, SHA-256 `07c308cf…584df9`         | `selfie_segmenter_landscape.tflite`, SHA-256 `490e9ea7…796b8e`                   |
-| Model input   | NCHW 672 × 512, RGB in [-1, 1], plain stretch                        | 256 × 144, plain stretch (MediaPipe's own)                                       |
-| Output        | one matte estimate, 672 × 512                                        | one person-confidence mask (the page shows the count it really got)              |
-| Where it runs | the lab host on this machine: onnxruntime-node 1.23.2, CPU, 1 thread | this browser: `@mediapipe/tasks-vision` 0.10.21, WASM, CPU delegate, main thread |
-| Cancel        | not interruptible: the lab waits for it                              | not interruptible: the lab waits for it                                          |
+|               | MODNet photographic                                                     | MediaPipe Selfie (landscape)                                                     |
+| ------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Role          | quality baseline                                                        | light candidate                                                                  |
+| Weights       | `Xenova/modnet` `onnx/model.onnx`, SHA-256 `07c308cf…584df9`            | `selfie_segmenter_landscape.tflite`, SHA-256 `490e9ea7…796b8e`                   |
+| Model input   | NCHW 672 × 512, RGB in [-1, 1], plain stretch                           | 256 × 144, plain stretch (MediaPipe's own)                                       |
+| Output        | one matte estimate, 672 × 512                                           | one person-confidence mask (the page shows the count it really got)              |
+| Where it runs | the lab host on this machine: onnxruntime-node 1.23.2, CPU, 1–4 threads | this browser: `@mediapipe/tasks-vision` 0.10.21, WASM, CPU delegate, main thread |
+| Cancel        | not interruptible: the lab waits for it                                 | not interruptible: the lab waits for it                                          |
 
 Neither output is called a segmentation "truth". MODNet's is a matte estimate, MediaPipe's a
 confidence. A binary cut at 0.5 exists only as a diagnostic view (`thresholdView`); it is never
@@ -125,7 +125,7 @@ island it keeps. With and without it are two results of one inference and one re
 pane and the export say how many islands were found and removed.
 
 **Edge work from the picture's own colours** (`fringe.ts`), an optional step before the
-composite, **off unless a person ticks 「경계 번짐 줄이기」**. The model's soft band is often
+composite, **off unless selected directly or via 「인물 합성 1장」**. The model's soft band is often
 wider than the real edge, and a soft pixel was photographed as person mixed with the old wall;
 composited as it is, that is a light rim round dark hair on a dark backdrop. For each soft
 pixel (alpha between 0.02 and 0.98) the step takes two local mean colours, the solid person
@@ -314,6 +314,44 @@ To repeat, set `LAB_INPUT_DIR` and run the matrix twice in separate evidence dir
 BACKDROP_LAB_EVIDENCE=1 BACKDROP_LAB_EVIDENCE_DIR=backdrop-lab-evidence/original npm run test:backdrop-lab -- -g 'matrix: public'
 BACKDROP_LAB_EVIDENCE=1 BACKDROP_LAB_AUTO=1 BACKDROP_LAB_EVIDENCE_DIR=backdrop-lab-evidence/auto npm run test:backdrop-lab -- -g 'matrix: public'
 ```
+
+### Single portrait and faster refinement (2026-12-07 KST)
+
+Choose **인물 합성 1장** after loading a test photo to select MODNet alone, guided refinement
+and edge colour estimation. This changes the visible selections. Placement, island removal,
+resolution and JPEG quality stay as selected. Use 실행 for comparisons. A missing local model
+still produces no output. MODNet requires the loopback host.
+
+The host uses one inference at a time with 1–4 intra-op CPU threads, leaving one logical CPU
+free where possible. Set `BACKDROP_LAB_THREADS=1` on the host to reproduce the earlier
+thread setting. Health and the exported backend identify the actual setting. Earlier section 7
+numbers refer to the one-thread implementation.
+
+Guided filtering skips fully certain tiles. Each active 64×64 tile uses two radii of surrounding
+pixels and sliding sums, with border replication at the image edge. Edge colour now reads
+rolling summed-area tables only at uncertain pixels. When captured RGB falls off the line
+between local foreground and background colours, both colour and alpha correction fade
+out to preserve coloured detail. Neutral hair on a similar wall can still thin. The 100%
+portrait crops showed subtle differences and a residual hair outline. The coloured-stripe
+unit test demonstrates preservation on a synthetic edge, not a general quality verdict.
+
+Desktop Chromium 141, MODNet, Stardust, guided, edge colour on, original placement and
+islands off. Each cell is the median of five fresh renders after one warm-up per condition.
+Times are milliseconds from a loaded capture to a hashed JPEG, excluding input loading,
+preview drawing and delivery. Each new run started a fresh host. No guest pictures were used.
+
+| Profile   | Public photo | Before (1 thread) | After (4 threads) | Repeat (4 threads) |
+| --------- | ------------ | ----------------: | ----------------: | -----------------: |
+| 960×720   | Astronaut    |            1229.1 |             495.5 |              449.9 |
+| 960×720   | Artemis II   |            1128.5 |             460.8 |              489.4 |
+| 1440×1080 | Astronaut    |            1885.9 |             582.3 |              639.4 |
+| 1440×1080 | Artemis II   |            1690.4 |             609.3 |              606.2 |
+
+With edge colour off, all 48 baseline JPEG hashes matched the corresponding outputs from
+`e07db49` on this machine. To measure the edge-on case with the input package set, run
+`BACKDROP_LAB_EVIDENCE=1 npm run test:backdrop-lab -- -g 'repeated edge colour'`.
+Compare `edge-timings.json` in separate evidence directories. The venue host and the
+iPad mini 4 remain unmeasured.
 
 ## 8. Gates
 

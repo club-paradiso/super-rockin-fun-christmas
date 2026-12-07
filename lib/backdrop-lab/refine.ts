@@ -1,4 +1,4 @@
-import { REFINE, type RefineMode } from "./config";
+import { GUIDE_TILE, REFINE, type RefineMode } from "./config";
 import { upsamplePlane } from "./coords";
 import type { Plane, Rgba } from "./types";
 
@@ -29,40 +29,44 @@ export function luminance(image: Rgba): Float32Array {
 
 /** Mean over a (2r+1)² window with the edge pixels repeated outward (NumPy `pad(mode="edge")`). */
 export function boxMean(src: Float32Array, width: number, height: number, r: number): Float32Array {
-  const k = 2 * r + 1;
-  const tmp = new Float32Array(src.length);
-  const out = new Float32Array(src.length);
-  const prefix = new Float64Array(Math.max(width, height) + 1);
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
-    prefix[0] = 0;
-    for (let x = 0; x < width; x++) prefix[x + 1] = prefix[x]! + src[row + x]!;
-    const first = src[row]!;
-    const last = src[row + width - 1]!;
-    for (let x = 0; x < width; x++) {
-      const lo = x - r;
-      const hi = x + r;
-      const a = Math.max(0, lo);
-      const b = Math.min(width - 1, hi);
-      const sum = prefix[b + 1]! - prefix[a]! + (a - lo) * first + (hi - b) * last;
-      tmp[row + x] = sum / k;
-    }
-  }
-  for (let x = 0; x < width; x++) {
-    prefix[0] = 0;
-    for (let y = 0; y < height; y++) prefix[y + 1] = prefix[y]! + tmp[y * width + x]!;
-    const first = tmp[x]!;
-    const last = tmp[(height - 1) * width + x]!;
-    for (let y = 0; y < height; y++) {
-      const lo = y - r;
-      const hi = y + r;
-      const a = Math.max(0, lo);
-      const b = Math.min(height - 1, hi);
-      const sum = prefix[b + 1]! - prefix[a]! + (a - lo) * first + (hi - b) * last;
-      out[y * width + x] = sum / k;
-    }
-  }
+  const out = src.slice();
+  meanInPlace(out, width, height, r, new Float32Array(src.length), new Float64Array(width));
   return out;
+}
+
+// Separable sliding sums. Keep the intermediate horizontal means in float32 as before.
+// Vertical updates run across contiguous rows rather than walking the image one column at a time.
+function meanInPlace(
+  values: Float32Array,
+  w: number,
+  h: number,
+  r: number,
+  tmp: Float32Array,
+  sums: Float64Array,
+) {
+  const k = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let sum = (r + 1) * values[row]!;
+    for (let x = 1; x <= r; x++) sum += values[row + Math.min(x, w - 1)]!;
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = sum / k;
+      sum += values[row + Math.min(w - 1, x + r + 1)]! - values[row + Math.max(0, x - r)]!;
+    }
+  }
+  for (let x = 0; x < w; x++) sums[x] = tmp[x]! * (r + 1);
+  for (let y = 1; y <= r; y++) {
+    const row = Math.min(h - 1, y) * w;
+    for (let x = 0; x < w; x++) sums[x] = sums[x]! + tmp[row + x]!;
+  }
+  for (let y = 0; y < h; y++) {
+    const next = Math.min(h - 1, y + r + 1) * w;
+    const prev = Math.max(0, y - r) * w;
+    for (let x = 0; x < w; x++) {
+      values[y * w + x] = sums[x]! / k;
+      sums[x] = sums[x]! + tmp[next + x]! - tmp[prev + x]!;
+    }
+  }
 }
 
 export function guidedRefine(
@@ -70,38 +74,68 @@ export function guidedRefine(
   seed: Plane,
   options: { radius: number; eps: number; keepBelow: number; keepAbove: number } = REFINE.guided,
 ): Plane {
-  const { width, height } = seed;
-  const n = width * height;
-  const gray = luminance(image);
-  const p = seed.data;
-  const gg = new Float32Array(n);
-  const gp = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    gg[i] = gray[i]! * gray[i]!;
-    gp[i] = gray[i]! * p[i]!;
-  }
-  const meanG = boxMean(gray, width, height, options.radius);
-  const meanP = boxMean(p, width, height, options.radius);
-  const meanGG = boxMean(gg, width, height, options.radius);
-  const meanGP = boxMean(gp, width, height, options.radius);
-  const slope = new Float32Array(n);
-  const offset = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const variance = Math.max(meanGG[i]! - meanG[i]! * meanG[i]!, 0);
-    slope[i] = (meanGP[i]! - meanG[i]! * meanP[i]!) / (variance + options.eps);
-    offset[i] = meanP[i]! - slope[i]! * meanG[i]!;
-  }
-  const meanSlope = boxMean(slope, width, height, options.radius);
-  const meanOffset = boxMean(offset, width, height, options.radius);
-  const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const s = p[i]!;
-    // Alpha the model is sure of is left exactly as it was.
-    if (s > options.keepBelow && s < options.keepAbove) {
-      const v = meanSlope[i]! * gray[i]! + meanOffset[i]!;
-      out[i] = v < 0 ? 0 : v > 1 ? 1 : v;
-    } else out[i] = s;
-  }
+  const { width, height, data: p } = seed;
+  const { radius: r, keepBelow, keepAbove, eps } = options;
+  const out = p.slice();
+  // Two successive radius-r means need 2r of context on all sides. Clip only at the
+  // actual image border so that the repeat-edge rule also applies to the second pass.
+  const halo = 2 * r;
+  const side = GUIDE_TILE + 2 * halo;
+  const buffer = () => new Float32Array(side * side);
+  const gray = buffer(),
+    g = buffer(),
+    a = buffer(),
+    gg = buffer(),
+    ga = buffer(),
+    tmp = buffer();
+  const sums = new Float64Array(side);
+  const d = image.data;
+  for (let y = 0; y < height; y += GUIDE_TILE)
+    for (let x = 0; x < width; x += GUIDE_TILE) {
+      const right = Math.min(width, x + GUIDE_TILE),
+        bottom = Math.min(height, y + GUIDE_TILE);
+      let active = false;
+      for (let v = y; v < bottom && !active; v++)
+        for (let u = x; u < right; u++) {
+          const s = p[v * width + u]!;
+          if (s > keepBelow && s < keepAbove) {
+            active = true;
+            break;
+          }
+        }
+      if (!active) continue;
+      const left = Math.max(0, x - halo),
+        top = Math.max(0, y - halo);
+      const w = Math.min(width, right + halo) - left,
+        h = Math.min(height, bottom + halo) - top;
+      for (let v = 0; v < h; v++) {
+        let pos = (v + top) * width + left;
+        for (let i = v * w; i < (v + 1) * w; i++, pos++) {
+          const j = pos * 4;
+          gray[i] = g[i] = (d[j]! * 0.2126 + d[j + 1]! * 0.7152 + d[j + 2]! * 0.0722) / 255;
+          a[i] = p[pos]!;
+          gg[i] = g[i]! * g[i]!;
+          ga[i] = g[i]! * a[i]!;
+        }
+      }
+      for (const field of [g, a, gg, ga]) meanInPlace(field, w, h, r, tmp, sums);
+      // Recycle the two moment buffers for the fitted slope and offset.
+      for (let i = 0; i < w * h; i++) {
+        const variance = Math.max(0, gg[i]! - g[i]! * g[i]!);
+        gg[i] = (ga[i]! - g[i]! * a[i]!) / (variance + eps);
+        ga[i] = a[i]! - gg[i]! * g[i]!;
+      }
+      meanInPlace(gg, w, h, r, tmp, sums);
+      meanInPlace(ga, w, h, r, tmp, sums);
+      for (let v = y; v < bottom; v++)
+        for (let u = x; u < right; u++) {
+          const pos = v * width + u,
+            s = p[pos]!;
+          if (s <= keepBelow || s >= keepAbove) continue;
+          const i = (v - top) * w + u - left;
+          out[pos] = Math.min(1, Math.max(0, gg[i]! * gray[i]! + ga[i]!));
+        }
+    }
   return { width, height, data: out };
 }
 

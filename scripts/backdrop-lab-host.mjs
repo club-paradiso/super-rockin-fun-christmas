@@ -25,6 +25,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -166,6 +167,11 @@ for (const name of ["vision_wasm_internal.js", "vision_wasm_internal.wasm"]) {
 
 // ── MODNet ───────────────────────────────────────────────────────────────────────────────────
 
+// Parallelise a single CPU inference, never the queue. Reserve a core for the browser.
+const requestedThreads = process.env.BACKDROP_LAB_THREADS;
+if (requestedThreads !== undefined && !/^[1-4]$/.test(requestedThreads))
+  throw new Error("BACKDROP_LAB_THREADS must be 1, 2, 3 or 4");
+const threads = Number(requestedThreads ?? Math.max(1, Math.min(4, availableParallelism() - 1)));
 const modnet = {
   state: "unavailable",
   reason: "",
@@ -206,7 +212,7 @@ async function modnetInit() {
   const start = performance.now();
   modnet.session = await modnet.ort.InferenceSession.create(modnetFile, {
     executionProviders: ["cpu"],
-    intraOpNumThreads: 1,
+    intraOpNumThreads: threads,
     interOpNumThreads: 1,
   });
   const input = modnet.session.inputNames[0];
@@ -276,6 +282,7 @@ async function modnetSegment(rgba, width, height) {
       "x-lab-infer-ms": (t2 - t1).toFixed(2),
       "x-lab-first": first ? "1" : "0",
       "x-lab-runtime": modnet.runtime,
+      "x-lab-threads": String(threads),
       "x-lab-weights-sha256": PINNED.modnet.sha256,
       "x-lab-rss-bytes": String(process.memoryUsage().rss),
       "x-lab-peak-rss-bytes": String(process.resourceUsage().maxRSS * 1024),
@@ -286,7 +293,7 @@ async function modnetSegment(rgba, width, height) {
 // ── http ─────────────────────────────────────────────────────────────────────────────────────
 
 const EXPOSED =
-  "x-lab-model-width, x-lab-model-height, x-lab-init-ms, x-lab-preprocess-ms, x-lab-infer-ms, x-lab-first, x-lab-runtime, x-lab-weights-sha256, x-lab-rss-bytes, x-lab-peak-rss-bytes, x-lab-sha256";
+  "x-lab-model-width, x-lab-model-height, x-lab-init-ms, x-lab-preprocess-ms, x-lab-infer-ms, x-lab-first, x-lab-threads, x-lab-runtime, x-lab-weights-sha256, x-lab-rss-bytes, x-lab-peak-rss-bytes, x-lab-sha256";
 
 function cors(req) {
   const origin = req.headers.origin;
@@ -351,7 +358,7 @@ function health() {
       runtime: modnet.runtime,
       weightsSha256: PINNED.modnet.sha256,
       input: [PINNED.modnet.width, PINNED.modnet.height],
-      threads: 1,
+      threads,
       inferences: modnet.inferences,
     },
     process: {
@@ -399,6 +406,7 @@ const server = createServer(async (req, res) => {
       return json(res, 200, access.headers, {
         state: modnet.state,
         initMs,
+        threads,
         runtime: modnet.runtime,
       });
     }

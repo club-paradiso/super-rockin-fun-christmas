@@ -177,13 +177,15 @@ export function modnetHostAdapter(
   host: () => string | null,
 ): MatteAdapter & { describe(): string } {
   let runtime = "";
+  let threads: number | undefined;
   let abort: AbortController | null = null;
   const number = (response: Response, name: string) => Number(response.headers.get(name) ?? "NaN");
   return {
     modelId: "modnet",
     // The host finishes an inference it has started; the lab waits for it rather than pretend.
     cancel: "none",
-    describe: () => `${runtime || "onnxruntime-node"} · CPU · 1 thread · lab host`,
+    describe: () =>
+      `${runtime || "onnxruntime-node"} · CPU · ${threads ?? "?"} thread(s) · lab host`,
     async init() {
       const base = host();
       if (!base) throw new LabError("unavailable", "no_host");
@@ -200,7 +202,9 @@ export function modnetHostAdapter(
         () => null,
       );
       if (!init?.ok) throw new LabError("init", "host");
-      runtime = String(((await init.json()) as { runtime?: string }).runtime ?? "");
+      const info = (await init.json()) as { runtime?: string; threads?: number };
+      runtime = String(info.runtime ?? "");
+      threads = info.threads ?? 1;
     },
     async segment(frame: CaptureFrame): Promise<MatteEnvelope> {
       const base = host();
@@ -236,13 +240,14 @@ export function modnetHostAdapter(
       const inferMs = number(response, "x-lab-infer-ms");
       const preprocessMs = number(response, "x-lab-preprocess-ms");
       runtime = response.headers.get("x-lab-runtime") ?? runtime;
+      threads = number(response, "x-lab-threads") || threads || 1;
       return {
         version: 1,
         modelId: "modnet",
         outputKind: "matte-estimate",
         weightsSha256: response.headers.get("x-lab-weights-sha256") ?? "",
         runtime,
-        backend: "native-cpu-1-thread-lab-host",
+        backend: `native-cpu-${threads}-thread-lab-host`,
         inputWidth: frame.width,
         inputHeight: frame.height,
         modelWidth,

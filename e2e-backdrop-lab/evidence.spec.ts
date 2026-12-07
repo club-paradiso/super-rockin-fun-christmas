@@ -220,3 +220,26 @@ test.describe("evidence", () => {
     });
   });
 });
+
+test("evidence: repeated edge colour on public portraits", async ({ page }) => {
+  test.skip(!ON, "set LAB_INPUT_DIR and BACKDROP_LAB_EVIDENCE=1");
+  test.setTimeout(600_000);
+  page.on("dialog", (dialog) => void dialog.accept());
+  await openLab(page);
+  await chooseModels(page, ["modnet"]);
+  await page.getByTestId("bl-backdrop-15").click();
+  await page.getByTestId("bl-fringe").check();
+  for (const profile of ["legacy", "standard"]) {
+    await page.getByTestId("bl-profile").selectOption(profile);
+    for (const id of ["p1_astronaut", "p4_artemis"]) {
+      for (let i = 0; i < 6; i++) {
+        await page.getByTestId("bl-reset").click();
+        await loadFixture(page, `photo:${id}:native`);
+        const s = await run(page);
+        expect(s.panes[0]?.state).toBe("verified");
+        if (i === 0) await saveFinals(page, `edge/${profile}/${id}`);
+      }
+    }
+  }
+  write("edge-timings.json", await page.evaluate(() => window.__backdropLab.exportJson()));
+});
