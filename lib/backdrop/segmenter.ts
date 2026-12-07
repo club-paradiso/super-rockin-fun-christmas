@@ -1,3 +1,4 @@
+import { oneAtATime } from "@/lib/vision/one-at-a-time";
 import { BACKDROP_CONFIG } from "./config";
 import { blurAlpha, confidenceToAlpha, personShare } from "./alpha";
 import type { PersonMask, SizedSource } from "./composite";
@@ -77,7 +78,10 @@ export async function createPersonFinder(config = BACKDROP_CONFIG): Promise<Pers
   };
   let segmenter: Awaited<ReturnType<typeof load>>;
   try {
-    segmenter = await within(load(), config.loadTimeoutMs, (late) => late.close());
+    // One MediaPipe task at a time (lib/vision/one-at-a-time.ts): the time limit starts on its turn.
+    segmenter = await oneAtATime(load, (work) =>
+      within(work, config.loadTimeoutMs, (late) => late.close()),
+    );
   } catch (error) {
     throw error instanceof BackdropError ? error : new BackdropError("init-failed");
   }

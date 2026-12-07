@@ -1,5 +1,6 @@
 import { RETOUCH_CONFIG, type RetouchConfig } from "@/config/retouch";
 import { RetouchError, type DetectedFace, type Point } from "./types";
+import { oneAtATime } from "@/lib/vision/one-at-a-time";
 
 /**
  * Finds the faces of one photo. The booth's implementation is MediaPipe Tasks Vision 0.10.21
@@ -148,7 +149,10 @@ export async function createMediaPipeFinder(
     };
   };
   try {
-    return await withTimeout(load(), d.initTimeoutMs, (late) => late.dispose());
+    // One MediaPipe task at a time (lib/vision/one-at-a-time.ts): the time limit starts on its turn.
+    return await oneAtATime(load, (work) =>
+      withTimeout(work, d.initTimeoutMs, (late) => late.dispose()),
+    );
   } catch (error) {
     if (error instanceof RetouchError) throw error;
     throw new RetouchError("init-failed", error instanceof Error ? error.message : String(error));
