@@ -99,7 +99,14 @@ export function createPgAiBackend(
       return fromDb.settings(r!);
     },
     async update(patch: SettingsPatch, staffUserId: string) {
-      const { photoLooks, mobileUpload, cameraEngine, reviewAlertMinutes, ...rest } = patch;
+      const {
+        photoLooks,
+        mobileUpload,
+        virtualBackdrop,
+        cameraEngine,
+        reviewAlertMinutes,
+        ...rest
+      } = patch;
       let changed: Row | undefined;
       if (photoLooks !== undefined) {
         [changed] = await one("select * from public.ftl_settings_set_looks($1,$2)", [
@@ -110,6 +117,12 @@ export function createPgAiBackend(
       if (mobileUpload !== undefined) {
         [changed] = await one("select * from public.ftl_settings_set_mobile_upload($1,$2)", [
           mobileUpload,
+          staffUserId,
+        ]);
+      }
+      if (virtualBackdrop !== undefined) {
+        [changed] = await one("select * from public.ftl_settings_set_virtual_backdrop($1,$2)", [
+          virtualBackdrop,
           staffUserId,
         ]);
       }

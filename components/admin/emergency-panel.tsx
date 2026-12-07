@@ -62,7 +62,9 @@ export function EmergencyPanel({
     router.refresh();
   }
 
-  async function toggle(key: (typeof SWITCHES)[number]["key"] | "photoLooks" | "mobileUpload") {
+  async function toggle(
+    key: (typeof SWITCHES)[number]["key"] | "photoLooks" | "mobileUpload" | "virtualBackdrop",
+  ) {
     setBusy(key);
     setError(null);
     const res = await postJson("/api/admin/settings", { [key]: !settings[key] });
@@ -156,6 +158,30 @@ export function EmergencyPanel({
           <span className="admin-switch-track" data-on={settings.mobileUpload} aria-hidden />
           <span className="text-[13px] leading-none font-semibold text-ink/75">
             {busy === "mobileUpload" ? "…" : settings.mobileUpload ? "켜짐" : "꺼짐"}
+          </span>
+        </span>
+      </button>
+      {/* 「배경 설정」 (off by default, 2026-12-07): the booth offers a background only while on. */}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={settings.virtualBackdrop}
+        disabled={busy !== null}
+        onClick={() => toggle("virtualBackdrop")}
+        data-testid="switch-virtualBackdrop"
+        className="admin-switch-row w-full border-t border-ink/10"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold">배경 설정</span>
+          <span className="admin-help mt-0.5 block">
+            켜야만 키오스크에서 배경 설정을 쓸 수 있어요. 끄면 키오스크에는 배경과 관련된 것이
+            아무것도 나타나지 않아요(기본: 꺼짐). 다음 손님부터 바뀌어요.
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-center gap-1">
+          <span className="admin-switch-track" data-on={settings.virtualBackdrop} aria-hidden />
+          <span className="text-[13px] leading-none font-semibold text-ink/75">
+            {busy === "virtualBackdrop" ? "…" : settings.virtualBackdrop ? "켜짐" : "꺼짐"}
           </span>
         </span>
       </button>

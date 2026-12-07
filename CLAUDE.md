@@ -369,6 +369,16 @@ looks:measure`). `/looks` is the comparison
   `/api/mobile/sessions` refuses with 404 `mobile_upload_off` before minting anything. It reaches a
   booth with its heartbeat. The E2E run checks the fresh default is off, then turns it on
   (`e2e/global-setup.ts`); `e2e/mobile.spec.ts` checks the off state.
+- **「배경 설정」 is behind a staff switch, off by default** (2026-12-07, a user decision):
+  `settings.virtualBackdrop` (audited through `ftl_settings_set_virtual_backdrop`, migration
+  `20261207120000`; /admin 긴급 제어 「배경 설정」). The booth may offer or run a background only
+  when the session's value is `true` (`backdropAllowed`, `lib/kiosk/backdrop-gate.ts`, shown as
+  `data-backdrop` on the booth root). The switch reaches a booth with its heartbeat and is taken up
+  only on "화면을 눌러 시작" (`sessionBackdrop`): never under a guest. Any booth feature that offers a
+  background reads that gate, never a flag of its own, and the booth never imports
+  `lib/backdrop-lab`. The booth has no background feature yet: this is the switch and the gate only
+  (turning a backdrop on for guests stays a separate user decision, `docs/BACKDROP_LAB.md`).
+  The E2E run checks the fresh default is off (`e2e/global-setup.ts`).
 - **Phone uploads (D66) are ordinary photos** whose `frame_id` starts with `phone-`
   (`config/mobile.ts`): `phone-<booth frame id>` when the guest put photos in one of the booth's
   v2 frames on the phone (D93, D113: the booth's offered cards and options, `MOBILE_FRAMES` = `OFFERED_V2_FRAMES`; composed there with `composeFrame`, shape checked on the server, hung on

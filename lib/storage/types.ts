@@ -376,6 +376,13 @@ export interface EventSettings {
    */
   mobileUpload: boolean;
   /**
+   * 「배경 설정」 (virtual backdrop, 2026-12-07, a user decision): the booth may offer a guest a
+   * background only while staff have this on in /admin. Off (default): the booth shows and runs
+   * nothing of it. Reaches a booth with its heartbeat and is taken up only on "화면을 눌러 시작",
+   * never under a guest (`sessionBackdrop`, lib/kiosk/backdrop-gate.ts).
+   */
+  virtualBackdrop: boolean;
+  /**
    * Intelligent Camera Engine (「카메라 자동 보정」, lib/camera-engine/settings.ts). Mode "off"
    * (default): the booth photographs exactly as before. Takes effect at the next session.
    */
@@ -403,6 +410,7 @@ export type SettingsPatch = Partial<
     | "moderationMode"
     | "photoLooks"
     | "mobileUpload"
+    | "virtualBackdrop"
     | "cameraEngine"
     | "reviewAlertMinutes"
   >

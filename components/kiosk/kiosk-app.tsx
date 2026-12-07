@@ -49,6 +49,7 @@ import {
   settleWithin,
   type BoothLooks,
 } from "@/lib/looks/booth";
+import { backdropAllowed, sessionBackdrop } from "@/lib/kiosk/backdrop-gate";
 import {
   LOOK_CHOICES,
   looksActive,
@@ -420,6 +421,7 @@ export function KioskApp({
   initialAiReview = false,
   initialPhotoLooks = false,
   initialMobileUpload = false,
+  initialVirtualBackdrop = false,
   staffHelp = false,
   frontend = "modern",
   serverNow,
@@ -440,6 +442,8 @@ export function KioskApp({
   initialPhotoLooks?: boolean;
   /** Staff have 「내 사진으로 참여하기」 on: the cover shows its button. Off by default. */
   initialMobileUpload?: boolean;
+  /** Staff have 「배경 설정」 on in /admin. Off by default: the booth then offers no background. */
+  initialVirtualBackdrop?: boolean;
   /** Hub: staff help mode (corner hold + PIN). Camera choice then lives there, not with guests. */
   staffHelp?: boolean;
   /** The server's clock at page load (lib/kiosk/bootstrap.ts): photos are dated by it. */
@@ -1520,6 +1524,12 @@ export function KioskApp({
   const [aiReview, setAiReview] = useState(initialAiReview);
   // 「내 사진으로 참여하기」 (staff switch, off by default), kept current the same way.
   const [mobileUpload, setMobileUpload] = useState(initialMobileUpload);
+  // 「배경 설정」 (staff switch, off by default): the switch as the booth last heard it, and the
+  // answer this guest's session runs with. Taken up only on "화면을 눌러 시작", never under a guest.
+  const [virtualBackdrop, setVirtualBackdrop] = useState(initialVirtualBackdrop);
+  const [backdropNow, setBackdropNow] = useState(initialVirtualBackdrop);
+  const backdropNext = sessionBackdrop(state.phase, backdropNow, virtualBackdrop);
+  if (backdropNext !== backdropNow) setBackdropNow(backdropNext);
   // The session whose guest said yes while the automatic check was on, and the line the QR screen
   // shows for it. Any other session shows the usual line.
   const [aiConsent, setAiConsent] = useState<{ sessionId: string; line: ReviewLine } | null>(null);
@@ -1993,6 +2003,7 @@ export function KioskApp({
             aiReview?: boolean;
             photoLooks?: boolean;
             mobileUpload?: boolean;
+            virtualBackdrop?: boolean;
             cameraEngine?: unknown;
             serverNow?: string;
             analytics?: unknown;
@@ -2005,6 +2016,7 @@ export function KioskApp({
           if (typeof data.aiReview === "boolean") setAiReview(data.aiReview);
           if (typeof data.photoLooks === "boolean") setPhotoLooks(data.photoLooks);
           if (typeof data.mobileUpload === "boolean") setMobileUpload(data.mobileUpload);
+          if (typeof data.virtualBackdrop === "boolean") setVirtualBackdrop(data.virtualBackdrop);
           // Taken up at the next "화면을 눌러 시작", never under a guest.
           if (data.cameraEngine) engineHeardRef.current(normalizeCameraEngine(data.cameraEngine));
         }
@@ -2031,6 +2043,9 @@ export function KioskApp({
         onKeyDownCapture={() => sound?.unlock()}
         data-kiosk-frontend={frontend}
         data-phase={state.phase}
+        // 「배경 설정」: "on" only while staff have it on (for this session); a feature that offers
+        // a background must read `backdropAllowed`, never a flag of its own.
+        data-backdrop={backdropAllowed(backdropNow) ? "on" : "off"}
         data-lang={state.lang}
         data-legacy-ios15={legacyIOS15 ? "true" : undefined}
         data-wall-submissions={wallSubmissions}

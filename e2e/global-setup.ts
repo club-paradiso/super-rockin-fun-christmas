@@ -27,8 +27,10 @@ async function startInManual(baseURL: string) {
     if (!login.ok())
       throw new Error(`${baseURL}: admin login for E2E setup: HTTP ${login.status()}`);
     const before = (await (await api.get("/api/admin/settings")).json()) as {
-      settings: { moderationMode: string; mobileUpload: boolean };
+      settings: { moderationMode: string; mobileUpload: boolean; virtualBackdrop: boolean };
     };
+    if (before.settings.virtualBackdrop !== false)
+      throw new Error(`${baseURL}: 「배경 설정」 should start off on a fresh event`);
     if (before.settings.mobileUpload !== false)
       throw new Error(`${baseURL}: 「내 사진으로 참여하기」 should start off on a fresh event`);
     const phone = await api.post("/api/admin/settings", { data: { mobileUpload: true } });

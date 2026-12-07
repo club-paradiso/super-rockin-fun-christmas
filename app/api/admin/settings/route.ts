@@ -35,6 +35,8 @@ export const GET = staffRoute("admin_settings", async () =>
  * "wallForce": "auto" | "on" | "off", "wallHours": {"start":"HH:MM","end":"HH:MM"} | null,
  * "wallPublic": boolean (D86), "photoLooks": boolean (colour looks on the booth's photos),
  * "mobileUpload": boolean (「내 사진으로 참여하기」 on the booth cover, off by default),
+ * "virtualBackdrop": boolean (「배경 설정」 on the booth, off by default; a booth takes it up at
+ * its next guest),
  * "wallLook": {"theme","rotate","rotateMinutes","rotation":[theme ids]} (D85),
  * "wallPace": {"showSeconds"} (D92; stored inside the look),
  * "wallPriority": every field of lib/wall/priority.ts `WallPriority` (D125; stored inside the
@@ -61,6 +63,7 @@ export const POST = staffRoute("admin_settings_update", async (request, { staff 
     "wallPublic",
     "photoLooks",
     "mobileUpload",
+    "virtualBackdrop",
   ] as const) {
     if (body && key in body) {
       if (typeof body[key] !== "boolean") return jsonError(400, `${key} must be boolean`);

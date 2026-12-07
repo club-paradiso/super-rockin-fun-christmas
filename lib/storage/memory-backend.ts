@@ -694,6 +694,8 @@ export class MemorySettingsRepository implements SettingsRepository {
     photoLooks: true,
     // Off (2026-11-27, a user decision): the phone way in only once staff open it.
     mobileUpload: false,
+    // Off (2026-12-07, a user decision): the booth offers a background only once staff open it.
+    virtualBackdrop: false,
     // Off until it has been checked on the real tablet (docs/CAMERA_ENGINE.md).
     cameraEngine: defaultCameraEngine(),
     // The wall's priority rules (2026-11-29): the defaults until staff change them.
@@ -727,6 +729,7 @@ export class MemorySettingsRepository implements SettingsRepository {
         moderation_mode: s.moderationMode,
         photo_looks: s.photoLooks,
         mobile_upload: s.mobileUpload,
+        virtual_backdrop: s.virtualBackdrop,
         camera_engine: s.cameraEngine,
         review_alert_minutes: s.reviewAlertMinutes,
       });
@@ -746,6 +749,7 @@ export class MemorySettingsRepository implements SettingsRepository {
       moderationMode: patch.moderationMode ?? before.moderationMode,
       photoLooks: patch.photoLooks ?? before.photoLooks,
       mobileUpload: patch.mobileUpload ?? before.mobileUpload,
+      virtualBackdrop: patch.virtualBackdrop ?? before.virtualBackdrop,
       cameraEngine: patch.cameraEngine ? { ...patch.cameraEngine } : before.cameraEngine,
       reviewAlertMinutes: patch.reviewAlertMinutes ?? before.reviewAlertMinutes,
       updatedAt: now(),
