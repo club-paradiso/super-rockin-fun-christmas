@@ -8,7 +8,6 @@ import {
   RETIRED_CARD_IDS,
 } from "@/config/frames/v2";
 import { KIOSK_CONFIG } from "@/config/kiosk";
-import { BACKDROP_IDS } from "@/lib/backdrop/config";
 import { KIOSK_COPY } from "@/lib/kiosk/copy";
 import {
   MAX_CAPTURE_FAILURES,
@@ -1138,9 +1137,7 @@ describe("language (D78): a view, per guest", () => {
     // The Chinese screens are Chinese, not English: every string has Han characters, except
     // where it names something on purpose (the event name, the language picker's label).
     const han = /\p{Script=Han}/u;
-    // The backdrops keep the user's English theme names (First Collection) on the Chinese screen.
-    const backdropNames = BACKDROP_IDS.map((id) => `.select.backdrops.${id}`);
-    const notChinese = new Set([".attract.event", ".langGroup", ...captions, ...backdropNames]);
+    const notChinese = new Set([".attract.event", ".langGroup", ...captions]);
     for (const [path, text] of strings(KIOSK_COPY.zh))
       if (!notChinese.has(path)) {
         expect(han.test(text), `${path}: ${text}`).toBe(true);
