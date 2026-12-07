@@ -1,3 +1,4 @@
+import { chooseFraming, placeBackdrop, type Framing, type Placement } from "./placement";
 import {
   MODELS,
   PROFILES,
@@ -113,6 +114,7 @@ export interface RenderResult {
   edgeColour: FringeReport | null;
   composite: Rgba;
   backdrop: BackdropPlate;
+  framing: Framing;
   timings: StageTimings;
 }
 
@@ -129,6 +131,8 @@ export interface RunRecord {
   /** What loose-piece removal did; null when it was off or the job did not get that far. */
   islands: IslandReport | null;
   fringe: FringeMode;
+  placement: Placement["mode"];
+  framing: Framing | null;
   /** What the edge-colour step did; null when it was off or the job did not get that far. */
   edgeColour: FringeReport | null;
   backdropId: string;
@@ -353,6 +357,7 @@ export class LabController {
       request.refine,
       request.cleanup ?? "off",
       request.fringe ?? "off",
+      request.placement ?? { mode: "original" },
       request.backdropId,
       request.format,
       assetSha256,
@@ -437,6 +442,8 @@ export class LabController {
       cleanup: request.cleanup ?? "off",
       islands: null,
       fringe: request.fringe ?? "off",
+      placement: request.placement?.mode ?? "original",
+      framing: null,
       edgeColour: null,
       backdropId: request.backdropId,
       format: request.format,
@@ -524,7 +531,7 @@ export class LabController {
     const frame = this.captures.get(request.captureId);
     if (!frame) throw new LabError("stale", "capture");
 
-    const backdrop = await step(
+    const plate = await step(
       this.deps
         .loadBackdrop(request.backdropId, frame.profile, request.format)
         .catch((e: unknown) => {
@@ -532,10 +539,10 @@ export class LabController {
         }),
     );
     current();
-    if (backdrop.width !== frame.width || backdrop.height !== frame.height) {
+    if (plate.width !== frame.width || plate.height !== frame.height) {
       throw new LabError("asset", "backdrop_size");
     }
-    record.backdropFallback = backdrop.fallback;
+    record.backdropFallback = plate.fallback;
 
     const matteKey = this.matteKey(frame, request.adapterId);
     const cached = this.mattes.get(matteKey);
@@ -597,13 +604,20 @@ export class LabController {
     await step(this.deps.pause());
     current();
     const compositeStart = this.deps.now();
-    const composite = await recover("composite", () => {
+    const { composite, backdrop, framing } = await recover("composite", () => {
       if (this.faults.composite > 0) {
         this.faults.composite -= 1;
         throw new LabError("composite", "forced");
       }
-      return compositeOver(foreground, backdrop, alpha);
+      const framing = chooseFraming(
+        plate.backdropId,
+        alpha,
+        request.placement ?? { mode: "original" },
+      );
+      const backdrop = placeBackdrop(plate, framing);
+      return { composite: compositeOver(foreground, backdrop, alpha), backdrop, framing };
     });
+    record.framing = framing;
     const compositeMs = this.deps.now() - compositeStart;
 
     await step(this.deps.pause());
@@ -676,6 +690,7 @@ export class LabController {
       edgeColour: record.edgeColour,
       composite,
       backdrop,
+      framing,
       timings,
     };
   }

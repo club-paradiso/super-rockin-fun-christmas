@@ -10,14 +10,14 @@ Base of the work: `c054b207778df14d8d0b6d4bb009ef46c551123d`.
 
 ## 1. What is compared
 
-|               | MODNet photographic                                                  | MediaPipe Selfie (landscape)                                                     |
-| ------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Role          | quality baseline                                                     | light candidate                                                                  |
-| Weights       | `Xenova/modnet` `onnx/model.onnx`, SHA-256 `07c308cf…584df9`         | `selfie_segmenter_landscape.tflite`, SHA-256 `490e9ea7…796b8e`                   |
-| Model input   | NCHW 672 × 512, RGB in [-1, 1], plain stretch                        | 256 × 144, plain stretch (MediaPipe's own)                                       |
-| Output        | one matte estimate, 672 × 512                                        | one person-confidence mask (the page shows the count it really got)              |
-| Where it runs | the lab host on this machine: onnxruntime-node 1.23.2, CPU, 1 thread | this browser: `@mediapipe/tasks-vision` 0.10.21, WASM, CPU delegate, main thread |
-| Cancel        | not interruptible: the lab waits for it                              | not interruptible: the lab waits for it                                          |
+|               | MODNet photographic                                                     | MediaPipe Selfie (landscape)                                                     |
+| ------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Role          | quality baseline                                                        | light candidate                                                                  |
+| Weights       | `Xenova/modnet` `onnx/model.onnx`, SHA-256 `07c308cf…584df9`            | `selfie_segmenter_landscape.tflite`, SHA-256 `490e9ea7…796b8e`                   |
+| Model input   | NCHW 672 × 512, RGB in [-1, 1], plain stretch                           | 256 × 144, plain stretch (MediaPipe's own)                                       |
+| Output        | one matte estimate, 672 × 512                                           | one person-confidence mask (the page shows the count it really got)              |
+| Where it runs | the lab host on this machine: onnxruntime-node 1.23.2, CPU, 1–4 threads | this browser: `@mediapipe/tasks-vision` 0.10.21, WASM, CPU delegate, main thread |
+| Cancel        | not interruptible: the lab waits for it                                 | not interruptible: the lab waits for it                                          |
 
 Neither output is called a segmentation "truth". MODNet's is a matte estimate, MediaPipe's a
 confidence. A binary cut at 0.5 exists only as a diagnostic view (`thresholdView`); it is never
@@ -125,7 +125,7 @@ island it keeps. With and without it are two results of one inference and one re
 pane and the export say how many islands were found and removed.
 
 **Edge work from the picture's own colours** (`fringe.ts`), an optional step before the
-composite, **off unless a person ticks 「경계 번짐 줄이기」**. The model's soft band is often
+composite, **off unless selected directly or via 「인물 합성 1장」**. The model's soft band is often
 wider than the real edge, and a soft pixel was photographed as person mixed with the old wall;
 composited as it is, that is a light rim round dark hair on a dark backdrop. For each soft
 pixel (alpha between 0.02 and 0.98) the step takes two local mean colours, the solid person
@@ -136,6 +136,21 @@ its alpha and its captured colour; the capture and the cached alpha are never wr
 (`FRINGE` in `config.ts`, PROVISIONAL). Both colours are estimates from neighbours, so **a
 light detail on a soft edge over a light wall (a grey hair, a thin glasses rim) looks like the
 wall and is thinned**, and where person and wall have nearly the same colour nothing happens.
+
+**Backdrop placement** (`placement.ts`). In 배경 배치, 원래 구도 is the default and bypasses
+resampling. 인물에 맞춰 자동 배치 scores the final alpha at hand-marked details in Velvet,
+Snow Globe, Prism and Stardust. A cropped-out sample costs as much as a fully obscured one.
+A small penalty favours keeping the original over zooming (6% or 12%) or flipping (Snow Globe
+and Stardust only). Milk and Ocean Room keep their native framing. Each pane may choose a
+different crop because its alpha differs. Use original or the same manual settings across
+panes to compare models under identical framing.
+
+직접 조절 works on all six plates. Zoom from 100% to 120%, select the portion to keep
+(left/top at 0%, right/bottom at 100% of crop travel), or mirror the background only.
+The opaque plate is sampled once, preserving aspect ratio. The cached plate, person and mask
+stay untouched. Marker readings use the transformed background, and slot previews use the
+final JPEG. Changes affect render revision only. JSON and CSV include the placement mode,
+zoom factor, normalized crop anchors and flip flag. These are research settings.
 
 **One inference at a time** (`session.ts`). A single slot. A model that cannot be interrupted
 keeps the slot until it settles, even after its job timed out; `terminate` frees an engine that
@@ -233,7 +248,7 @@ the 36 from before the fourth photograph came out byte for byte the same in the 
   2026-12-06.** MODNet: the four people clean, feet included; pieces of the capsule's top stay
   floating above their heads. Selfie: grey halos round every head, and the hardware between the
   people stays in the picture. This is not the photograph the input package pins (the Artemis II
-  crew portrait on `upload.wikimedia.org`, which still answers HTTP 429): it is NASA's
+  crew portrait on `upload.wikimedia.org`, which answered HTTP 429 in that run): it is NASA's
   `KSC-20230808-PH-KLS02_0098` (NASA/Kim Shiflett), the 1920 × 1280 file from
   `images-assets.nasa.gov`, SHA-256 `4a92bbe1…192753`, named in the local `inputs.json` only. It
   has no markers, so its rows carry no contamination readings.
@@ -275,13 +290,76 @@ pictures above and at 100 %; not the organiser's decision and not a measurement)
   raised in front of the backdrop, glasses, white clothes on the light backdrop, any speed on
   the venue's hardware.
 
+### Placement comparison (2026-12-07 KST)
+
+The originally pinned Artemis II portrait was available on this run and matched its SHA-256
+(`dfb33e63…0b51`). This supersedes the earlier download blocker. The earlier observations on
+the substitute photograph still refer only to that photograph.
+
+Desktop Chromium 141, Legacy, guided, both cleanup options off. Four public pictures × six
+plates × two candidates yielded 48 verified JPEGs in each mode. Compared by picture, model
+and plate, 40 pairs were byte-identical. Seven Prism results zoomed by 12% and one Stardust
+result flipped (Selfie, astronaut). Each run reused its matte on 40 of 48 renders.
+On the seven zoomed pairs, median composite time was 34.6 ms versus 17.0 ms for original
+on this machine. This is a composition option, with additional CPU and temporary pixel storage.
+
+On the single astronaut, the Prism edge moved away from the collar. On the Selfie star image
+the larger star moved clear of the residual flag, but the flag itself remained. A poor mask
+can steer the framing, a group can hide most details, and a slot can crop them away again.
+The score does not measure photographic realism. No booth pictures or tablet were tested.
+
+To repeat, set `LAB_INPUT_DIR` and run the matrix twice in separate evidence directories:
+
+```bash
+BACKDROP_LAB_EVIDENCE=1 BACKDROP_LAB_EVIDENCE_DIR=backdrop-lab-evidence/original npm run test:backdrop-lab -- -g 'matrix: public'
+BACKDROP_LAB_EVIDENCE=1 BACKDROP_LAB_AUTO=1 BACKDROP_LAB_EVIDENCE_DIR=backdrop-lab-evidence/auto npm run test:backdrop-lab -- -g 'matrix: public'
+```
+
+### Single portrait and faster refinement (2026-12-07 KST)
+
+Choose **인물 합성 1장** after loading a test photo to select MODNet alone, guided refinement
+and edge colour estimation. This changes the visible selections. Placement, island removal,
+resolution and JPEG quality stay as selected. Use 실행 for comparisons. A missing local model
+still produces no output. MODNet requires the loopback host.
+
+The host uses one inference at a time with 1–4 intra-op CPU threads, leaving one logical CPU
+free where possible. Set `BACKDROP_LAB_THREADS=1` on the host to reproduce the earlier
+thread setting. Health and the exported backend identify the actual setting. Earlier section 7
+numbers refer to the one-thread implementation.
+
+Guided filtering skips fully certain tiles. Each active 64×64 tile uses two radii of surrounding
+pixels and sliding sums, with border replication at the image edge. Edge colour now reads
+rolling summed-area tables only at uncertain pixels. When captured RGB falls off the line
+between local foreground and background colours, both colour and alpha correction fade
+out to preserve coloured detail. Neutral hair on a similar wall can still thin. The 100%
+portrait crops showed subtle differences and a residual hair outline. The coloured-stripe
+unit test demonstrates preservation on a synthetic edge, not a general quality verdict.
+
+Desktop Chromium 141, MODNet, Stardust, guided, edge colour on, original placement and
+islands off. Each cell is the median of five fresh renders after one warm-up per condition.
+Times are milliseconds from a loaded capture to a hashed JPEG, excluding input loading,
+preview drawing and delivery. Each new run started a fresh host. No guest pictures were used.
+
+| Profile   | Public photo | Before (1 thread) | After (4 threads) | Repeat (4 threads) |
+| --------- | ------------ | ----------------: | ----------------: | -----------------: |
+| 960×720   | Astronaut    |            1229.1 |             495.5 |              449.9 |
+| 960×720   | Artemis II   |            1128.5 |             460.8 |              489.4 |
+| 1440×1080 | Astronaut    |            1885.9 |             582.3 |              639.4 |
+| 1440×1080 | Artemis II   |            1690.4 |             609.3 |              606.2 |
+
+With edge colour off, all 48 baseline JPEG hashes matched the corresponding outputs from
+`e07db49` on this machine. To measure the edge-on case with the input package set, run
+`BACKDROP_LAB_EVIDENCE=1 npm run test:backdrop-lab -- -g 'repeated edge colour'`.
+Compare `edge-timings.json` in separate evidence directories. The venue host and the
+iPad mini 4 remain unmeasured.
+
 ## 8. Gates
 
 | Gate                                                    | Verdict                  | Evidence                                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. Independence                                         | PASS                     | `tests/unit/backdrop-lab-gate.test.ts` (the lab imports nothing of the booth; nothing but its route imports the lab), `tests/unit/backdrop-lab-route.test.ts`. Real `next build` + `next start`: without the variable no bundle and 404; with `BACKDROP_LAB=1` no session 404, forged cookie 404, staff session 200 |
 | B. Contracts (coordinates, alpha, cache, one inference) | PASS                     | `backdrop-lab-coords`, `-pixels`, `-session` unit tests; `lab.spec.ts` EXIF 1–8, "another backdrop…"                                                                                                                                                                                                                |
-| C. Both candidates run on the same input                | PASS                     | `lab.spec.ts`, `backdrop-lab-evidence/matrix.json`: 1, 2, 4 and 6 people (the 4-person photograph is a substitute, section 7)                                                                                                                                                                                       |
+| C. Both candidates run on the same input                | PASS                     | `lab.spec.ts`, `backdrop-lab-evidence/matrix.json`: 1, 2, 4 and 6 people (section 7 covers both four-person photographs)                                                                                                                                                                                            |
 | D. Failure handling, no fallback to the original        | PASS                     | `lab.spec.ts` "every failure…", "one retry…", `-session` unit tests                                                                                                                                                                                                                                                 |
 | E. Privacy and session isolation                        | PASS (desktop)           | `lab.spec.ts` A/B, "ten sessions…", request allow-list, nothing stored; CSP                                                                                                                                                                                                                                         |
 | F. Legacy profile                                       | PARTIAL                  | non-SIMD, single thread, no Worker, no OffscreenCanvas: runs in desktop Chromium. Real iPad mini 4: NOT TESTED                                                                                                                                                                                                      |

@@ -559,3 +559,78 @@ test("the export is numbers and codes: no picture, no mask, no file name", async
   expect(csv.split("\n")[0]).toContain("jobId");
   expect(createHash("sha256").update(csv).digest("hex")).toHaveLength(64);
 });
+
+test("placement reuses inference and restores the original JPEG after manual and auto framing", async ({
+  page,
+}) => {
+  needInputs();
+  await openLab(page);
+  await chooseModels(page, ["modnet"]);
+  await loadFixture(page, "photo:p1_astronaut:native");
+  await page.getByTestId("bl-backdrop-15").click();
+  const control = page.getByTestId("bl-placement");
+  await expect(control).toHaveValue("original");
+  const first = await run(page);
+  const pane = page.getByTestId("bl-pane-modnet-guided");
+  await expect(pane).toHaveAttribute("data-placement", "original");
+  await control.selectOption("auto");
+  await expect(pane).toHaveAttribute("data-placement", "auto");
+  await control.selectOption("manual");
+  await expect(pane).toHaveAttribute("data-placement", "manual");
+  await expect(pane).toContainText("확대 110%");
+  const manual = (await state(page)).panes[0]!.sha256;
+  expect(manual).not.toBe(first.panes[0]!.sha256);
+  await page.locator("#bl-x").press("End");
+  await expect(pane).toContainText("좌우 100%");
+  expect((await state(page)).panes[0]!.sha256).not.toBe(manual);
+  await page.locator("#bl-flip").check();
+  await expect(pane).toContainText("배경 좌우 반전");
+  const rows = await page.evaluate(
+    () => (window.__backdropLab.exportJson() as { runs: unknown[] }).runs,
+  );
+  expect(rows.at(-1)).toMatchObject({
+    placement: "manual",
+    backdropZoom: 1.1,
+    backdropFlip: true,
+    backdropCropX: 1,
+    matteFromCache: true,
+  });
+  await control.selectOption("original");
+  await expect(pane).toHaveAttribute("data-placement", "original");
+  const last = await state(page);
+  expect(last.panes[0]!.sha256).toBe(first.panes[0]!.sha256);
+  expect(last.inferenceCalls).toEqual({ modnet: 1 });
+});
+
+test("one portrait uses MODNet only, honours the composition and reuses its matte", async ({
+  page,
+}) => {
+  needInputs();
+  await openLab(page);
+  await loadFixture(page, "photo:p1_astronaut:native");
+  await page.getByTestId("bl-backdrop-14").click();
+  await page.getByTestId("bl-placement").selectOption("auto");
+  await page.getByTestId("bl-refine").selectOption("all");
+  await page.getByTestId("bl-portrait").click();
+  await settled(page);
+  const s = await state(page);
+  expect(s.panes).toHaveLength(1);
+  expect(s.panes[0]).toMatchObject({ key: "modnet|guided", state: "verified" });
+  expect(s.inferenceCalls).toEqual({ modnet: 1 });
+  await expect(page.getByTestId("bl-model-selfie")).not.toBeChecked();
+  await expect(page.getByTestId("bl-fringe")).toBeChecked();
+  await expect(page.getByTestId("bl-islands")).not.toBeChecked();
+  await expect(page.getByTestId("bl-pane-modnet-guided")).toHaveAttribute("data-placement", "auto");
+  await page.getByTestId("bl-portrait").click();
+  await settled(page);
+  const last = await state(page);
+  expect(last.inferenceCalls).toEqual({ modnet: 1 });
+  expect(last.runs.at(-1)).toMatchObject({
+    matteFromCache: true,
+    outputSha256: s.panes[0]!.sha256,
+  });
+  const rows = await page.evaluate(
+    () => (window.__backdropLab.exportJson() as { runs: { backend: string }[] }).runs,
+  );
+  expect(rows[0]!.backend).toMatch(/^native-cpu-[1-4]-thread-lab-host$/);
+});

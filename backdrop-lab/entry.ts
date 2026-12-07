@@ -5,6 +5,7 @@ import {
   LAB_SLOTS,
   MODELS,
   PROFILES,
+  PLACEMENT,
   REFINE_MODES,
   type BackdropFormat,
   type CleanupMode,
@@ -26,6 +27,7 @@ import {
   type Marker,
   type MarkerReading,
 } from "@/lib/backdrop-lab/fixtures";
+import type { Placement } from "@/lib/backdrop-lab/placement";
 import { thresholdView } from "@/lib/backdrop-lab/refine";
 import {
   DeliveryError,
@@ -269,9 +271,30 @@ root.innerHTML = `
     <label><input type="checkbox" id="bl-fringe" data-testid="bl-fringe">
       경계 번짐 줄이기 (옛 배경이 비친 경계를 사진 색으로 다시 계산 · 추정값임)</label>
     <button type="button" id="bl-run" data-testid="bl-run" class="bl-primary">실행</button>
+    <button type="button" id="bl-portrait" data-testid="bl-portrait" aria-describedby="bl-portrait-description">인물 합성 1장</button>
     <button type="button" id="bl-cancel" data-testid="bl-cancel">취소</button>
     <span id="bl-progress" data-testid="bl-progress" role="status"></span>
   </div>
+  <p class="bl-note" id="bl-portrait-description">‘인물 합성 1장’은 로컬 호스트의 MODNet만 선택하고 guided와 경계 번짐 줄이기를 켭니다. 배경 배치와 조각 지우기는 선택한 대로 유지해요.</p>
+  <fieldset id="bl-composition">
+    <legend>배경 배치</legend>
+    <div class="bl-row">
+      <select id="bl-placement" aria-label="배경 배치" data-testid="bl-placement">
+        <option value="original">원래 구도</option>
+        <option value="auto">인물에 맞춰 자동 배치</option>
+        <option value="manual">직접 조절</option>
+      </select>
+      <span class="bl-note" id="bl-placement-note">인물과 배경을 원래 위치에 둡니다.</span>
+    </div>
+    <div id="bl-manual" hidden>
+      <div class="bl-row">
+        <label>확대 <input type="range" id="bl-scale" min="100" max="${PLACEMENT.manualMax}" value="110"><output for="bl-scale">110%</output></label>
+        <label>좌우 구도 <input type="range" id="bl-x" min="0" max="100" value="50"><output for="bl-x">50%</output></label>
+        <label>상하 구도 <input type="range" id="bl-y" min="0" max="100" value="50"><output for="bl-y">50%</output></label>
+        <label><input type="checkbox" id="bl-flip"> 배경만 좌우 반전</label>
+      </div>
+    </div>
+  </fieldset>
   <div id="bl-backdrops" data-testid="bl-backdrops" class="bl-backdrops"></div>
 </section>
 
@@ -461,6 +484,18 @@ async function paintBackdrops() {
 
 const profileNow = () => $<HTMLSelectElement>("#bl-profile").value as ProfileId;
 const formatNow = () => $<HTMLSelectElement>("#bl-format").value as BackdropFormat;
+const placementNow = (): Placement => {
+  const mode = $<HTMLSelectElement>("#bl-placement").value;
+  if (mode !== "manual") return { mode: mode === "auto" ? "auto" : "original" };
+  const fraction = (id: string) => $<HTMLInputElement>(id).valueAsNumber / 100;
+  return {
+    mode,
+    zoom: fraction("#bl-scale"),
+    x: fraction("#bl-x"),
+    y: fraction("#bl-y"),
+    flip: $<HTMLInputElement>("#bl-flip").checked,
+  };
+};
 const fringeNow = (): FringeMode =>
   $<HTMLInputElement>("#bl-fringe").checked ? "estimate" : "off";
 const cleanupNow = (): CleanupMode =>
@@ -800,6 +835,18 @@ function paintPane(pane: Pane) {
     "마스크 수치",
     `범위 ${m.min.toFixed(3)}–${m.max.toFixed(3)} · 0.5 초과 ${(m.coverage * 100).toFixed(1)}% · 중간값 ${(m.softShare * 100).toFixed(1)}% · 조각 ${m.pieces} · 구멍 ${m.holes}${m.flags.length ? ` · 표시: ${m.flags.join(", ")}` : ""} (수치가 정상이어도 품질은 눈으로 판정)`,
   );
+  const f = result.framing;
+  const mode = result.job.request.placement?.mode ?? "original";
+  el.dataset.placement = mode;
+  const pct = (value: number) => Math.round(value * 100) + "%";
+  fact(
+    "배경 배치",
+    [
+      mode === "auto" ? "자동" : mode === "manual" ? "직접 조절" : "원래 구도",
+      f.zoom === 1 ? "확대 없음" : `확대 ${pct(f.zoom)} · 좌우 ${pct(f.x)} · 상하 ${pct(f.y)}`,
+      f.flip ? "배경 좌우 반전" : "반전 없음",
+    ].join(" · "),
+  );
   const isl = result.islands;
   fact(
     "떨어진 조각",
@@ -930,7 +977,21 @@ async function issueAndRead(pane: Pane, out: HTMLElement) {
   paintMemory();
 }
 
+let rendering = 0;
 async function runPane(pane: Pane, retryOf?: string): Promise<void> {
+  const controls = $<HTMLFieldSetElement>("#bl-composition");
+  rendering++;
+  controls.disabled = true;
+  $<HTMLButtonElement>("#bl-portrait").disabled = true;
+  try {
+    await renderPane(pane, retryOf);
+  } finally {
+    controls.disabled = --rendering > 0;
+    $<HTMLButtonElement>("#bl-portrait").disabled = controls.disabled;
+  }
+}
+
+async function renderPane(pane: Pane, retryOf?: string): Promise<void> {
   const mine = epoch;
   if (!current) return;
   const captureId = current.frame.captureId;
@@ -946,6 +1007,7 @@ async function runPane(pane: Pane, retryOf?: string): Promise<void> {
         refine: pane.refine,
         cleanup: cleanupNow(),
         fringe: fringeNow(),
+        placement: placementNow(),
         backdropId,
         format: formatNow(),
       },
@@ -1119,7 +1181,33 @@ $<HTMLInputElement>("#bl-file").addEventListener("change", (event) => {
   if (file) void report(importFile(file).then(() => void (input.value = "")));
 });
 $("#bl-run").addEventListener("click", () => void report(runAll()));
+$("#bl-portrait").addEventListener("click", () => {
+  if (current) {
+    for (const { id } of ADAPTERS) $<HTMLInputElement>(`#bl-model-${id}`).checked = id === "modnet";
+    $<HTMLSelectElement>("#bl-refine").value = "guided";
+    $<HTMLInputElement>("#bl-fringe").checked = true;
+  }
+  void report(runAll());
+});
 // The same matte and the same refinement, with or without the step: nothing is inferred again.
+$("#bl-composition").addEventListener("change", () => {
+  const { mode } = placementNow();
+  $("#bl-manual").hidden = mode !== "manual";
+  $("#bl-placement-note").textContent =
+    mode === "auto"
+      ? "각 모델의 마스크에 따라 배경만 최대 12% 확대하거나 눈 마을·별 배경을 반전해요. 밀크와 오션 룸은 유지해요."
+      : mode === "manual"
+        ? "확대한 뒤 남길 영역을 고르세요. 0%는 왼쪽·위, 100%는 오른쪽·아래예요."
+        : "인물과 배경을 원래 위치에 둡니다.";
+  void report(rerenderAll());
+});
+for (const slider of root.querySelectorAll<HTMLInputElement>('#bl-manual input[type="range"]')) {
+  slider.addEventListener("input", () => {
+    $(`output[for="${slider.id}"]`).textContent = slider.value + "%";
+    const fixed = $<HTMLInputElement>("#bl-scale").valueAsNumber === 100;
+    for (const id of ["#bl-x", "#bl-y"]) $<HTMLInputElement>(id).disabled = fixed;
+  });
+}
 $("#bl-islands").addEventListener("change", () => void report(rerenderAll()));
 $("#bl-fringe").addEventListener("change", () => void report(rerenderAll()));
 $("#bl-cancel").addEventListener("click", () => {

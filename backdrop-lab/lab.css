@@ -232,3 +232,26 @@ details summary {
   cursor: pointer;
   margin-top: 8px;
 }
+#bl-composition {
+  min-width: 0;
+  margin: 12px 0;
+  border: 1px solid var(--bl-line);
+  border-radius: 6px;
+}
+#bl-composition legend {
+  font-weight: 600;
+}
+#bl-manual label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#bl-manual output {
+  font-variant-numeric: tabular-nums;
+  min-width: 4ch;
+}
+#bl-manual input[type="range"] {
+  accent-color: var(--bl-fill);
+  min-height: 32px;
+}

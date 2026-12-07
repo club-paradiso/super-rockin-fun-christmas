@@ -216,3 +216,32 @@ describe("what a mask's numbers can and cannot say", () => {
     expect(inspectMask(withTripod)).toMatchObject({ ok: true, pieces: 1, flags: [] });
   });
 });
+
+it("guided tiles agree with a whole-image fit across both seams and clipped borders", () => {
+  const w = 151,
+    h = 137;
+  const image = solid(w, h, [20, 50, 90]);
+  const seed = plane(w, h, (x, y) => (x < 50 && y < 50 ? 1 : ((x * 37 + y * 19) % 101) / 100));
+  const gray = new Float32Array(w * h);
+  for (let i = 0; i < gray.length; i++) {
+    const red = (i * 29) % 256;
+    image.data[i * 4] = red;
+    gray[i] = (red * 0.2126 + 50 * 0.7152 + 90 * 0.0722) / 255;
+  }
+  const { radius, eps, keepAbove, keepBelow } = REFINE.guided;
+  const mean = (v: Float32Array) => boxMean(v, w, h, radius);
+  const a = seed.data;
+  const g = mean(gray),
+    p = mean(a);
+  const gg = mean(gray.map((v) => v * v)),
+    gp = mean(gray.map((v, i) => v * a[i]!));
+  const slope = gp.map((v, i) => (v - g[i]! * p[i]!) / (Math.max(0, gg[i]! - g[i]! ** 2) + eps));
+  const offset = p.map((v, i) => v - slope[i]! * g[i]!);
+  const m = mean(slope),
+    b = mean(offset);
+  const expected = a.map((v, i) =>
+    v <= keepBelow || v >= keepAbove ? v : Math.min(1, Math.max(0, gray[i]! * m[i]! + b[i]!)),
+  );
+  const got = guidedRefine(image, seed);
+  expect(got.data).toEqual(expected);
+});

@@ -141,3 +141,33 @@ describe("edge colour", () => {
     ).toThrow(/size_mismatch/);
   });
 });
+
+it("retains a coloured detail that cannot be a mixture of the nearby hair and wall", () => {
+  const { image, alpha } = scene();
+  for (let y = 0; y < H; y++) image.data.set([245, 18, 55, 255], 4 * (y * W + 32));
+  const result = estimateEdgeColour(image, alpha);
+  for (let y = 0; y < H; y++) {
+    expect(px(result.foreground, 32, y)).toEqual([245, 18, 55]);
+    expect(result.alpha.data[y * W + 32]).toBe(alpha.data[y * W + 32]);
+  }
+});
+
+it("wraps the running sums without leaking old rows into a new edge", () => {
+  const height = H * 6 + 1;
+  const { image, alpha } = scene();
+  const data = new Uint8ClampedArray(W * height * 4);
+  const mask = new Float32Array(W * height);
+  for (let y = 0; y < height; y++) {
+    data.set(image.data.subarray(0, W * 4), y * W * 4);
+    mask.set(alpha.data.subarray(0, W), y * W);
+    // In the upper band only, the wall spills into an uncertain pixel.
+    data.set(WALL, (y * W + 32) * 4);
+    if (y > 100) for (let x = 0; x < W; x++) data.set([34, 28, 24, 255], (y * W + x) * 4);
+  }
+  const result = estimateEdgeColour({ width: W, height, data }, { width: W, height, data: mask });
+  for (const y of [0, 1, 80, 81, 82, 90, 170, height - 1]) {
+    const p = y * W + 32;
+    if (y < 100) expect(result.alpha.data[p]).toBe(0);
+    else expect(result.alpha.data[p]).toBe(mask[p]);
+  }
+});
