@@ -54,6 +54,19 @@ function topBand(page: Page, index: number) {
     });
 }
 
+// One worker, launch options for the whole file: the off test uses the mock camera anyway.
+test.use({
+  permissions: ["camera"],
+  launchOptions: {
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      `--use-file-for-fake-video-capture=${path.resolve("tests/fixtures/skin-retouch/webcam.mjpeg")}`,
+    ],
+    ...(chromiumPath ? { executablePath: chromiumPath } : {}),
+  },
+});
+
 test("off by default: the choice screen offers no backdrop", async ({ page }) => {
   await enrollKiosk(page);
   await page.goto("/kiosk?camera=mock");
@@ -66,18 +79,6 @@ test("off by default: the choice screen offers no backdrop", async ({ page }) =>
 });
 
 test.describe("with the staff switch on", () => {
-  test.use({
-    permissions: ["camera"],
-    launchOptions: {
-      args: [
-        "--use-fake-device-for-media-stream",
-        "--use-fake-ui-for-media-stream",
-        `--use-file-for-fake-video-capture=${path.resolve("tests/fixtures/skin-retouch/webcam.mjpeg")}`,
-      ],
-      ...(chromiumPath ? { executablePath: chromiumPath } : {}),
-    },
-  });
-
   test("a backdrop goes behind the person on the choice screen and in the print", async ({
     page,
   }) => {
@@ -97,8 +98,8 @@ test.describe("with the staff switch on", () => {
 
       const before = await topBand(page, 0);
       const firstSrc = await page.getByTestId("select-shot-0").locator("img").getAttribute("src");
-      await page.getByTestId("backdrop-winter-sea").click();
-      await expect(page.getByTestId("backdrop-winter-sea")).toHaveAttribute("aria-checked", "true");
+      await page.getByTestId("backdrop-ocean-room").click();
+      await expect(page.getByTestId("backdrop-ocean-room")).toHaveAttribute("aria-checked", "true");
       await expect
         .poll(() => page.getByTestId("select-shot-0").locator("img").getAttribute("src"), {
           timeout: 30_000,
@@ -115,7 +116,7 @@ test.describe("with the staff switch on", () => {
       await expect
         .poll(() => page.getByTestId("select-shot-0").locator("img").getAttribute("src"))
         .toBe(firstSrc);
-      await page.getByTestId("backdrop-winter-sea").click();
+      await page.getByTestId("backdrop-ocean-room").click();
       await expect(page.getByTestId("confirm-selection")).toBeEnabled({ timeout: 30_000 });
 
       await selectDefaultPhotos(page);

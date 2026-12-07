@@ -380,11 +380,14 @@ looks:measure`). `/looks` is the comparison
   placement, pictures and model were the user's answers) is `lib/backdrop` + `useBackdrop`
   (`components/kiosk/backdrop.tsx`): with the gate off it loads nothing (no model, no picture).
   With it on, the photo choice screen offers 「배경 없음」 and the eight backdrops of
-  `config/backdrops.json` in the same row as the looks (a tab each when both are on, `DecorRow`;
+  `config/backdrops.json` (the user's First Collection, 15) in the same row as the looks (a tab each when both are on, `DecorRow`;
   no extra screen, no extra step, the dots do not change); `backdropId` + `SET_BACKDROP` in
-  `lib/kiosk/machine.ts`, only in phase `select`, null for the next guest. The backdrops are 4:3
-  cuts of the wall's own pictures (Figma SS 03), built by `npm run backdrops:build` (never
-  hand-edit a JPEG). The person is found by MediaPipe Selfie Segmenter (landscape), self-hosted
+  `lib/kiosk/machine.ts`, only in phase `select`, null for the next guest. The backdrops are the
+  user's STUDIO SHALOM First Collection (`Backdrops_Collection_FINAL`, 1448 × 1086, 4:3), resized
+  only by `npm run backdrops:build -- <unzipped package>`, which checks each original's SHA-256 in
+  the config (originals stay outside the repository; never crop, recolour or hand-edit; the
+  curtain version of 11 in `reference_only/` is never a backdrop). Design candidates: their release
+  is staff turning the switch on. The person is found by MediaPipe Selfie Segmenter (landscape), self-hosted
   in `public/backdrops/model` (hash in `tests/unit/backdrops.test.ts`), on the booth's own
   non-SIMD 0.10.21 runtime, CPU, never a CDN. **Preview = result**: the backdrop is put into the
   shots themselves on the choice screen (`shownShots`), so the tiles, the colour chips, the skin
@@ -865,7 +868,7 @@ config/camera-engine.ts every camera-engine number: limits, dead zones, guard, c
 camera-lab/            /camera-lab page (own Vite bundle for Safari 15) · app/camera-lab (route, gated)
 lib/backdrop           「배경 설정」 on the booth: backdrop list + numbers (config.ts), person finder
                        (MediaPipe Selfie, segmenter.ts), alpha + soft edge (alpha.ts), composite
-config/backdrops.json  the backdrops: which wall picture, where it is cut (npm run backdrops:build)
+config/backdrops.json  the backdrops: original path + SHA-256 in the user's package (npm run backdrops:build)
 public/backdrops       the backdrop JPEGs + chips, the person model (NOTICE.md)
 lib/backdrop-lab       BACKDROP LAB (research, not the booth): gate, config, coordinates, refinement,
                        composite, mask + marker diagnostics, session controller, manifest, export

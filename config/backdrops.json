@@ -1,14 +1,117 @@
 {
-  "$comment": "「배경 설정」 backdrops. Each is a 4:3 cut of a media-wall picture (public/wall/themes/<source>.jpg, 3840 x 1080, the Figma image fills of SS 03), `left` px from the left edge, 1440 x 1080 before scaling. Built by `npm run backdrops:build`; never hand-edit the JPEGs.",
-  "output": { "width": 1200, "height": 900, "quality": 84, "chipWidth": 240, "chipHeight": 180 },
+  "$comment": "「배경 설정」 backdrops: the user's STUDIO SHALOM First Collection (Backdrops_Collection_FINAL, 15 design candidates, 1448 x 1086, manifest.csv). `source` is the path inside that package, `sha256` the original's hash; the originals stay outside the repository. Built by `npm run backdrops:build -- <unzipped package>`: resized only (no crop, no colour change, sRGB assumed: no ICC in the originals). Never hand-edit the JPEGs.",
+  "output": {
+    "width": 1200,
+    "height": 900,
+    "quality": 86,
+    "chipWidth": 240,
+    "chipHeight": 180
+  },
   "backdrops": [
-    { "id": "snowy-chapel", "source": "snowy-chapel", "left": 1920 },
-    { "id": "star-of-peace", "source": "star-of-peace", "left": 1040 },
-    { "id": "bethlehem", "source": "bethlehem", "left": 1200 },
-    { "id": "sunset-window", "source": "sunset-window", "left": 1280 },
-    { "id": "pastel-coast", "source": "pastel-coast", "left": 1720 },
-    { "id": "festive-lights", "source": "festive-lights", "left": 880 },
-    { "id": "winter-sea", "source": "winter-sea", "left": 1520 },
-    { "id": "peace-wall", "source": "peace-wall", "left": 400 }
+    {
+      "id": "milk",
+      "theme": "MILK",
+      "variant": "PURE",
+      "source": "originals/01_MILK_PURE.jpeg",
+      "sha256": "36d452aedf0a3261633515a2fc6fbe25f93e4533346f14f5c039d51d548f6a62"
+    },
+    {
+      "id": "ocean-room",
+      "theme": "OCEAN ROOM",
+      "variant": "OPEN WINDOW 01",
+      "source": "originals/02_OCEAN_ROOM_OPEN_WINDOW_01.png",
+      "sha256": "e4084aece2fea2386abf940dc7a22a154b5e6100c75c5a111c40926ca9c95bc6"
+    },
+    {
+      "id": "december-blue",
+      "theme": "DECEMBER BLUE",
+      "variant": "POWDER",
+      "source": "originals/03_DECEMBER_BLUE_POWDER.jpeg",
+      "sha256": "62072c24afe7764143d48db100cac8e6711cad9cb7a15ae49c4d4d6b289ece02"
+    },
+    {
+      "id": "velvet",
+      "theme": "VELVET",
+      "variant": "SOFT WINE",
+      "source": "originals/04_VELVET_SOFT_WINE.png",
+      "sha256": "ad3c1598d5a05aa406400f394d3468de32b3d71a9ef04ba75febed33c9da01dd"
+    },
+    {
+      "id": "greenhouse",
+      "theme": "GREENHOUSE",
+      "variant": "CONSERVATORY",
+      "source": "originals/05_GREENHOUSE_CONSERVATORY.png",
+      "sha256": "573c23804aceae856a6c29bae471fc91feea5e85dc6c8610d292af394f549635"
+    },
+    {
+      "id": "paper-moon",
+      "theme": "PAPER MOON",
+      "variant": "SOFT LUNAR",
+      "source": "originals/06_PAPER_MOON_SOFT_LUNAR.png",
+      "sha256": "365a31a4017533a7e575f8cac4f97cc66c207060a30b81d9d00bc4e15aeae297"
+    },
+    {
+      "id": "silver",
+      "theme": "SILVER",
+      "variant": "01",
+      "source": "originals/07_SILVER_01.png",
+      "sha256": "7123a8a0cf5fc3beaea6998d2292ff0cb5829d5f964ac28418d5834a6440ae31"
+    },
+    {
+      "id": "veil",
+      "theme": "VEIL",
+      "variant": "01",
+      "source": "originals/08_VEIL_01.png",
+      "sha256": "5357765a7b6848044e0841a20158ea56a98d1a05b17f38b86877d27a6f18f02d"
+    },
+    {
+      "id": "walnut",
+      "theme": "WALNUT",
+      "variant": "01",
+      "source": "originals/09_WALNUT_01.png",
+      "sha256": "05c5ebdc0998d702e8aa4161949b8f6089d7703a6d89de7b772d6b195dad7a5d"
+    },
+    {
+      "id": "cloud-room",
+      "theme": "CLOUD ROOM",
+      "variant": "02",
+      "source": "originals/10_CLOUD_ROOM_02.png",
+      "sha256": "50c3bd0e8b2eb07425f6c81d87fc0d147226e495f3318cde90d996cbc8991fa3"
+    },
+    {
+      "id": "little-theatre",
+      "theme": "THE LITTLE THEATRE",
+      "variant": "03 LITTLE STAR",
+      "source": "originals/11_THE_LITTLE_THEATRE_LITTLE_STAR.jpeg",
+      "sha256": "1cf89cc606aa4dd5c3e7106532fc2e026191a508eb850ec5325e1a1c22e2da47"
+    },
+    {
+      "id": "snow-globe",
+      "theme": "SNOW GLOBE",
+      "variant": "A LITTLE WINTER",
+      "source": "originals/12_SNOW_GLOBE_A_LITTLE_WINTER.png",
+      "sha256": "c34db57859628baa5438b893241d03b02700d7e419f18745845b0805c16572a0"
+    },
+    {
+      "id": "sunday-morning",
+      "theme": "SUNDAY MORNING",
+      "variant": "BEFORE THE WORLD WAKES",
+      "source": "originals/13_SUNDAY_MORNING_BEFORE_THE_WORLD_WAKES.png",
+      "sha256": "bc8f976213c01e92a01629530dbf4b7d4b14b5f087addfd319083e42e9ed9600"
+    },
+    {
+      "id": "prism",
+      "theme": "PRISM",
+      "variant": "COLOR FIELD",
+      "source": "originals/14_PRISM_COLOR_FIELD.png",
+      "sha256": "f3ee56814539bc2873bead4dfa1b865dad29ee04145cb9c9c39711da4a118e82"
+    },
+    {
+      "id": "stardust",
+      "theme": "STARDUST",
+      "variant": "A LIGHT REMAINS",
+      "source": "originals/15_STARDUST_A_LIGHT_REMAINS.jpeg",
+      "sha256": "4c882a9404a8eaa424f4b0330009aaf510b9d74b0c536ad5ab28cd35416af2aa"
+    }
   ]
 }

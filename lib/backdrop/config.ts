@@ -1,12 +1,12 @@
 import data from "@/config/backdrops.json";
 
 /**
- * 「배경 설정」 (2026-12-07, a user decision): the guest may put a Christmas scene behind the people
+ * 「배경 설정」 (2026-12-07, a user decision): the guest may put a scene behind the people
  * in their photos, on the photo choice screen, only while staff have the switch on in /admin
  * (`backdropAllowed`, lib/kiosk/backdrop-gate.ts).
  *
- * The scenes are 4:3 cuts of the media-wall pictures (Figma `SS 03 · 미디어월 시안` image fills),
- * built by `npm run backdrops:build` from config/backdrops.json. The person is found by MediaPipe's
+ * The scenes are the user's STUDIO SHALOM First Collection (15 design candidates, 4:3), resized
+ * only, by `npm run backdrops:build` from config/backdrops.json. The person is found by MediaPipe's
  * Selfie Segmenter (landscape), served by the booth itself (public/backdrops/model, NOTICE.md),
  * run on the device: nothing of a photo or a mask leaves the page.
  */

@@ -8,6 +8,7 @@ import {
   RETIRED_CARD_IDS,
 } from "@/config/frames/v2";
 import { KIOSK_CONFIG } from "@/config/kiosk";
+import { BACKDROP_IDS } from "@/lib/backdrop/config";
 import { KIOSK_COPY } from "@/lib/kiosk/copy";
 import {
   MAX_CAPTURE_FAILURES,
@@ -1137,7 +1138,9 @@ describe("language (D78): a view, per guest", () => {
     // The Chinese screens are Chinese, not English: every string has Han characters, except
     // where it names something on purpose (the event name, the language picker's label).
     const han = /\p{Script=Han}/u;
-    const notChinese = new Set([".attract.event", ".langGroup", ...captions]);
+    // The backdrops keep the user's English theme names (First Collection) in every language.
+    const backdropNames = BACKDROP_IDS.map((id) => `.select.backdrops.${id}`);
+    const notChinese = new Set([".attract.event", ".langGroup", ...captions, ...backdropNames]);
     for (const [path, text] of strings(KIOSK_COPY.zh))
       if (!notChinese.has(path)) {
         expect(han.test(text), `${path}: ${text}`).toBe(true);
@@ -1266,40 +1269,40 @@ describe("the backdrop a guest chooses with the photos (배경 설정)", () => {
   it("starts with none and takes any listed backdrop while choosing", () => {
     const s = choosing();
     expect(s.backdropId).toBeNull();
-    expect(run(s, { type: "SET_BACKDROP", backdropId: "bethlehem" }).backdropId).toBe("bethlehem");
+    expect(run(s, { type: "SET_BACKDROP", backdropId: "velvet" }).backdropId).toBe("velvet");
     expect(
       run(
         s,
-        { type: "SET_BACKDROP", backdropId: "bethlehem" },
-        { type: "SET_BACKDROP", backdropId: "winter-sea" },
+        { type: "SET_BACKDROP", backdropId: "velvet" },
+        { type: "SET_BACKDROP", backdropId: "prism" },
       ).backdropId,
-    ).toBe("winter-sea");
+    ).toBe("prism");
   });
 
   it("takes 배경 없음 back as null, and refuses an unknown id", () => {
-    const s = run(choosing(), { type: "SET_BACKDROP", backdropId: "bethlehem" });
+    const s = run(choosing(), { type: "SET_BACKDROP", backdropId: "velvet" });
     expect(run(s, { type: "SET_BACKDROP", backdropId: "none" }).backdropId).toBeNull();
     expect(run(s, { type: "SET_BACKDROP", backdropId: "moon" })).toBe(s);
   });
 
   it("changes nothing else and is fixed once the photos are chosen", () => {
     const s = run(choosing(), { type: "TOGGLE_SHOT_SELECTION", index: 2 });
-    expect(run(s, { type: "SET_BACKDROP", backdropId: "peace-wall" })).toEqual({
+    expect(run(s, { type: "SET_BACKDROP", backdropId: "stardust" })).toEqual({
       ...s,
-      backdropId: "peace-wall",
+      backdropId: "stardust",
     });
     const done = run(
       choosing(),
-      { type: "SET_BACKDROP", backdropId: "peace-wall" },
+      { type: "SET_BACKDROP", backdropId: "stardust" },
       { type: "CONFIRM_SELECTION", askConsent: true },
     );
-    expect([done.phase, done.backdropId]).toEqual(["consent", "peace-wall"]);
-    expect(run(done, { type: "SET_BACKDROP", backdropId: "bethlehem" })).toBe(done);
+    expect([done.phase, done.backdropId]).toEqual(["consent", "stardust"]);
+    expect(run(done, { type: "SET_BACKDROP", backdropId: "velvet" })).toBe(done);
   });
 
   it("is refused before the choice screen and gone for the next guest", () => {
-    expect(run(cover(), { type: "SET_BACKDROP", backdropId: "bethlehem" })).toEqual(cover());
-    const s = run(choosing(), { type: "SET_BACKDROP", backdropId: "bethlehem" }, { type: "RESET" });
+    expect(run(cover(), { type: "SET_BACKDROP", backdropId: "velvet" })).toEqual(cover());
+    const s = run(choosing(), { type: "SET_BACKDROP", backdropId: "velvet" }, { type: "RESET" });
     expect(s.backdropId).toBeNull();
   });
 });
