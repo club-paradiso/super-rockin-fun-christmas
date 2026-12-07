@@ -3498,7 +3498,11 @@ function ChipRow({
             >
               {picture ? (
                 // eslint-disable-next-line @next/next/no-img-element -- local picture
-                <img src={picture} alt="" />
+                <img
+                  src={picture}
+                  alt=""
+                  className={testId === "backdrop" ? "backdrop-chip-picture" : undefined}
+                />
               ) : plain ? (
                 <span className="look-chip-wait backdrop-chip-none" aria-hidden />
               ) : (

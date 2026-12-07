@@ -3566,3 +3566,12 @@ main input:focus-visible,
 .backdrop-chip-none {
   background: rgb(43 26 16 / 0.08);
 }
+/* A thin edge round every backdrop picture: a near-white one (우윳빛, 베일, 구름 방) would
+   otherwise melt into the cream chip and look empty. A border, not an outline: Safari 15 draws
+   an outline square past the rounded corner. The 4:3 box keeps its size (border-box). */
+.look-chip img.backdrop-chip-picture {
+  border: 1px solid rgb(43 26 16 / 0.35);
+}
+.look-chip[aria-checked="true"] img.backdrop-chip-picture {
+  border-color: rgb(246 238 228 / 0.55);
+}
