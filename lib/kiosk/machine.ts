@@ -14,6 +14,7 @@ import {
 import { getHandFont, pickHandFont } from "@/config/hand-fonts";
 import { LOOK_IDS, NO_LOOK } from "@/config/looks";
 import { frameToneIsFixed } from "@/lib/looks/config";
+import { isBackdropChoice, NO_BACKDROP } from "@/lib/backdrop/config";
 import { parseRetouchLevel, type RetouchLevelId } from "@/config/retouch";
 import type { KioskLang } from "@/lib/kiosk/copy";
 
@@ -130,6 +131,12 @@ export interface KioskState<Shot> {
    * no rule of shooting, choosing, consent or upload.
    */
   lookId: string | null;
+  /**
+   * 「배경 설정」: the backdrop the guest chose on the photo choice screen (config/backdrops.json),
+   * or null: none, the photo as taken. Offered only while staff have the switch on
+   * (lib/kiosk/backdrop-gate.ts); null again for every new guest.
+   */
+  backdropId: string | null;
   cameraError: CameraErrorKind | null;
   captureFailures: number;
   delivery: DeliveryState;
@@ -181,6 +188,7 @@ export type KioskAction<Shot> =
   | { type: "TOGGLE_SHOT_SELECTION"; index: number }
   /** Another colour look for this session's photos; only while choosing the photos. */
   | { type: "SET_LOOK"; lookId: string }
+  | { type: "SET_BACKDROP"; backdropId: string }
   /** The photos are chosen. askConsent is false while staff pause wall submissions. */
   | { type: "CONFIRM_SELECTION"; askConsent: boolean }
   /**
@@ -251,6 +259,7 @@ export function createInitialState<Shot>(init: KioskInit): KioskState<Shot> {
     lastHandFont: getHandFont(init.lastHandFont)?.id ?? null,
     selectedShotIndices: [],
     lookId: null,
+    backdropId: null,
     cameraError: null,
     captureFailures: 0,
     delivery: { status: "idle" },
@@ -503,6 +512,15 @@ export function kioskReducer<Shot>(
         !frameToneIsFixed(state.frameId) &&
         (action.lookId === NO_LOOK || LOOK_IDS.includes(action.lookId))
         ? { ...state, lookId: action.lookId }
+        : state;
+
+    case "SET_BACKDROP":
+      // Like the look: chosen with the photos, fixed once they are confirmed. "none" is none.
+      return state.phase === "select" && isBackdropChoice(action.backdropId)
+        ? {
+            ...state,
+            backdropId: action.backdropId === NO_BACKDROP ? null : action.backdropId,
+          }
         : state;
 
     case "TOGGLE_SHOT_SELECTION": {

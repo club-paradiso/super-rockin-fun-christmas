@@ -79,6 +79,8 @@ import {
 import { newSessionId, releaseUrls } from "@/lib/kiosk/session";
 import { kioskRenderBudget, legacyIOS15InBrowser } from "@/lib/kiosk/legacy-ios";
 import { runPhotoStages, type PhotoStages } from "@/lib/kiosk/photo-stages";
+import { BACKDROP_CHOICES, getBackdrop, NO_BACKDROP } from "@/lib/backdrop/config";
+import { useBackdrop } from "./backdrop";
 import { RETOUCH_LEVEL_IDS, type RetouchLevelId } from "@/config/retouch";
 import { RetouchHud, useSkinRetouch } from "./skin-retouch";
 import { useCameraEngine } from "./camera-engine";
@@ -924,16 +926,86 @@ export function KioskApp({
     engineNow,
   ]);
 
+  // ── 「배경 설정」 (lib/backdrop): behind a staff switch, off by default ─────────────────────
+  // The switch as the booth last heard it, and the answer this guest's session runs with. Taken
+  // up only on "화면을 눌러 시작", never under a guest (lib/kiosk/backdrop-gate.ts).
+  const [virtualBackdrop, setVirtualBackdrop] = useState(initialVirtualBackdrop);
+  const [backdropNow, setBackdropNow] = useState(initialVirtualBackdrop);
+  const backdropNext = sessionBackdrop(state.phase, backdropNow, virtualBackdrop);
+  if (backdropNext !== backdropNow) setBackdropNow(backdropNext);
+  const backdrop = useBackdrop(backdropAllowed(backdropNow));
+  // The guest's backdrop is put behind the people of every shot as soon as it is chosen, and the
+  // shots with it are what the choice screen, the colour row and the print all use from then on:
+  // 촬영 → [배경] → [피부 보정] → [색감] → 틀. Kept with the session and the backdrop they are for.
+  const [backdropShots, setBackdropShots] = useState<{
+    sessionId: string;
+    backdropId: string;
+    shots: Shot[];
+  } | null>(null);
+  const [backdropUrls] = useState(() => new WeakMap<CapturedFrame, string>());
+  const backdropWanted =
+    state.phase === "select" && state.backdropId && backdrop.ready ? state.backdropId : null;
+  useEffect(() => {
+    if (!backdropWanted || !state.shots.every((s) => s !== null)) return;
+    const plain = state.shots as Shot[];
+    const sessionId = state.sessionId;
+    let cancelled = false;
+    backdrop
+      .apply(
+        plain.map((s) => s.frame),
+        backdropWanted,
+      )
+      .then(
+        (frames) => {
+          if (cancelled) return;
+          const shots = frames.map((frame, index) => {
+            const own = plain[index]!;
+            if (frame === own.frame) return own;
+            let url = backdropUrls.get(frame);
+            if (!url) {
+              url = plainShotUrl(frame, renderBudget.gradedShotEdge) ?? own.url;
+              backdropUrls.set(frame, url);
+            }
+            return { frame, url };
+          });
+          setBackdropShots({ sessionId, backdropId: backdropWanted, shots });
+        },
+        (error: unknown) => {
+          if (cancelled) return;
+          // Never silently, never a blocked guest: the photos go on as taken.
+          console.error("[backdrop] could not put the background in", error);
+          dispatch({ type: "SET_BACKDROP", backdropId: NO_BACKDROP });
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    backdropWanted,
+    state.shots,
+    state.sessionId,
+    backdrop,
+    backdropUrls,
+    renderBudget.gradedShotEdge,
+  ]);
+  const backdropApplied =
+    state.backdropId !== null &&
+    backdropShots?.sessionId === state.sessionId &&
+    backdropShots.backdropId === state.backdropId;
+  // Chosen, not in yet: the guest cannot finish until the photos show what the print will.
+  const backdropPending = state.backdropId !== null && !backdropApplied;
+  const shownShots: (Shot | null)[] = backdropApplied ? backdropShots!.shots : state.shots;
+
   const images = useMemo(
     () =>
-      state.shots.every((s) => s !== null)
-        ? state.shots.map((s) => ({
+      shownShots.every((s) => s !== null)
+        ? shownShots.map((s) => ({
             source: s!.frame.canvas as HTMLCanvasElement,
             width: s!.frame.width,
             height: s!.frame.height,
           }))
         : null,
-    [state.shots],
+    [shownShots],
   );
 
   // ── Fonts and frame artwork: loaded once, before any frame is drawn (canvas waits for
@@ -1070,7 +1142,7 @@ export function KioskApp({
     const out: (string | null)[] = [];
     if (!looks || !lookFrameId) return out;
     const drawn = boothPerf().start("graded_shots");
-    for (const [index, shot] of state.shots.entries())
+    for (const [index, shot] of shownShots.entries())
       out.push(
         shot
           ? gradedShotFor(
@@ -1088,7 +1160,7 @@ export function KioskApp({
     // Only a round that put a look on a photo is a measurement (원본 draws nothing).
     if (out.some((url) => url !== null)) drawn();
     return out;
-  }, [looks, lookFrameId, lookSeed, state.shots, state.lookId, shotPictures, gradedShotEdge]);
+  }, [looks, lookFrameId, lookSeed, shownShots, state.lookId, shotPictures, gradedShotEdge]);
   // The colour row of the choice screen: the guest's first shot in 「원본」 and the eight looks.
   // All or nothing: a row with a look missing would offer a choice the booth cannot keep.
   // Only the page on show is drawn with the screen (four chips, not nine); the other pages are
@@ -1096,7 +1168,7 @@ export function KioskApp({
   // No row for a black-and-white or sepia frame: its tone is the concept (frameToneIsFixed).
   const lookRowFrameId =
     state.phase === "select" && !frameToneIsFixed(state.frameId) ? state.frameId : null;
-  const firstShot = state.shots[0] ?? null;
+  const firstShot = shownShots[0] ?? null;
   const firstFrame = firstShot?.frame ?? null;
   // Chips drawn since (a background chip, a turned page): the row is read again.
   const [chipsDrawn, setChipsDrawn] = useState(0);
@@ -1157,13 +1229,13 @@ export function KioskApp({
   // In the background, one picture per task: the rest of the colour row, then (not on the iPad
   // mini 4 budget) the shots in every other look, so a tap on a colour finds them ready. There
   // they are drawn when the guest taps that colour.
-  const allShot = state.shots.every((s) => s !== null);
+  const allShot = shownShots.every((s) => s !== null);
   const prefetchLookShots = renderBudget.prefetchLookShots;
   useEffect(() => {
     // A black-and-white or sepia frame has no colour row and no other look to draw ahead.
     if (!looks || !lookFrameId || !allShot || frameToneIsFixed(lookFrameId)) return;
     const store = shotPictures;
-    const shots = state.shots.map((s) => s!.frame);
+    const shots = shownShots.map((s) => s!.frame);
     const jobs: PrefetchJob[] = [];
     const first = shots[0]!;
     for (const lookId of LOOK_CHOICES)
@@ -1199,7 +1271,7 @@ export function KioskApp({
     looks,
     lookFrameId,
     lookSeed,
-    state.shots,
+    shownShots,
     allShot,
     shotPictures,
     guestBusy,
@@ -1524,12 +1596,6 @@ export function KioskApp({
   const [aiReview, setAiReview] = useState(initialAiReview);
   // 「내 사진으로 참여하기」 (staff switch, off by default), kept current the same way.
   const [mobileUpload, setMobileUpload] = useState(initialMobileUpload);
-  // 「배경 설정」 (staff switch, off by default): the switch as the booth last heard it, and the
-  // answer this guest's session runs with. Taken up only on "화면을 눌러 시작", never under a guest.
-  const [virtualBackdrop, setVirtualBackdrop] = useState(initialVirtualBackdrop);
-  const [backdropNow, setBackdropNow] = useState(initialVirtualBackdrop);
-  const backdropNext = sessionBackdrop(state.phase, backdropNow, virtualBackdrop);
-  if (backdropNext !== backdropNow) setBackdropNow(backdropNext);
   // The session whose guest said yes while the automatic check was on, and the line the QR screen
   // shows for it. Any other session shows the usual line.
   const [aiConsent, setAiConsent] = useState<{ sessionId: string; line: ReviewLine } | null>(null);
@@ -2093,6 +2159,9 @@ export function KioskApp({
             onLookPage={showLookPage}
             optionPreview={optionPreview}
             gradedShots={gradedShots}
+            shownShots={shownShots}
+            backdropOffered={backdrop.ready}
+            backdropPending={backdropPending}
             lookChips={lookChips}
             lookView={lookView}
             finalImage={finalImage}
@@ -2240,6 +2309,12 @@ interface ScreenProps {
   onLookPage: (lookIds: readonly string[]) => void;
   /** The shots in their frame's look (lib/looks), by index; empty or null where there is none. */
   gradedShots: readonly (string | null)[];
+  /** The shots as the choice screen shows them: with the guest's backdrop once it is in. */
+  shownShots: readonly (Shot | null)[];
+  /** 「배경 설정」 is on for this session and ready: the choice screen offers the backdrops. */
+  backdropOffered: boolean;
+  /** A backdrop is chosen and not in the photos yet: "이 사진으로 완성하기" waits for it. */
+  backdropPending: boolean;
   /** How the live camera picture is shown (a black-and-white frame: black and white). */
   lookView: LookView;
   /** 「카메라 자동 보정」: the preview gets the photo's correction. Null: off. */
@@ -2694,7 +2769,7 @@ function Screen(p: ScreenProps) {
           progress={progress}
           className={[
             "select",
-            p.lookChips.length ? "has-looks" : "",
+            p.lookChips.length || p.backdropOffered ? "has-looks" : "",
             p.retouchOffered ? "select-has-retouch" : "",
           ]
             .filter(Boolean)
@@ -2717,7 +2792,7 @@ function Screen(p: ScreenProps) {
               data-testid="select-grid"
               data-count={state.shots.length}
             >
-              {state.shots.map((shot, index) => {
+              {p.shownShots.map((shot, index) => {
                 const order = selected.indexOf(index);
                 return (
                   <button
@@ -2743,13 +2818,30 @@ function Screen(p: ScreenProps) {
               })}
             </div>
           </Stage>
-          {p.lookChips.length > 0 && (
-            <LookRow
+          {(p.lookChips.length > 0 || p.backdropOffered) && (
+            <DecorRow
               key={state.sessionId}
-              chips={p.lookChips}
-              chosen={sessionLookId(state.frameId, state.lookId)}
-              onChoose={(lookId) => dispatch({ type: "SET_LOOK", lookId })}
-              onPage={p.onLookPage}
+              looks={
+                p.lookChips.length > 0
+                  ? {
+                      chips: p.lookChips,
+                      chosen: sessionLookId(state.frameId, state.lookId),
+                      onChoose: (lookId) => dispatch({ type: "SET_LOOK", lookId }),
+                      onPage: p.onLookPage,
+                    }
+                  : null
+              }
+              backdrops={
+                p.backdropOffered
+                  ? {
+                      chosen: state.backdropId ?? NO_BACKDROP,
+                      pending: p.backdropPending,
+                      // 「배경 없음」 shows the guest's own first shot, as taken.
+                      noneUrl: state.shots[0]?.url ?? null,
+                      onChoose: (backdropId) => dispatch({ type: "SET_BACKDROP", backdropId }),
+                    }
+                  : null
+              }
               t={t}
             />
           )}
@@ -2792,7 +2884,7 @@ function Screen(p: ScreenProps) {
               type="button"
               data-testid="confirm-selection"
               className="booth-btn-primary"
-              disabled={selected.length !== required}
+              disabled={selected.length !== required || p.backdropPending}
               onClick={() =>
                 dispatch({ type: "CONFIRM_SELECTION", askConsent: p.wallSubmissionsOpen })
               }
@@ -3241,43 +3333,145 @@ function FinalPreview({
  * the guest's own first shot. It opens on the page of the look the frame comes with; "다음" shows
  * the rest. Choosing one redraws the shots above in it; the print gets the same.
  */
-function LookRow({
-  chips,
+/**
+ * The row under the photos on the choice screen: the colour looks and, while 「배경 설정」 is on,
+ * the backdrops. Both share one row (the screen has no room for a second at 768 × 1024): with
+ * both on, the row's title is two tabs, 「색감」 and 「배경」, and the chips below are the tab's.
+ * The tab is only which chips are shown: both choices hold whatever the tab.
+ */
+function DecorRow({
+  looks,
+  backdrops,
+  t,
+}: {
+  looks: {
+    chips: readonly LookChip[];
+    chosen: string | null;
+    onChoose: (lookId: string) => void;
+    onPage: (lookIds: readonly string[]) => void;
+  } | null;
+  backdrops: {
+    chosen: string;
+    pending: boolean;
+    noneUrl: string | null;
+    onChoose: (backdropId: string) => void;
+  } | null;
+  t: KioskCopy;
+}) {
+  const [tab, setTab] = useState<"look" | "backdrop">(looks ? "look" : "backdrop");
+  const both = Boolean(looks && backdrops);
+  const tabs = both ? (
+    <span className="decor-tabs" role="tablist">
+      {(["look", "backdrop"] as const).map((id) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={tab === id}
+          data-testid={`decor-tab-${id}`}
+          className="decor-tab"
+          onClick={() => setTab(id)}
+        >
+          {id === "look" ? t.select.lookTitle : t.select.backdropTitle}
+        </button>
+      ))}
+    </span>
+  ) : null;
+  if (looks && (tab === "look" || !backdrops))
+    return (
+      <ChipRow
+        ids={looks.chips.map((chip) => chip.id)}
+        url={(id) => looks.chips.find((c) => c.id === id)?.url ?? null}
+        name={(id) => t.select.looks[id] ?? id}
+        chosen={looks.chosen}
+        onChoose={looks.onChoose}
+        onPage={looks.onPage}
+        title={tabs ?? <span>{t.select.lookTitle}</span>}
+        label={t.select.lookTitle}
+        chooseLabel={t.select.lookChoose}
+        testId="look"
+        t={t}
+      />
+    );
+  if (!backdrops) return null;
+  return (
+    <ChipRow
+      ids={BACKDROP_CHOICES}
+      url={(id) => (id === NO_BACKDROP ? backdrops.noneUrl : (getBackdrop(id)?.chipUrl ?? null))}
+      name={(id) => t.select.backdrops[id] ?? id}
+      chosen={backdrops.chosen}
+      onChoose={backdrops.onChoose}
+      title={tabs ?? <span>{t.select.backdropTitle}</span>}
+      label={t.select.backdropTitle}
+      chooseLabel={t.select.backdropChoose}
+      testId="backdrop"
+      note={backdrops.pending ? t.select.backdropBusy : null}
+      t={t}
+    />
+  );
+}
+
+/**
+ * Four choices at a time with "다음" (LOOKS_PER_PAGE): a title with the page, and a picture and a
+ * name on each chip. The chosen one is filled, as on the options screen: a state, not a second
+ * action. A choice without a picture (`url` null) is 「원본」 / 「배경 없음」: a plain chip.
+ */
+function ChipRow({
+  ids,
+  url,
+  name,
   chosen,
   onChoose,
   onPage,
+  title,
+  label,
+  chooseLabel,
+  testId,
+  note = null,
   t,
 }: {
-  chips: readonly LookChip[];
+  ids: readonly string[];
+  url: (id: string) => string | null;
+  name: (id: string) => string;
   chosen: string | null;
-  onChoose: (lookId: string) => void;
-  /** Called with a page's looks as the guest turns to it: its chips are drawn then. */
-  onPage: (lookIds: readonly string[]) => void;
+  onChoose: (id: string) => void;
+  /** Called with a page's choices as the guest turns to it (the colours draw their chips then). */
+  onPage?: (ids: readonly string[]) => void;
+  title: React.ReactNode;
+  label: string;
+  chooseLabel: (name: string) => string;
+  testId: "look" | "backdrop";
+  /** A short line beside the page number (the backdrop being put in). */
+  note?: string | null;
   t: KioskCopy;
 }) {
-  const ids = chips.map((chip) => chip.id);
   const pages = lookPages(ids);
   const [page, setPage] = useState(() => lookPageOf(chosen, ids));
   const shown = pages[Math.min(page, pages.length - 1)] ?? [];
   const last = page >= pages.length - 1;
   return (
-    <div className="look-row" data-testid="look-row">
+    <div className="look-row" data-testid={`${testId}-row`}>
       <div className="look-head">
         <p className="look-title">
-          <span>{t.select.lookTitle}</span>
-          <span className="look-page" data-testid="look-page">
+          {title}
+          <span className="look-page" data-testid={`${testId}-page`}>
             {/* Numbers only: the same in every language, like the step count. */}
             {page + 1} / {pages.length}
           </span>
+          {note && (
+            <span className="look-page" role="status" data-testid={`${testId}-note`}>
+              {note}
+            </span>
+          )}
         </p>
         {pages.length > 1 && (
           <button
             type="button"
             className="booth-btn-m look-turn"
-            data-testid="look-turn"
+            data-testid={`${testId}-turn`}
             onClick={() => {
               const next = last ? 0 : page + 1;
-              onPage(pages[next] ?? []);
+              onPage?.(pages[next] ?? []);
               setPage(next);
             }}
           >
@@ -3285,28 +3479,31 @@ function LookRow({
           </button>
         )}
       </div>
-      <div className="look-chips" role="radiogroup" aria-label={t.select.lookTitle}>
+      <div className="look-chips" role="radiogroup" aria-label={label}>
         {shown.map((id) => {
-          const chip = chips.find((c) => c.id === id)!;
-          const name = t.select.looks[id] ?? id;
+          const picture = url(id);
+          const shownName = name(id);
+          const plain = testId === "backdrop" && id === NO_BACKDROP;
           return (
             <button
               key={id}
               type="button"
               role="radio"
               aria-checked={chosen === id}
-              aria-label={t.select.lookChoose(name)}
-              data-testid={`look-${id}`}
+              aria-label={chooseLabel(shownName)}
+              data-testid={`${testId}-${id}`}
               className="look-chip"
               onClick={() => onChoose(id)}
             >
-              {chip.url ? (
-                // eslint-disable-next-line @next/next/no-img-element -- local data URL
-                <img src={chip.url} alt="" />
+              {picture ? (
+                // eslint-disable-next-line @next/next/no-img-element -- local picture
+                <img src={picture} alt="" />
+              ) : plain ? (
+                <span className="look-chip-wait backdrop-chip-none" aria-hidden />
               ) : (
                 <span className="look-chip-wait animate-pulse" aria-hidden />
               )}
-              <span className="look-name">{name}</span>
+              <span className="look-name">{shownName}</span>
             </button>
           );
         })}

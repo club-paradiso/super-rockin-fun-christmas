@@ -23,6 +23,7 @@
     "help:qr": "node scripts/help-qr.mjs",
     "help:eval": "HELP_AI_EVAL=1 vitest run tests/integration/help-ai-eval.test.ts",
     "looks:build": "node scripts/looks-build.mjs",
+    "backdrops:build": "node scripts/backdrops-build.mjs",
     "thumbs:build": "BUILD_THUMBS=1 playwright test -c playwright.smooth.config.ts pick-thumbs",
     "kiosk:lite": "node scripts/kiosk-lite-assets.mjs",
     "looks:preview": "node scripts/looks-preview.mjs",

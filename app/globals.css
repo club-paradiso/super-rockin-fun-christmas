@@ -3534,3 +3534,35 @@ main input:focus-visible,
   filter: blur(48px) brightness(0.8) saturate(1.05);
   transform: scale(1.12);
 }
+
+/* 「배경 설정」 (2026-12-07): with the colours and the backdrops both on, the choice row's title is
+   two tabs. Same size as the title it replaces, so the row is no taller; the chosen tab is
+   underlined in ink (a state, not a second filled button). */
+.decor-tabs {
+  display: inline-flex;
+  gap: 0.2em;
+}
+.decor-tab {
+  min-height: var(--ctl-h);
+  padding: 0 0.45em;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: color-mix(in srgb, var(--color-ink) 60%, transparent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.decor-tab[aria-selected="true"] {
+  border-bottom-color: var(--color-ink);
+  color: var(--color-ink);
+}
+.decor-tab:focus-visible {
+  outline: 3px solid var(--color-button);
+  outline-offset: 2px;
+}
+.backdrop-chip-none {
+  background: rgb(43 26 16 / 0.08);
+}

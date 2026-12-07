@@ -1259,3 +1259,47 @@ describe("attract screen (D80): 화면을 눌러 시작", () => {
     expect(KIOSK_COPY.zh.attract.start).toMatch(/\p{Script=Han}/u);
   });
 });
+
+describe("the backdrop a guest chooses with the photos (배경 설정)", () => {
+  const choosing = () => toShotWith("film");
+
+  it("starts with none and takes any listed backdrop while choosing", () => {
+    const s = choosing();
+    expect(s.backdropId).toBeNull();
+    expect(run(s, { type: "SET_BACKDROP", backdropId: "bethlehem" }).backdropId).toBe("bethlehem");
+    expect(
+      run(
+        s,
+        { type: "SET_BACKDROP", backdropId: "bethlehem" },
+        { type: "SET_BACKDROP", backdropId: "winter-sea" },
+      ).backdropId,
+    ).toBe("winter-sea");
+  });
+
+  it("takes 배경 없음 back as null, and refuses an unknown id", () => {
+    const s = run(choosing(), { type: "SET_BACKDROP", backdropId: "bethlehem" });
+    expect(run(s, { type: "SET_BACKDROP", backdropId: "none" }).backdropId).toBeNull();
+    expect(run(s, { type: "SET_BACKDROP", backdropId: "moon" })).toBe(s);
+  });
+
+  it("changes nothing else and is fixed once the photos are chosen", () => {
+    const s = run(choosing(), { type: "TOGGLE_SHOT_SELECTION", index: 2 });
+    expect(run(s, { type: "SET_BACKDROP", backdropId: "peace-wall" })).toEqual({
+      ...s,
+      backdropId: "peace-wall",
+    });
+    const done = run(
+      choosing(),
+      { type: "SET_BACKDROP", backdropId: "peace-wall" },
+      { type: "CONFIRM_SELECTION", askConsent: true },
+    );
+    expect([done.phase, done.backdropId]).toEqual(["consent", "peace-wall"]);
+    expect(run(done, { type: "SET_BACKDROP", backdropId: "bethlehem" })).toBe(done);
+  });
+
+  it("is refused before the choice screen and gone for the next guest", () => {
+    expect(run(cover(), { type: "SET_BACKDROP", backdropId: "bethlehem" })).toEqual(cover());
+    const s = run(choosing(), { type: "SET_BACKDROP", backdropId: "bethlehem" }, { type: "RESET" });
+    expect(s.backdropId).toBeNull();
+  });
+});

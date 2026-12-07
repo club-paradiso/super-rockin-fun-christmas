@@ -376,9 +376,26 @@ looks:measure`). `/looks` is the comparison
   `data-backdrop` on the booth root). The switch reaches a booth with its heartbeat and is taken up
   only on "화면을 눌러 시작" (`sessionBackdrop`): never under a guest. Any booth feature that offers a
   background reads that gate, never a flag of its own, and the booth never imports
-  `lib/backdrop-lab`. The booth has no background feature yet: this is the switch and the gate only
-  (turning a backdrop on for guests stays a separate user decision, `docs/BACKDROP_LAB.md`).
-  The E2E run checks the fresh default is off (`e2e/global-setup.ts`).
+  `lib/backdrop-lab`. The booth's feature (2026-12-07, a user request: "배경 선택 화면도 만들어줘";
+  placement, pictures and model were the user's answers) is `lib/backdrop` + `useBackdrop`
+  (`components/kiosk/backdrop.tsx`): with the gate off it loads nothing (no model, no picture).
+  With it on, the photo choice screen offers 「배경 없음」 and the eight backdrops of
+  `config/backdrops.json` in the same row as the looks (a tab each when both are on, `DecorRow`;
+  no extra screen, no extra step, the dots do not change); `backdropId` + `SET_BACKDROP` in
+  `lib/kiosk/machine.ts`, only in phase `select`, null for the next guest. The backdrops are 4:3
+  cuts of the wall's own pictures (Figma SS 03), built by `npm run backdrops:build` (never
+  hand-edit a JPEG). The person is found by MediaPipe Selfie Segmenter (landscape), self-hosted
+  in `public/backdrops/model` (hash in `tests/unit/backdrops.test.ts`), on the booth's own
+  non-SIMD 0.10.21 runtime, CPU, never a CDN. **Preview = result**: the backdrop is put into the
+  shots themselves on the choice screen (`shownShots`), so the tiles, the colour chips, the skin
+  retouch and the print all start from the same pictures, and each shot's mask is found once.
+  The order is 촬영 → 배경 → 피부 보정 → 색감 → 틀; it is not a `photo-stages` stage. Confirm waits
+  while a backdrop is being put in. All or nothing: a model or a picture that fails to load means
+  no row (console `[backdrop]`); a shot with no person keeps its own picture; an error while
+  choosing goes back to 「배경 없음」, never a half-made photo. Edge without `ctx.filter`
+  (`lib/backdrop/alpha.ts`). Masks stay in the page: never sent, stored or logged. No face
+  anything. The E2E run checks the fresh default is off (`e2e/global-setup.ts`);
+  `e2e/backdrop.spec.ts` checks the off state and, with the fake webcam's person, the on state.
 - **Phone uploads (D66) are ordinary photos** whose `frame_id` starts with `phone-`
   (`config/mobile.ts`): `phone-<booth frame id>` when the guest put photos in one of the booth's
   v2 frames on the phone (D93, D113: the booth's offered cards and options, `MOBILE_FRAMES` = `OFFERED_V2_FRAMES`; composed there with `composeFrame`, shape checked on the server, hung on
@@ -846,6 +863,10 @@ lib/camera-engine      camera engine (D120, off by default): sensors → up vect
 config/camera-engine.ts every camera-engine number: limits, dead zones, guard, crop, sensor filter,
                        camera profiles
 camera-lab/            /camera-lab page (own Vite bundle for Safari 15) · app/camera-lab (route, gated)
+lib/backdrop           「배경 설정」 on the booth: backdrop list + numbers (config.ts), person finder
+                       (MediaPipe Selfie, segmenter.ts), alpha + soft edge (alpha.ts), composite
+config/backdrops.json  the backdrops: which wall picture, where it is cut (npm run backdrops:build)
+public/backdrops       the backdrop JPEGs + chips, the person model (NOTICE.md)
 lib/backdrop-lab       BACKDROP LAB (research, not the booth): gate, config, coordinates, refinement,
                        composite, mask + marker diagnostics, session controller, manifest, export
 backdrop-lab/          /backdrop-lab page (own Vite bundle for Safari 15; built only where the lab is

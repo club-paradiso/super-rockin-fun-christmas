@@ -1,0 +1,14 @@
+{
+  "$comment": "「배경 설정」 backdrops. Each is a 4:3 cut of a media-wall picture (public/wall/themes/<source>.jpg, 3840 x 1080, the Figma image fills of SS 03), `left` px from the left edge, 1440 x 1080 before scaling. Built by `npm run backdrops:build`; never hand-edit the JPEGs.",
+  "output": { "width": 1200, "height": 900, "quality": 84, "chipWidth": 240, "chipHeight": 180 },
+  "backdrops": [
+    { "id": "snowy-chapel", "source": "snowy-chapel", "left": 1920 },
+    { "id": "star-of-peace", "source": "star-of-peace", "left": 1040 },
+    { "id": "bethlehem", "source": "bethlehem", "left": 1200 },
+    { "id": "sunset-window", "source": "sunset-window", "left": 1280 },
+    { "id": "pastel-coast", "source": "pastel-coast", "left": 1720 },
+    { "id": "festive-lights", "source": "festive-lights", "left": 880 },
+    { "id": "winter-sea", "source": "winter-sea", "left": 1520 },
+    { "id": "peace-wall", "source": "peace-wall", "left": 400 }
+  ]
+}
