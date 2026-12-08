@@ -399,9 +399,21 @@ looks:measure`). `/looks` is the comparison
   retouch) are created one at a time (`lib/vision/one-at-a-time.ts`): their loader shares one
   page-wide global; a shot with no person keeps its own picture; an error while
   choosing goes back to 「배경 없음」, never a half-made photo. Edge without `ctx.filter`
-  (`lib/backdrop/alpha.ts`). Masks stay in the page: never sent, stored or logged. No face
-  anything. The E2E run checks the fresh default is off (`e2e/global-setup.ts`);
-  `e2e/backdrop.spec.ts` checks the off state and, with the fake webcam's person, the on state.
+  (`lib/backdrop/alpha.ts`); the model's soft edge is put onto the photo's own edge by a guided
+  filter in the uncertain band only (`lib/backdrop/refine.ts`, 2026-12-07: a pixel the model is
+  sure of never changes, so it cannot add or remove a person). The masks of the shots are found
+  ahead on the choice screen (`prepare`, one shot per turn, `aheadDelayMs` after it opens; each
+  in the speed log as `backdrop_mask`), every mask is kept, and only the last `keptPerPhoto`
+  composites of a photo are kept (memory on a 2 GB tablet). Masks stay in the page: never sent,
+  stored or logged. No face anything. The E2E run checks the fresh default is off
+  (`e2e/global-setup.ts`); `e2e/backdrop.spec.ts` checks the off state and, with the fake
+  webcam's person, the on state. **The phone page offers the same backdrops** (2026-12-07, a
+  user request): the same switch, read once when `/m/[token]` is made (off: nothing of it
+  loads), the same hook (`useBackdrop`), on the photo step under the placement windows (no step
+  of its own); the backdrop goes into the guest's photos before the frame and its crop, so the
+  placement windows, the picture saved and the picture sent are the same. Upright and square
+  photos go to the square Selfie model (`squareModelPath`, loaded only when one comes; the
+  booth's 4:3 shots keep the landscape one). `e2e/mobile-backdrop.spec.ts`.
 - **Phone uploads (D66) are ordinary photos** whose `frame_id` starts with `phone-`
   (`config/mobile.ts`): `phone-<booth frame id>` when the guest put photos in one of the booth's
   v2 frames on the phone (D93, D113: the booth's offered cards and options, `MOBILE_FRAMES` = `OFFERED_V2_FRAMES`; composed there with `composeFrame`, shape checked on the server, hung on

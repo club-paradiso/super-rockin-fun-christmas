@@ -28,6 +28,8 @@ import { loadSamplePhotos, useServerClock } from "@/components/kiosk/frame-previ
 import type { CropFocus } from "@/lib/compositor/geometry";
 import type { ComposeImage, FrameDefinition } from "@/lib/compositor/types";
 import { KIOSK_COPY } from "@/lib/kiosk/copy";
+import { BACKDROP_CHOICES, getBackdrop, NO_BACKDROP } from "@/lib/backdrop/config";
+import { useBackdrop, type BackdropRecord } from "@/components/kiosk/backdrop";
 import {
   decodePhotoFile,
   drawPhoto,
@@ -157,9 +159,13 @@ function send(
   });
 }
 
+/** The phone keeps no speed log (it has no heartbeat): the booth's codes go nowhere here. */
+const NO_RECORD: BackdropRecord = () => undefined;
+
 export function MobileUpload({
   token,
   publicWall,
+  backdrop: backdropOn = false,
   expiresAt,
   alreadySent,
   serverNow,
@@ -169,6 +175,8 @@ export function MobileUpload({
   serverNow?: string;
   /** Staff have the public wall on: say so in the consent text and send that scope. */
   publicWall: boolean;
+  /** 「배경 설정」 was on when the page was made: the photo step offers the backdrops. */
+  backdrop?: boolean;
   expiresAt: string;
   alreadySent: boolean;
 }) {
@@ -213,6 +221,80 @@ export function MobileUpload({
     [pool, focus],
   );
   const chosen = useMemo(() => selected.map((i) => placed[i]!), [selected, placed]);
+
+  // ── 「배경 설정」 on the phone (2026-12-07, a user request): the booth's backdrops, behind the
+  // people of the chosen photos, chosen on the photo step (no step of its own). The backdrop is
+  // put into the photos themselves, before the frame and its crop, so the placement windows,
+  // the picture and the upload all show the same thing (preview = result). Off: nothing loads.
+  const backdrops = useBackdrop(backdropOn, null, NO_RECORD);
+  const [backdropId, setBackdropId] = useState<string>(NO_BACKDROP);
+  const [backdropShots, setBackdropShots] = useState<{
+    id: string;
+    sources: readonly CanvasImageSource[];
+    canvases: readonly (HTMLCanvasElement | null)[];
+  } | null>(null);
+  const complete = selected.length === required && pool.length >= required;
+  const onPhotoStep = phase.name === "photos";
+  // The people of the chosen photos are found ahead while the guest looks at them.
+  const prepareBackdrops = backdrops.prepare;
+  const chosenSources = useMemo(() => selected.map((i) => pool[i]!), [selected, pool]);
+  useEffect(() => {
+    if (!backdrops.ready || !onPhotoStep || !complete) return;
+    return prepareBackdrops(chosenSources);
+  }, [backdrops.ready, onPhotoStep, complete, chosenSources, prepareBackdrops]);
+  const composeBackdrops = backdrops.composite;
+  const backdropWanted =
+    backdrops.ready && backdropId !== NO_BACKDROP && complete ? backdropId : null;
+  useEffect(() => {
+    if (!backdropWanted) return;
+    let cancelled = false;
+    composeBackdrops(chosenSources, backdropWanted).then(
+      (canvases) => {
+        if (cancelled) return;
+        setBackdropShots({
+          id: backdropWanted,
+          sources: chosenSources.map((p) => p.source),
+          canvases,
+        });
+      },
+      (error: unknown) => {
+        if (cancelled) return;
+        // Never silently, never a blocked guest: the photos go on as they are.
+        console.error("[backdrop] could not put the background in", error);
+        setBackdropId(NO_BACKDROP);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [backdropWanted, chosenSources, composeBackdrops]);
+  const backdropReady =
+    backdropId === NO_BACKDROP ||
+    (backdropShots !== null &&
+      backdropShots.id === backdropId &&
+      backdropShots.sources.length === chosen.length &&
+      chosen.every((p, i) => backdropShots.sources[i] === p.source));
+  // A backdrop chosen and not in yet: the guest cannot finish until the photos show it.
+  const backdropPending = backdropId !== NO_BACKDROP && !backdropReady;
+  // The photos as they go into the frame: with the backdrop once it is in, each where the guest
+  // put it. A photo with nobody in it stays as it is.
+  const framed = useMemo(() => {
+    if (backdropId === NO_BACKDROP || !backdropReady || !backdropShots) return chosen;
+    return chosen.map((p, i) => {
+      const canvas = backdropShots.canvases[i];
+      return canvas ? { ...p, source: canvas } : p;
+    });
+  }, [chosen, backdropId, backdropReady, backdropShots]);
+  const framedUrls = useMemo(
+    () =>
+      framed.map((p, i) => {
+        if (p.source === chosen[i]?.source) return null;
+        return (p.source as HTMLCanvasElement).toDataURL("image/jpeg", 0.6);
+      }),
+    // Only a new backdrop picture needs a new small copy, not a move of the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [backdropShots, backdropReady, backdropId],
+  );
   // Small JPEG copies of the picked photos for the grid and the placement windows.
   const urls = useMemo(
     () =>
@@ -318,12 +400,12 @@ export function MobileUpload({
   // saved size. Preview = result.
   const composing = phase.name === "consent" || phase.name === "uploading";
   useEffect(() => {
-    if (!context || !composing || chosen.length !== required) return;
-    if (preview && preview.frameId === frame.id && preview.photos === chosen) return;
+    if (!context || !composing || framed.length !== required || backdropPending) return;
+    if (preview && preview.frameId === frame.id && preview.photos === framed) return;
     let cancelled = false;
     (async () => {
       try {
-        const canvas = composeFrame(frame, chosen, {
+        const canvas = composeFrame(frame, framed, {
           createCanvas: createDomCanvas,
           context: { ...context, handFont: usesHandwriting(frame) ? handFont : undefined },
           scale: KIOSK_CONFIG.outputScale,
@@ -335,7 +417,7 @@ export function MobileUpload({
         );
         canvas.width = canvas.height = 0; // let the browser drop the pixels now
         if (cancelled) return;
-        setPreview({ url: URL.createObjectURL(blob), blob, frameId: frame.id, photos: chosen });
+        setPreview({ url: URL.createObjectURL(blob), blob, frameId: frame.id, photos: framed });
       } catch {
         if (!cancelled) setPhase(fail("unreadable"));
       }
@@ -343,12 +425,12 @@ export function MobileUpload({
     return () => {
       cancelled = true;
     };
-  }, [context, composing, chosen, required, frame, handFont, preview]);
+  }, [context, composing, framed, required, frame, handFont, preview, backdropPending]);
 
   // Only a picture made from what is on screen now may be saved or sent: never an older frame's
   // picture under the new frame's id (the server would refuse it), never an older choice.
   const current =
-    preview && preview.frameId === frame.id && preview.photos === chosen ? preview : null;
+    preview && preview.frameId === frame.id && preview.photos === framed ? preview : null;
 
   const pick = async (list: FileList | null) => {
     const files = list ? [...list] : [];
@@ -533,11 +615,18 @@ export function MobileUpload({
               <PhotoPlacement
                 frame={frame}
                 photos={chosen}
-                urls={selected.map((i) => urls[i] ?? "")}
+                urls={selected.map((index, i) => framedUrls[i] ?? urls[index] ?? "")}
                 onMove={(order, f) => {
                   const index = selected[order];
                   if (index !== undefined) setFocus((all) => ({ ...all, [index]: f }));
                 }}
+              />
+            )}
+            {complete && backdrops.ready && (
+              <BackdropPicker
+                chosen={backdropId}
+                pending={backdropPending}
+                onChoose={setBackdropId}
               />
             )}
             {dropped > 0 && (
@@ -568,7 +657,7 @@ export function MobileUpload({
                   type="button"
                   className="btn-primary w-full"
                   data-testid="mobile-select-confirm"
-                  disabled={selected.length !== required}
+                  disabled={selected.length !== required || backdropPending}
                   onClick={() => setPhase({ name: "consent" })}
                 >
                   {BOOTH.select.confirm}
@@ -895,6 +984,72 @@ function FramePicker({
           <span className="w-full truncate">{f.label}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * 「배경」 on the phone: 「배경 없음」 and the booth's backdrops, four to a row, each its picture
+ * and its name. One answer, held by the page; the chosen one is marked (a state, not an action).
+ */
+function BackdropPicker({
+  chosen,
+  pending,
+  onChoose,
+}: {
+  chosen: string;
+  pending: boolean;
+  onChoose: (id: string) => void;
+}) {
+  const names = BOOTH.select.backdrops;
+  return (
+    <div className="flex flex-col gap-3" data-testid="mobile-backdrops">
+      <h3 className="text-lg font-bold text-ink">{BOOTH.select.backdropTitle}</h3>
+      <p className="text-base leading-relaxed text-ink/75" role="status">
+        {pending ? BOOTH.select.backdropBusy : "사람 뒤 배경을 바꿀 수 있어요."}
+      </p>
+      <div
+        className="grid grid-cols-4 gap-2"
+        role="radiogroup"
+        aria-label={BOOTH.select.backdropTitle}
+      >
+        {BACKDROP_CHOICES.map((id) => {
+          const on = id === chosen;
+          const picture = id === NO_BACKDROP ? null : getBackdrop(id)?.chipUrl;
+          const name = names[id] ?? id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={BOOTH.select.backdropChoose(name)}
+              data-testid={`mobile-backdrop-${id}`}
+              onClick={() => onChoose(id)}
+              className={`flex min-h-12 flex-col items-center gap-1 rounded-xl p-1 ${
+                on ? "bg-ink text-button-text" : "border border-ink/30 text-ink"
+              }`}
+            >
+              {picture ? (
+                // eslint-disable-next-line @next/next/no-img-element -- the booth's own chip picture
+                <img
+                  src={picture}
+                  alt=""
+                  className="aspect-[4/3] w-full rounded-lg border border-ink/20 object-cover"
+                />
+              ) : (
+                <span
+                  aria-hidden
+                  className="flex aspect-[4/3] w-full items-center justify-center rounded-lg border border-dashed border-current text-xl"
+                >
+                  ✕
+                </span>
+              )}
+              <span className="text-sm font-semibold leading-tight">{name}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

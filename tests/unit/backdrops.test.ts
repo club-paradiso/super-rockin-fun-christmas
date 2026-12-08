@@ -15,6 +15,16 @@ describe("배경 설정 assets", () => {
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(BACKDROP_CONFIG.modelSha256);
   });
 
+  it("serves the square person model for upright phone photos (self-hosted, hash pinned)", () => {
+    const bytes = readFileSync(pub(BACKDROP_CONFIG.squareModelPath));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(
+      BACKDROP_CONFIG.squareModelSha256,
+    );
+    const notice = readFileSync(pub("/backdrops/NOTICE.md"), "utf8");
+    expect(notice).toContain(path.basename(BACKDROP_CONFIG.squareModelPath));
+    expect(notice).toContain(path.basename(BACKDROP_CONFIG.modelPath));
+  });
+
   it("has every backdrop of the config at its size, and its chip", async () => {
     expect(BACKDROPS.map((b) => b.id)).toEqual(spec.backdrops.map((b) => b.id));
     for (const b of BACKDROPS) {

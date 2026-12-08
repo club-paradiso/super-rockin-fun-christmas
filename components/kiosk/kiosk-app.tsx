@@ -79,7 +79,7 @@ import {
 import { newSessionId, releaseUrls } from "@/lib/kiosk/session";
 import { kioskRenderBudget, legacyIOS15InBrowser } from "@/lib/kiosk/legacy-ios";
 import { runPhotoStages, type PhotoStages } from "@/lib/kiosk/photo-stages";
-import { BACKDROP_CHOICES, getBackdrop, NO_BACKDROP } from "@/lib/backdrop/config";
+import { BACKDROP_CHOICES, BACKDROP_CONFIG, getBackdrop, NO_BACKDROP } from "@/lib/backdrop/config";
 import { useBackdrop } from "./backdrop";
 import { RETOUCH_LEVEL_IDS, type RetouchLevelId } from "@/config/retouch";
 import { RetouchHud, useSkinRetouch } from "./skin-retouch";
@@ -949,6 +949,21 @@ export function KioskApp({
   // `apply` is stable (a callback): never the hook's whole answer, which is new on every render
   // and would put the backdrop in again after every render it causes.
   const applyBackdrop = backdrop.apply;
+  // On the choice screen, the people of every shot are found ahead (one shot per turn of the
+  // event loop, after the screen has painted), so the first backdrop touched is only drawn.
+  const prepareBackdrop = backdrop.prepareFrames;
+  const backdropAhead = state.phase === "select" && backdrop.ready;
+  useEffect(() => {
+    if (!backdropAhead || !state.shots.every((s) => s !== null)) return;
+    let stop: (() => void) | null = null;
+    const timer = setTimeout(() => {
+      stop = prepareBackdrop((state.shots as Shot[]).map((s) => s.frame));
+    }, BACKDROP_CONFIG.aheadDelayMs);
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+    };
+  }, [backdropAhead, state.shots, prepareBackdrop]);
   useEffect(() => {
     if (!backdropWanted || !state.shots.every((s) => s !== null)) return;
     const plain = state.shots as Shot[];
