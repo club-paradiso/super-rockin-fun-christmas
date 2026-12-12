@@ -2928,3 +2928,96 @@ User: "이거 자동으로 채우는 기능은 안되나", then "ㄱㄱ 브랜�
 
 Tests: `tests/unit/wall-fit.test.ts` (a window a little wider than the board, every cross from its
 measured top to its foot), `tests/unit/wall-themes.test.ts`.
+
+## D147 · 폭포 창 예배당: a wall background from the user's own photograph (2026-12-12)
+
+The user sent a photograph of a sanctuary (three tall windows onto a stone-wall waterfall, a white
+cross in the middle one, pews in front; 1672 × 941, 16:9) and asked for a The Wall of Peacemakers
+background from it, designed in Figma and put into the code.
+
+- **No picture was invented.** The photograph is cut, not extended: a 32:9 canvas holds half its
+  height, so the theme's own picture (3840 × 1080) is rows 180–650 (the cross whole, the top of
+  the windows and the stage cut off), and the 2.4:1 board picture (3096 × 1290) is rows 40–737
+  (windows, cross and stage; only the pews are left out). No AI outpainting, no Figma AI credits.
+- **The cross is in the middle**, where the other cross themes have it at the side. It is
+  `protectedScenery`; the four places hang two on each side of it (two in the side windows, two
+  in the middle window), and the board cut has its own four (`PHOTO_BOARD_CUTS`) because the
+  32:9 places swing into the cross on the smaller board.
+- **The rope is the app's** (the picture has none), nailed to the outer frames of the side
+  windows, its lowest point 34 px above the cross. The logo is the one-line form on a paper
+  tag (`label`, size 40) hung at the top of the picture above the rope; on the board, from the
+  top of the middle window, in its middle (as D134 asks of every board). Ink straight on the
+  glass was tried first and could not be read over the trees and mullions (the user, the same
+  day: "워드마크가 잘 안보여"); the tag's paper gives the letters their own ground.
+- **Board strip 180 × 540** (42 % of the board's height, D138's 40 % kept), `wideMax` 360 there.
+- **Sharpness:** the 2× pictures (7680 and 6192 wide) are Lanczos with a light unsharp mask. The
+  other themes' 2× pictures come from Real-ESRGAN 4×; its runtime could not be installed in this
+  session (the PyTorch package host is blocked). A Real-ESRGAN copy of the photograph, run through
+  `scripts/wall-backgrounds.mjs`, replaces them without touching a number.
+- Not the default: staff choose it in /admin → 설정 → 미디어월 배경.
+- Figma: `SS 03 · 미디어월 시안`, section `NEW · 폭포 창 예배당 · 사용자 사진 · 2026-12-12` (original,
+  32:9 and board frames; the code's pictures with the rope, places, tapes and logo laid over them).
+
+Not checked: the church LED, its PC, Millumin.
+
+## D148 · 폭포 창 예배당: the waterfall flows (2026-12-12)
+
+The user asked for the waterfall in the sanctuary photograph (D147) to keep flowing. A GIF was
+ruled out (256 colours, tens of MB at the wall's size, no clean loop); a Higgsfield video could not
+be made here (2.8 credits against 35–80, upload host blocked); the user made the video in Gemini
+Omni Flash from the photograph and a prompt asking for a locked-off camera and only the water
+moving (1280 × 720, 10 s, 24 fps).
+
+- **Second take used** (the same day): the same prompt run again lined up and held still just as
+  well; its water is about 12 % livelier and even over the 10 s, where the first take slowed by a
+  tenth from start to end, a beat on a 9 s loop. The script now reads the second take.
+- **Checked before use**: the video's first frame lines up with the photograph with no shift
+  (measured at 320 px), and its last frame with its first (no camera drift). It is about 3 levels
+  darker; `scripts/wall-loops.mjs` gives it a small gain.
+- **Only the middle window moves**: the loop is a 490 × 334 crop of the video (the photograph's
+  x 514.7–1154.8, y 203.8–640.3), laid over the still picture at 1182, 55, 1470 × 1002 of the
+  32:9 canvas, recut with the picture for the board (`recutTheme` carries `loop`). 9 s: the last
+  second dissolves into the first, so it loops without a jump. MP4/H.264 (1.7 MB) first for Safari,
+  WebM/VP9 (1.0 MB) for a Chromium without H.264.
+- **The cross never moves**: the mask (white with alpha, `-mask.png`) has a hole of the cross's two
+  bars, measured in the photograph, with a 3 px margin and a narrow edge; the still cross shows
+  there. Its outer edge fades over 10 px into the still picture.
+- **The still picture is the wall**: no loop in low-spec mode or with reduced motion; a loop that
+  does not load or play leaves the still picture as before. Muted, no audio track.
+- The loop is softer than the still around it (720p video enlarged about 3× on the canvas, the
+  still about 2.3×); the side windows' water is the still picture's.
+
+Not checked: whether the LED PC and Millumin play it smoothly, and how the softer water reads on
+the church LED. Those are a person's checks there.
+
+## D149 · 붉은 노을 · 크리스마스 해안창: the sea moves, made from the picture itself (2026-12-12)
+
+After the waterfall (D148) the user asked for the other backgrounds to move too. Two videos the
+user made in Gemini were pretty but not made from the wall's pictures: neither lined up with any
+of them (best alignment error 1853 and 2519, against 75 for the waterfall), so neither could be
+laid over a still. The user then asked: "너가 직접 수정하는거는 안되나" and, shown a preview, "ㄱㄱ".
+
+- **No video model.** `scripts/wall-loops.mjs sunset-window` reads the theme's own @2x picture
+  (checked by SHA-256) and moves the sea's own pixels with a small displacement field: swells
+  rolling toward the shore (up and down, 0 on the horizon, 3.5 px at the stones) and a sideways
+  shimmer (up to 2.4 px). Nothing is invented, so the loop lines up with the still to the pixel.
+- **Tried first and dropped:** sliding the water toward the shore and cross-fading two copies
+  (the usual "flow map"). It doubled the wave crests where the travel passed the wave spacing.
+  Displacement alone keeps every crest sharp.
+- **The box:** canvas x 880–3160, y 636–822 (2280 × 186), from just under the horizon to the
+  stones, between the candles and the lanterns. The flowers and the candle at the left and the
+  flowers at the right are holes in the mask; the sky, the island, the stones, the sill and its
+  carved logo are outside the box. Measured on the composite: motion in the sea 6.7 (std, levels),
+  in the flowers 0.03 and 0.006, the lantern 0.06, the sky and the stones 0.
+- **6 s loop, 24 fps:** every time term turns a whole number of times, so the raw last frame runs
+  into the first exactly as one frame into the next (0.61). Encoding adds a small jump at the
+  restart (2.3 levels at CRF 15 in one keyframe group; a keyframe each second put a 2.2 jump into
+  every second instead). The waterfall's restart jump is 5.4. MP4 2.4 MB, WebM 0.6 MB, BT.709
+  written into the file.
+- The loop is drawn at the canvas's 1x (2280 px wide), where the still has a 2× picture for large
+  screens: on a 4K screen the moving sea may look a little softer than the still around it.
+- The same as D148 otherwise: not in low-spec mode or with reduced motion, no sound, the still
+  picture is the wall when the loop does not play.
+
+Not checked: Safari, the church LED and its PC, Millumin, and whether the motion reads as calm sea
+on the real screen. Those are a person's checks there.

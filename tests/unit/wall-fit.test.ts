@@ -230,6 +230,8 @@ describe("planWallFit (D110)", () => {
       "pastel-coast": 1.194,
       "festive-lights": 1.073,
       "winter-sea": 1.14,
+      // Added 2026-12-12 with its own board cut: the board picture itself.
+      "waterfall-sanctuary": 1,
     };
     it("the logo is in the middle of the board, or beside its star (a user request)", () => {
       /** Where the logo's middle may be, as a share of the screen's width. */

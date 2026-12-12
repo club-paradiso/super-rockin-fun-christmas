@@ -5,6 +5,7 @@ import {
   ROTATE_MINUTES,
   SHOW_SECONDS,
   recutTheme,
+  type Recut,
   type WallClip,
   type WallLook,
   type WallTheme,
@@ -232,6 +233,20 @@ const BASE_THEMES: readonly WallTheme[] = [
     wordmark: { x: 1920, y: 914, size: 44, tone: "carved", form: "line", color: "#3a1e0e" },
     emptyTextY: 620,
     motion: "none",
+    // The sea moves (D149): its own pixels, displaced in a 6 s loop by scripts/wall-loops.mjs
+    // (no video model, nothing invented). From just under the horizon to the stones, between the
+    // candles and the lanterns; the flowers at both ends stay still (holes in the mask).
+    loop: {
+      sources: [
+        { src: "/wall/themes/sunset-window.loop.mp4", type: "video/mp4" },
+        { src: "/wall/themes/sunset-window.loop.webm", type: "video/webm" },
+      ],
+      mask: "/wall/themes/sunset-window.loop-mask.png",
+      x: 880,
+      y: 636,
+      width: 2280,
+      height: 186,
+    },
   },
   {
     id: "pastel-coast",
@@ -326,6 +341,62 @@ const BASE_THEMES: readonly WallTheme[] = [
     // window.
     wordmark: { x: 1000, y: 92, size: 40, tone: "label", form: "line" },
     emptyTextY: 600,
+    motion: "none",
+  },
+  {
+    // 2026-12-12, a user request: the user's photograph of a sanctuary (a stone-wall waterfall
+    // behind three tall windows, a white cross in the middle one), 1672 × 941. A 16:9 photograph,
+    // not a Figma painting: the 32:9 picture is its middle band (rows 180–650 of the photograph),
+    // the board picture nearly all of it (rows 40–737). Figma SS 03 · NEW · 폭포 창 예배당.
+    id: "waterfall-sanctuary",
+    name: "폭포 창 예배당 · 십자가",
+    note: "돌담 폭포가 보이는 큰 창과 흰 십자가. 십자가는 사진에 가리지 않아요",
+    source: `${FIGMA} · S05 폭포 창 예배당 (사용자 사진)`,
+    status: "current",
+    background: "/wall/themes/waterfall-sanctuary.jpg",
+    background2x: "/wall/themes/waterfall-sanctuary@2x.jpg",
+    preview: "/wall/themes/waterfall-sanctuary.preview.jpg",
+    fallbackColor: "#8F918A",
+    tone: "dark",
+    // The cross (arms 1672–2156, 184–994, measured in the picture) with a little air round it.
+    // It stands in the middle, so the photos hang two on each side of it.
+    protectedScenery: [{ x: 1660, y: 170, width: 510, height: 840 }],
+    scene: {
+      ...CANVAS,
+      // The app's rope, nailed to the outer frames of the two side windows, runs above the cross
+      // (its top at 184; the rope's lowest point 34 px above it).
+      line: { midX: 1920, y0: 150, curve: 1.5e-5 },
+      strip: { width: 200, height: 600, drop: 20 },
+      slots: [
+        { x: 700, tilt: -0.7 },
+        { x: 1320, tilt: 0.5 },
+        { x: 2500, tilt: -0.4 },
+        { x: 3140, tilt: 0.6 },
+      ],
+    },
+    liteSlots: [0, 1, 2, 3],
+    hang: TAPE,
+    rope: { x1: 418, x2: 3422, width: 11 },
+    wideMax: 400,
+    // The logo (one-line form) on the glass above the rope, over the pale trees in the top panes,
+    // like lettering on a sanctuary window; ink taken from the dark stone of the waterfall wall.
+    wordmark: { x: 1920, y: 26, size: 40, tone: "label", form: "line" },
+    // The waterfall flows (D148): the middle window of a Gemini Omni Flash loop made from the same
+    // photograph (scripts/wall-loops.mjs: crop 394, 156, 490 × 334 of 1280 × 720, i.e. the
+    // photograph's x 514.7, y 203.8, 640 × 436.5, scaled by 3840 / 1672 and cut 413 from the top).
+    loop: {
+      sources: [
+        { src: "/wall/themes/waterfall-sanctuary.loop.mp4", type: "video/mp4" },
+        { src: "/wall/themes/waterfall-sanctuary.loop.webm", type: "video/webm" },
+      ],
+      mask: "/wall/themes/waterfall-sanctuary.loop-mask.png",
+      x: 1182,
+      y: 55,
+      width: 1470,
+      height: 1002,
+    },
+    // Under the photos and the cross arms, over the dark garden at the foot of the windows.
+    emptyTextY: 1030,
     motion: "none",
   },
 ];
@@ -529,7 +600,55 @@ const LED_LOOKS: Record<
   },
 };
 
+/**
+ * The 16:9 photograph (waterfall-sanctuary) on a 2.4:1 board: the photograph at the board's width
+ * (3096 / 1672) is 1742 lines tall, so a board shows 1290 of them, from line `boardTop` (74), where
+ * the 32:9 picture (3840 / 1672) starts at line `top` (413). Nothing is lost at the sides; the
+ * board shows the whole height of the windows and the stage. Keep both equal to the script's.
+ */
+const PHOTO_BOARD_CUTS: Record<
+  string,
+  Pick<Recut, "slots" | "wideMax" | "strip" | "wordmarkX" | "wordmarkY"> & {
+    top: number;
+    boardTop: number;
+  }
+> = {
+  "waterfall-sanctuary": {
+    top: 413,
+    boardTop: 74,
+    // Larger on the board, as on the other board cuts (D138): 180 × 540 is 42 % of its height.
+    strip: { width: 180, height: 540, drop: 16 },
+    wideMax: 360,
+    // Two on each side of the cross, the outer ones in the middle of the side windows (board px
+    // 560, 1030, 2066, 2536).
+    slots: [
+      { x: 695, tilt: -0.7 },
+      { x: 1278, tilt: 0.5 },
+      { x: 2563, tilt: -0.4 },
+      { x: 3146, tilt: 0.6 },
+    ],
+    // The middle of the board, on the glass over the trees above the stone wall.
+    wordmarkX: 1548,
+    wordmarkY: 214,
+  },
+};
+
 export const WALL_THEMES: readonly WallTheme[] = BASE_THEMES.map((theme) => {
+  const photo = PHOTO_BOARD_CUTS[theme.id];
+  if (photo) {
+    const { top, boardTop, ...rest } = photo;
+    const scale = BOARD.width / CANVAS.width;
+    const board = recutTheme(theme, {
+      ...BOARD,
+      ...rest,
+      scale,
+      left: 0,
+      top: top - boardTop / scale,
+      background: `/wall/themes/${theme.id}.board.jpg`,
+      background2x: `/wall/themes/${theme.id}.board@2x.jpg`,
+    });
+    return { ...theme, variants: [board] };
+  }
   const cut = BOARD_CUTS[theme.id];
   if (cut) {
     const board = recutTheme(theme, {

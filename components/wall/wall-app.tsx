@@ -770,6 +770,7 @@ export function WallApp({
               aspect={aspect}
               layout={layout}
               lite={lite}
+              still={reducedMotion}
               feather={banded}
               mark={plan.mark}
               hiDpi={hiDpi}

@@ -253,7 +253,14 @@ looks:measure`). `/looks` is the comparison
   apart, wordmark never behind a photo). The active theme comes from the feed
   (`activeThemeId`, a function of the staff setting and the clock). The old FOLLOW THE LIGHTS
   scene (`night-window`) was removed (D116): a stored id that no longer exists falls back to the
-  default theme. A theme may carry `variants`: the same
+  default theme. A picture may have a moving part (D148, 2026-12-12, a user request: the
+  sanctuary's waterfall flows): `theme.loop`, a short silent MP4 (then WebM) laid over the same
+  still picture in its box, shown through an alpha mask that keeps what must not move (the cross)
+  the still picture's; made only by `scripts/wall-loops.mjs` from a source checked by SHA-256
+  (a video kept outside the repository, or, `kind: "ripple"`, the theme's own @2x picture whose
+  pixels are only displaced, never invented: 노을 창가's sea, D149), recut with the picture. Never in low-spec mode or with reduced
+  motion, never sound, and a loop that does not play leaves the still picture: the picture alone
+  is always a complete wall. A theme may carry `variants`: the same
   picture cut for another screen shape (D91, the 2.4:1 board), derived with `recutTheme` from the
   theme's own numbers. Every variant passes the same theme tests.
 - **The wall fits any screen by itself** (D110): `planWallFit` (`lib/wall/fit.ts`, pure) fits the
@@ -269,9 +276,11 @@ looks:measure`). `/looks` is the comparison
   with the blurred picture, `.wall-ambient`). **A 2.4:1 board gets no band from any theme** (D134,
   2026-12-05, a user request: one continuous space on the church LED): the four 3:1 themes have a
   full-height board cut that keeps the cross and hangs four places (`BOARD_CUTS`; D146 below),
+  the user's sanctuary photograph (폭포 창 예배당, D147, 16:9) a board cut of its own height from
+  the same photograph with the cross in the middle (`PHOTO_BOARD_CUTS`),
   the four 32:9 themes a board look with the logo in the middle of what a board shows
   (`LED_LOOKS`; a user request the same day: the logo in the middle where it sits well, so it is
-  there on six boards (confirmed 2026-12-12 over D142's place above the photos), beside the
+  there on seven boards (six, confirmed 2026-12-12 over D142's place above the photos), beside the
   star on 성탄의 별 and under the star on 베들레헴; on 눈 덮인 예배당's board the photos hang in the
   middle too and may cover the chapel, never the cross: `uncover` in `BOARD_CUTS`, D143, a user
   decision; between two

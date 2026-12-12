@@ -23,7 +23,7 @@ import {
   type Rect,
 } from "@/lib/wall/layout";
 import { readFileSync } from "node:fs";
-import { slotEnvelope, wordmarkBox } from "@/lib/wall/fit";
+import { slotEnvelope, themeCuts, wordmarkBox } from "@/lib/wall/fit";
 import { DEFAULT_PRIORITY } from "@/lib/wall/priority";
 import {
   ROTATE_MINUTES,
@@ -291,10 +291,14 @@ describe("a theme cut for the screen's shape (D91)", () => {
   const FOUR_ON_BOARD = ["peace-wall", "snowy-chapel"];
   const boardPlaces = (id: string) =>
     FOUR_ON_BOARD.includes(id) ? 4 : getWallTheme(id).scene.slots.length;
+  /** A 16:9 photograph: a board cut of its own height, from the same photograph (D147). */
+  const PHOTO = ["waterfall-sanctuary"];
 
   it("the four 3:1 themes have a board cut; the four 32:9 themes a board look of the same picture", () => {
     for (const t of WALL_THEMES) {
-      expect(t.variants?.length ?? 0, t.id).toBe(S.includes(t.id) || TAG.includes(t.id) ? 1 : 0);
+      expect(t.variants?.length ?? 0, t.id).toBe(
+        S.includes(t.id) || TAG.includes(t.id) || PHOTO.includes(t.id) ? 1 : 0,
+      );
       if (!TAG.includes(t.id)) continue;
       const look = t.variants![0]!;
       expect(look.background).toBe(t.background);
@@ -346,8 +350,9 @@ describe("a theme cut for the screen's shape (D91)", () => {
     for (const t of WALL_THEMES) {
       const fit = fitTheme(t, 3096 / 1290);
       expect(fit.id).toBe(t.id);
-      expect(fit.scene.width, t.id).toBe(S.includes(t.id) ? 3096 : t.scene.width);
-      if (S.includes(t.id)) expect(fit.background).toBe(`/wall/themes/${t.id}.board.jpg`);
+      const recut = S.includes(t.id) || PHOTO.includes(t.id);
+      expect(fit.scene.width, t.id).toBe(recut ? 3096 : t.scene.width);
+      if (recut) expect(fit.background).toBe(`/wall/themes/${t.id}.board.jpg`);
       else expect(fit.background).toBe(t.background);
     }
   });
@@ -463,6 +468,73 @@ describe("a theme cut for the screen's shape (D91)", () => {
     expect(checked).toBeGreaterThan(100);
   });
 
+  it("the sanctuary photograph: one board cut from the same photograph, cross whole, photos larger", () => {
+    const t = getWallTheme("waterfall-sanctuary");
+    const cut = board(t.id)!;
+    // Same photograph at the board's width: the board scale is 3096 / 3840, nothing cut at the sides.
+    const k = 3096 / 3840;
+    expect(cut.scene.line.midX).toBeCloseTo(k * t.scene.line.midX, 6);
+    expect(cut.scene.slots).toHaveLength(t.scene.slots.length);
+    expect(cut.scene.strip.height / cut.scene.height).toBeGreaterThanOrEqual(0.4);
+    // The cross is in the middle: whole on the board, two photos on each side of it.
+    const cross = cut.protectedScenery![0]!;
+    expect(cross.x + cross.width / 2).toBeCloseTo(1548, -1);
+    expect(cross.y).toBeGreaterThan(0);
+    expect(cross.y + cross.height).toBeLessThan(1290);
+    expect(cut.scene.slots.filter((s) => s.x < cross.x)).toHaveLength(2);
+    expect(cut.scene.slots.filter((s) => s.x > cross.x + cross.width)).toHaveLength(2);
+    // The picture script cuts where the config says (`top`, `boardTop`).
+    const script = readFileSync(path.join(process.cwd(), "scripts/wall-backgrounds.mjs"), "utf8");
+    const m = /id: "waterfall-sanctuary", top: (\d+), boardTop: (\d+)/.exec(script)!;
+    expect(m).not.toBeNull();
+    const [top, boardTop] = [Number(m[1]), Number(m[2])];
+    expect(cut.scene.line.y0).toBeCloseTo(k * (t.scene.line.y0 + top - boardTop / k), 6);
+  });
+
+  // D148, D149: a moving part of a picture is part of the picture: inside it on every cut, the loop's
+  // own shape (never stretched), its files present, silent, and only where the script cut it.
+  it("a picture's loop lies inside it, in its own shape, on every cut", async () => {
+    const withLoop = WALL_THEMES.filter((t) => t.loop);
+    expect(withLoop.map((t) => t.id)).toEqual(["sunset-window", "waterfall-sanctuary"]);
+    const script = readFileSync(path.join(process.cwd(), "scripts/wall-loops.mjs"), "utf8");
+    for (const t of withLoop) {
+      const m = new RegExp(
+        `id: "${t.id}",[\\s\\S]*?crop: \\{ x: (\\d+), y: (\\d+), width: (\\d+), height: (\\d+) \\}`,
+      ).exec(script);
+      expect(m, t.id).not.toBeNull();
+      const [, cx, cy, cw, ch] = m!.map(Number);
+      // A loop made from the picture itself (kind "ripple", D149) is cut from the canvas at the
+      // box's own place and size, so it lines up with the still picture to the pixel.
+      const ripple = new RegExp(`id: "${t.id}",\\s*kind: "ripple"`).test(script);
+      if (ripple) {
+        const l = t.loop!;
+        expect([l.x, l.y, l.width, l.height]).toEqual([cx, cy, cw, ch]);
+      }
+      const mask = await sharp(path.join(process.cwd(), "public", t.loop!.mask)).metadata();
+      expect([mask.width, mask.height, mask.hasAlpha]).toEqual([cw, ch, true]);
+      for (const s of t.loop!.sources) {
+        expect(existsSync(path.join(process.cwd(), "public", s.src)), s.src).toBe(true);
+        expect(["video/mp4", "video/webm"]).toContain(s.type);
+      }
+      // MP4 first: Safari plays no WebM with H.264's reach.
+      expect(t.loop!.sources[0]!.type).toBe("video/mp4");
+      for (const { theme } of themeCuts(t)) {
+        const l = theme.loop!;
+        expect(l.width / l.height).toBeCloseTo(cw! / ch!, 2);
+        expect(l.x).toBeGreaterThanOrEqual(0);
+        expect(l.y).toBeGreaterThanOrEqual(0);
+        expect(l.x + l.width).toBeLessThanOrEqual(theme.scene.width);
+        expect(l.y + l.height).toBeLessThanOrEqual(theme.scene.height);
+        // The sanctuary's cross is inside the loop's box: the mask's hole keeps the still cross.
+        if (t.id === "waterfall-sanctuary") {
+          const cross = theme.protectedScenery![0]!;
+          expect(cross.x).toBeGreaterThan(l.x);
+          expect(cross.x + cross.width).toBeLessThan(l.x + l.width);
+        }
+      }
+    }
+  });
+
   it("the picture script cuts at the same places as the config (top, left)", () => {
     const script = readFileSync(path.join(process.cwd(), "scripts/wall-backgrounds.mjs"), "utf8");
     for (const id of S) {
@@ -485,7 +557,7 @@ describe("wall theme registry", () => {
     // The old FOLLOW THE LIGHTS night scene was removed (D116): every theme is a current one.
     expect(WALL_THEMES.filter((t) => t.status === "legacy")).toEqual([]);
     expect(getWallTheme("night-window").id).toBe(DEFAULT_WALL_THEME);
-    expect(WALL_THEMES.filter((t) => t.status === "current")).toHaveLength(8);
+    expect(WALL_THEMES.filter((t) => t.status === "current")).toHaveLength(9);
     // An id nobody knows (a removed theme, a typo in stored settings) falls back to the default.
     expect(getWallTheme("gone").id).toBe(DEFAULT_WALL_THEME);
     expect(getWallTheme(null).id).toBe(DEFAULT_WALL_THEME);

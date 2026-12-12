@@ -58,6 +58,13 @@ const SOURCES = [
   // with Real-ESRGAN, 2026-11-24).
   { file: "c03.jpg", id: "festive-lights", top: 100 },
   { file: "c04.png", id: "winter-sea", top: 0, patches: [[3405, 641, 3441, 677]] },
+  // The user's sanctuary photograph (2026-12-12), 1672 × 941, 16:9: not a Figma painting and not
+  // enlarged with Real-ESRGAN (its weights could not be run here), so the 2× pictures are Lanczos
+  // with a light unsharp mask (`sharpen`). Saved as sanctuary.png it scales to 3840 × 2161 and is
+  // cut 413 px from the top (the cross and the rope above it); the board is the photograph at the
+  // board's width (3096 × 1742) cut `boardTop` 74 px from the top (`PHOTO_BOARD_CUTS` in
+  // config/wall-themes.ts: keep the numbers equal). Figma SS 03 · NEW · 폭포 창 예배당 holds it.
+  { file: "sanctuary.png", id: "waterfall-sanctuary", top: 413, boardTop: 74, sharpen: true },
 ];
 
 const from = process.argv[2];
@@ -88,7 +95,7 @@ async function savedPatches(id, boxes) {
   );
 }
 
-for (const { file, id, top, board, patches } of SOURCES) {
+for (const { file, id, top, board, boardTop, patches, sharpen } of SOURCES) {
   const source = path.join(from, file);
   if (!existsSync(source)) {
     console.log(`${id}: ${file} not in the folder, kept as it is`);
@@ -107,7 +114,9 @@ for (const { file, id, top, board, patches } of SOURCES) {
         : sharp(source)
             .resize(W, scaledHeight, { kernel: "lanczos3" })
             .extract({ left: 0, top: top * density, width: W, height: H });
-    let picture = await cut.png().toBuffer();
+    let picture = await (sharpen && density > 1 ? cut.sharpen({ sigma: 1.2 }) : cut)
+      .png()
+      .toBuffer();
     if (saved.length) {
       const over = await Promise.all(
         saved.map(async ({ box, data }) => ({
@@ -130,6 +139,22 @@ for (const { file, id, top, board, patches } of SOURCES) {
         .jpeg({ quality: 72, mozjpeg: true })
         .toFile(path.join(out, `${id}.preview.jpg`));
 
+    if (boardTop !== undefined) {
+      // A 16:9 photograph: the board is the photograph at the board's width, cut top and bottom.
+      const resized = sharp(source).resize({ width: BOARD.width * density, kernel: "lanczos3" });
+      const boardBuffer = await jpeg(
+        (sharpen && density > 1 ? resized.sharpen({ sigma: 1.2 }) : resized).extract({
+          left: 0,
+          top: boardTop * density,
+          width: BOARD.width * density,
+          height: BOARD.height * density,
+        }),
+      ).toBuffer();
+      const boardName = density === 1 ? `${id}.board.jpg` : `${id}.board@2x.jpg`;
+      await writeFile(path.join(out, boardName), boardBuffer);
+      console.log(`${id}: board ×${density} from y ${boardTop}, ${boardBuffer.length} bytes`);
+      continue;
+    }
     if (board === undefined) continue;
     const boardBuffer = await jpeg(
       sharp(source)

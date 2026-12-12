@@ -529,6 +529,7 @@ for (const theme of WALL_THEMES) {
     expect(bg.width / bg.height).toBeCloseTo(3840 / 1080, 2);
     await expect(page.getByTestId("wall-rope")).toHaveCount(theme.rope ? 1 : 0);
     await expect(page.getByTestId("wall-wordmark")).toHaveCount(theme.wordmark ? 1 : 0);
+    await expect(page.getByTestId("wall-loop")).toHaveCount(theme.loop ? 1 : 0);
 
     const visible = page.locator('[data-testid="wall-photo"][data-phase="VISIBLE"]');
     await expect
@@ -989,6 +990,63 @@ test("an empty public wall says so on a paper note, on any background", async ({
   expect(box.y).toBeGreaterThan(screen.y);
   expect(box.y + box.height).toBeLessThan(screen.y + screen.height);
   await page.context().close();
+});
+
+// D148: a picture with a moving part plays it over the same still picture, silent, in its box;
+// low-spec mode and reduced motion show the still picture alone.
+test("the waterfall flows: the loop plays in its box, muted; never in low-spec or reduced motion", async ({
+  browser,
+}) => {
+  await settings({ wallPublic: true });
+  await look("waterfall-sanctuary");
+  const theme = getWallTheme("waterfall-sanctuary");
+  const page = await cleanWall(browser, { width: 3840, height: 1080 });
+  const scene = page.getByTestId("wall-scene");
+  await expect(scene).toHaveAttribute("data-theme", theme.id, { timeout: 15_000 });
+  const loop = page.getByTestId("wall-loop");
+  await expect(loop).toHaveCount(1);
+  // It really plays (the browser picked a source it can decode) and has no sound.
+  const t0 = await loop.evaluate(async (v: HTMLVideoElement) => {
+    for (let i = 0; i < 100 && (v.readyState < 2 || v.paused); i++)
+      await new Promise((r) => setTimeout(r, 100));
+    return v.currentTime;
+  });
+  await page.waitForTimeout(700);
+  const state = await loop.evaluate((v: HTMLVideoElement) => ({
+    t: v.currentTime,
+    muted: v.muted,
+    loop: v.loop,
+    src: v.currentSrc,
+    mask: getComputedStyle(v).maskImage || getComputedStyle(v).webkitMaskImage,
+  }));
+  expect(state.t).toBeGreaterThan(t0);
+  expect(state.muted).toBe(true);
+  expect(state.loop).toBe(true);
+  expect(theme.loop!.sources.map((s) => s.src).some((src) => state.src.endsWith(src))).toBe(true);
+  expect(state.mask).toContain(theme.loop!.mask);
+  // In its box of the picture (the screen is the scene at 1:1).
+  const bg = (await page.getByTestId("wall-background").boundingBox())!;
+  const box = (await loop.boundingBox())!;
+  const k = bg.width / theme.scene.width;
+  expect(box.x - bg.x).toBeCloseTo(theme.loop!.x * k, 0);
+  expect(box.y - bg.y).toBeCloseTo(theme.loop!.y * k, 0);
+  expect(box.width).toBeCloseTo(theme.loop!.width * k, 0);
+  await page.context().close();
+
+  for (const how of ["lite", "reduced"] as const) {
+    const context = await browser.newContext({
+      viewport: { width: 1600, height: 450 },
+      reducedMotion: how === "reduced" ? "reduce" : "no-preference",
+    });
+    const still = await context.newPage();
+    await still.goto(how === "lite" ? "/wall?lite=1" : "/wall");
+    await expect(still.getByTestId("wall-scene")).toHaveAttribute("data-theme", theme.id, {
+      timeout: 15_000,
+    });
+    await expect(still.getByTestId("wall-background")).toBeVisible();
+    await expect(still.getByTestId("wall-loop")).toHaveCount(0);
+    await context.close();
+  }
 });
 
 test("low-spec mode and reduced motion keep the theme and drop the swing", async ({ browser }) => {

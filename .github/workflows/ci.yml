@@ -144,7 +144,8 @@ jobs:
   e2e-supabase:
     name: Playwright E2E (local Supabase)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # 338 tests on one worker took 59 min on main (1a85e20) and ran out at 60 (73336b8).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -181,7 +182,18 @@ jobs:
       - name: Keep Supabase's ports out of the ephemeral range
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - name: Start Supabase (migrations, Auth, Storage, Mailpit)
-        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta
+        # The reservation does not free a port something already held before it, and a runner has
+        # still failed with "54322 ... address already in use" (2026-12-12, PR #167). Stop what the
+        # failed start left behind and try again; the third failure fails the job as before.
+        run: |
+          for try in 1 2 3; do
+            supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta && exit 0
+            echo "::warning::supabase start failed (try $try of 3)"
+            sudo ss -ltnp 'sport >= :54320 and sport <= :54329' || true
+            supabase stop --no-backup || true
+            sleep 10
+          done
+          exit 1
       - name: E2E — local Supabase (kiosk + staff admin flows)
         run: |
           eval "$(supabase status -o env | sed 's/^/export SB_/')"
@@ -220,6 +232,17 @@ jobs:
       - name: Keep Supabase's ports out of the ephemeral range
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - name: Start Supabase (applies supabase/migrations; Mailpit for staff OTP)
-        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta
+        # The reservation does not free a port something already held before it, and a runner has
+        # still failed with "54322 ... address already in use" (2026-12-12, PR #167). Stop what the
+        # failed start left behind and try again; the third failure fails the job as before.
+        run: |
+          for try in 1 2 3; do
+            supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta && exit 0
+            echo "::warning::supabase start failed (try $try of 3)"
+            sudo ss -ltnp 'sport >= :54320 and sport <= :54329' || true
+            supabase stop --no-backup || true
+            sleep 10
+          done
+          exit 1
       - name: Integration tests (contracts, RLS, audit, staff auth, admin + kiosk APIs)
         run: npm run test:supabase
