@@ -257,7 +257,8 @@ looks:measure`). `/looks` is the comparison
   sanctuary's waterfall flows): `theme.loop`, a short silent MP4 (then WebM) laid over the same
   still picture in its box, shown through an alpha mask that keeps what must not move (the cross)
   the still picture's; made only by `scripts/wall-loops.mjs` from a source checked by SHA-256
-  (kept outside the repository), recut with the picture. Never in low-spec mode or with reduced
+  (a video kept outside the repository, or, `kind: "ripple"`, the theme's own @2x picture whose
+  pixels are only displaced, never invented: 노을 창가's sea, D148), recut with the picture. Never in low-spec mode or with reduced
   motion, never sound, and a loop that does not play leaves the still picture: the picture alone
   is always a complete wall. A theme may carry `variants`: the same
   picture cut for another screen shape (D91, the 2.4:1 board), derived with `recutTheme` from the

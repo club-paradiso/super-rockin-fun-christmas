@@ -479,18 +479,25 @@ describe("a theme cut for the screen's shape (D91)", () => {
     expect(cut.scene.line.y0).toBeCloseTo(k * (t.scene.line.y0 + top - boardTop / k), 6);
   });
 
-  // D147: a moving part of a picture is part of the picture: inside it on every cut, the loop's
+  // D147, D148: a moving part of a picture is part of the picture: inside it on every cut, the loop's
   // own shape (never stretched), its files present, silent, and only where the script cut it.
   it("a picture's loop lies inside it, in its own shape, on every cut", async () => {
     const withLoop = WALL_THEMES.filter((t) => t.loop);
-    expect(withLoop.map((t) => t.id)).toEqual(["waterfall-sanctuary"]);
+    expect(withLoop.map((t) => t.id)).toEqual(["sunset-window", "waterfall-sanctuary"]);
     const script = readFileSync(path.join(process.cwd(), "scripts/wall-loops.mjs"), "utf8");
     for (const t of withLoop) {
       const m = new RegExp(
         `id: "${t.id}",[\\s\\S]*?crop: \\{ x: (\\d+), y: (\\d+), width: (\\d+), height: (\\d+) \\}`,
       ).exec(script);
       expect(m, t.id).not.toBeNull();
-      const [, , , cw, ch] = m!.map(Number);
+      const [, cx, cy, cw, ch] = m!.map(Number);
+      // A loop made from the picture itself (kind "ripple", D148) is cut from the canvas at the
+      // box's own place and size, so it lines up with the still picture to the pixel.
+      const ripple = new RegExp(`id: "${t.id}",\\s*kind: "ripple"`).test(script);
+      if (ripple) {
+        const l = t.loop!;
+        expect([l.x, l.y, l.width, l.height]).toEqual([cx, cy, cw, ch]);
+      }
       const mask = await sharp(path.join(process.cwd(), "public", t.loop!.mask)).metadata();
       expect([mask.width, mask.height, mask.hasAlpha]).toEqual([cw, ch, true]);
       for (const s of t.loop!.sources) {
@@ -506,10 +513,12 @@ describe("a theme cut for the screen's shape (D91)", () => {
         expect(l.y).toBeGreaterThanOrEqual(0);
         expect(l.x + l.width).toBeLessThanOrEqual(theme.scene.width);
         expect(l.y + l.height).toBeLessThanOrEqual(theme.scene.height);
-        // The cross is inside the loop's box: the mask's hole keeps the still cross.
-        const cross = theme.protectedScenery![0]!;
-        expect(cross.x).toBeGreaterThan(l.x);
-        expect(cross.x + cross.width).toBeLessThan(l.x + l.width);
+        // The sanctuary's cross is inside the loop's box: the mask's hole keeps the still cross.
+        if (t.id === "waterfall-sanctuary") {
+          const cross = theme.protectedScenery![0]!;
+          expect(cross.x).toBeGreaterThan(l.x);
+          expect(cross.x + cross.width).toBeLessThan(l.x + l.width);
+        }
       }
     }
   });

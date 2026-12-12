@@ -2986,3 +2986,35 @@ moving (1280 × 720, 10 s, 24 fps).
 
 Not checked: whether the LED PC and Millumin play it smoothly, and how the softer water reads on
 the church LED. Those are a person's checks there.
+
+## D148 · 붉은 노을 · 크리스마스 해안창: the sea moves, made from the picture itself (2026-12-12)
+
+After the waterfall (D147) the user asked for the other backgrounds to move too. Two videos the
+user made in Gemini were pretty but not made from the wall's pictures: neither lined up with any
+of them (best alignment error 1853 and 2519, against 75 for the waterfall), so neither could be
+laid over a still. The user then asked: "너가 직접 수정하는거는 안되나" and, shown a preview, "ㄱㄱ".
+
+- **No video model.** `scripts/wall-loops.mjs sunset-window` reads the theme's own @2x picture
+  (checked by SHA-256) and moves the sea's own pixels with a small displacement field: swells
+  rolling toward the shore (up and down, 0 on the horizon, 3.5 px at the stones) and a sideways
+  shimmer (up to 2.4 px). Nothing is invented, so the loop lines up with the still to the pixel.
+- **Tried first and dropped:** sliding the water toward the shore and cross-fading two copies
+  (the usual "flow map"). It doubled the wave crests where the travel passed the wave spacing.
+  Displacement alone keeps every crest sharp.
+- **The box:** canvas x 880–3160, y 636–822 (2280 × 186), from just under the horizon to the
+  stones, between the candles and the lanterns. The flowers and the candle at the left and the
+  flowers at the right are holes in the mask; the sky, the island, the stones, the sill and its
+  carved logo are outside the box. Measured on the composite: motion in the sea 6.7 (std, levels),
+  in the flowers 0.03 and 0.006, the lantern 0.06, the sky and the stones 0.
+- **6 s loop, 24 fps:** every time term turns a whole number of times, so the raw last frame runs
+  into the first exactly as one frame into the next (0.61). Encoding adds a small jump at the
+  restart (2.3 levels at CRF 15 in one keyframe group; a keyframe each second put a 2.2 jump into
+  every second instead). The waterfall's restart jump is 5.4. MP4 2.4 MB, WebM 0.6 MB, BT.709
+  written into the file.
+- The loop is drawn at the canvas's 1x (2280 px wide), where the still has a 2× picture for large
+  screens: on a 4K screen the moving sea may look a little softer than the still around it.
+- The same as D147 otherwise: not in low-spec mode or with reduced motion, no sound, the still
+  picture is the wall when the loop does not play.
+
+Not checked: Safari, the church LED and its PC, Millumin, and whether the motion reads as calm sea
+on the real screen. Those are a person's checks there.

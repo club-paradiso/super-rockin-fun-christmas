@@ -233,6 +233,20 @@ const BASE_THEMES: readonly WallTheme[] = [
     wordmark: { x: 1920, y: 914, size: 44, tone: "carved", form: "line", color: "#3a1e0e" },
     emptyTextY: 620,
     motion: "none",
+    // The sea moves (D148): its own pixels, displaced in a 6 s loop by scripts/wall-loops.mjs
+    // (no video model, nothing invented). From just under the horizon to the stones, between the
+    // candles and the lanterns; the flowers at both ends stay still (holes in the mask).
+    loop: {
+      sources: [
+        { src: "/wall/themes/sunset-window.loop.mp4", type: "video/mp4" },
+        { src: "/wall/themes/sunset-window.loop.webm", type: "video/webm" },
+      ],
+      mask: "/wall/themes/sunset-window.loop-mask.png",
+      x: 880,
+      y: 636,
+      width: 2280,
+      height: 186,
+    },
   },
   {
     id: "pastel-coast",
