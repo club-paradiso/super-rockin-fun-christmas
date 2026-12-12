@@ -2830,9 +2830,11 @@ background from it, designed in Figma and put into the code.
   in the middle window), and the board cut has its own four (`PHOTO_BOARD_CUTS`) because the
   32:9 places swing into the cross on the smaller board.
 - **The rope is the app's** (the picture has none), nailed to the outer frames of the side
-  windows, its lowest point 34 px above the cross. The logo is the one-line form in ink (the
-  waterfall's stone, `#26302b`) on the glass above the rope, over the pale trees; on the board,
-  in its middle (as D134 asks of every board).
+  windows, its lowest point 34 px above the cross. The logo is the one-line form on a paper
+  tag (`label`, size 40) hung at the top of the picture above the rope; on the board, from the
+  top of the middle window, in its middle (as D134 asks of every board). Ink straight on the
+  glass was tried first and could not be read over the trees and mullions (the user, the same
+  day: "워드마크가 잘 안보여"); the tag's paper gives the letters their own ground.
 - **Board strip 180 × 540** (42 % of the board's height, D138's 40 % kept), `wideMax` 360 there.
 - **Sharpness:** the 2× pictures (7680 and 6192 wide) are Lanczos with a light unsharp mask. The
   other themes' 2× pictures come from Real-ESRGAN 4×; its runtime could not be installed in this

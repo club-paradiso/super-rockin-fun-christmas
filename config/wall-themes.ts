@@ -366,7 +366,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     wideMax: 400,
     // The logo (one-line form) on the glass above the rope, over the pale trees in the top panes,
     // like lettering on a sanctuary window; ink taken from the dark stone of the waterfall wall.
-    wordmark: { x: 1920, y: 30, size: 44, tone: "ink", form: "line", color: "#26302b" },
+    wordmark: { x: 1920, y: 26, size: 40, tone: "label", form: "line" },
     // Under the photos and the cross arms, over the dark garden at the foot of the windows.
     emptyTextY: 1030,
     motion: "none",
