@@ -268,7 +268,7 @@ looks:measure`). `/looks` is the comparison
   Never stretch, never zoom past covering the screen, bands only where the photos need them (filled
   with the blurred picture, `.wall-ambient`). **A 2.4:1 board gets no band from any theme** (D134,
   2026-12-05, a user request: one continuous space on the church LED): the four 3:1 themes have a
-  full-height board cut that keeps the cross and hangs four places (`BOARD_CUTS`; D145 below),
+  full-height board cut that keeps the cross and hangs as many photos as the theme (`BOARD_CUTS`),
   the four 32:9 themes a board look with the logo in the middle of what a board shows
   (`LED_LOOKS`; a user request the same day: the logo in the middle where it sits well, so it is
   there on six boards (confirmed 2026-12-12 over D142's place above the photos), beside the
@@ -277,8 +277,7 @@ looks:measure`). `/looks` is the comparison
   decision; between two
   plans of equal score the planner takes the one with the logo nearer the middle), and a plan that
   fills the screen with four photos or more beats one with more photos and bands
-  (`WALL_FIT.fullBleedMinSlots`), and so does one that covers at least 95 % of it
-  (`nearFullCoverage`, D145: a screen a little off 2.4:1). A new theme, slot or logo place keeps
+  (`WALL_FIT.fullBleedMinSlots`). A new theme, slot or logo place keeps
   `tests/unit/wall-fit.test.ts` 「the 2.4:1 LED board」 green; never drop a cross to get there. Any new wall look or slot change must keep
   `tests/unit/wall-fit.test.ts` green. The wall re-plans on resize/fullscreen without a reload.
   **Photos are made larger by the board cut's own `strip`, never by hanging fewer** (D138,
@@ -303,11 +302,8 @@ looks:measure`). `/looks` is the comparison
   keep 208 px between places and the strips keep their size. A `pairGap` must fit the place
   without narrowing the strips (`tests/unit/wall-pairs.test.ts`); every other picture keeps
   `STRIP_PAIR_GAP`. A smaller strip is still the user's decision. 평화의 벽 and 눈 덮인 예배당
-  had five places on the board and no free room (the cross); their board cuts hang four since
-  D145 (2026-12-12, "아직도 좀 작지 않나", the user left the way to Claude): one place fewer, a
-  pair of strips still in each, so the wall still hangs up to eight (`WALL_CONFIG.maxPhotos`),
-  and strips of 225 × 675 and 212 × 636 (190 and 160 wide before). Their 3:1 picture keeps its
-  five places on other screens. 성탄의 별 and 베들레헴 keep four places ("3자리로 줄이지 말고").
+  hang five and have no free room (the cross, the chapel): more room there means smaller photos
+  or fewer places, which nobody has asked for.
 - **전체화면 on the wall: one way in, only Escape out** (a user decision, 2026-11-25,
   `lib/wall/fullscreen.ts`, `components/wall/fullscreen-button.tsx`). A browser opened by hand gets
   the 「전체화면」 button (bottom right, says "끌 때는 Esc"), only while the window does not cover the
