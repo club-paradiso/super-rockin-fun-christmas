@@ -307,7 +307,11 @@ describe("a theme cut for the screen's shape (D91)", () => {
       const t = getWallTheme(id);
       const cut = board(id)!;
       expect(cut.scene.slots, id).toHaveLength(t.scene.slots.length);
-      expect(cut.protectedScenery?.length, id).toBe(t.protectedScenery!.length);
+      // The snowy chapel's board lets the photos cover the chapel (D143, a user decision: they
+      // hang in the middle of the board); never the cross.
+      expect(cut.protectedScenery?.length, id).toBe(
+        t.protectedScenery!.length - (id === "snowy-chapel" ? 1 : 0),
+      );
       // The cross column reaches the board's right edge and is at least 500 px wide: all of it.
       const cross = cut.protectedScenery![0]!;
       expect(cross.x + cross.width, id).toBeCloseTo(3096, 0);
@@ -359,20 +363,16 @@ describe("a theme cut for the screen's shape (D91)", () => {
         expect(cut.scene.strip.drop, id).toBe(base.scene.strip.drop);
       } else expect(cut.scene.strip).toEqual(base.scene.strip);
       expect(cut.wordmark!.size).toBe(base.wordmark!.size);
-      // …except where the board cut names its own place: over the middle of its photos (D142,
-      // 2026-12-12: the cross takes the board's right side, so the middle of the board left the
-      // photos looking pushed to the left), on the plaster (peace wall) and in the clear sky
-      // between the garlands (snowy chapel, whose own point is behind the garland on the board).
-      const photosMiddle = (cut.scene.slots[0]!.x + cut.scene.slots.at(-1)!.x) / 2;
+      // …except where the board cut names its own place: the middle of the board (2026-12-05, a
+      // user request), on the plaster (peace wall) and in the clear sky between the garlands
+      // (snowy chapel, whose own point is behind the garland on the board).
       if (id === "peace-wall") {
-        expect(cut.wordmark!.x).toBe(1280);
-        expect(Math.abs(cut.wordmark!.x - photosMiddle)).toBeLessThanOrEqual(2);
+        expect(cut.wordmark!.x).toBe(1548);
         expect(cut.wordmark!.y).toBeCloseTo(k * (base.wordmark!.y + top), -0.5);
         continue;
       }
       if (id === "snowy-chapel") {
-        expect([cut.wordmark!.x, cut.wordmark!.y]).toEqual([1070, 160]);
-        expect(Math.abs(cut.wordmark!.x - photosMiddle)).toBeLessThanOrEqual(2);
+        expect([cut.wordmark!.x, cut.wordmark!.y]).toEqual([1548, 160]);
         continue;
       }
       expect(cut.wordmark!.x).toBeCloseTo(k * base.wordmark!.x - left, -0.5);

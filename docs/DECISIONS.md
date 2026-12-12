@@ -2526,7 +2526,30 @@ in Chromium: the QR on the screen is photographed and decoded, and the bytes dow
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
 
+## D143 · 눈 덮인 예배당 on the board: the photos in the middle, over the chapel (2026-12-12)
+
+Replaces D142 the same day. The user, on D142 (logo over the photos): "ㄴㄴ 예배당을 가려도
+되니까 로고는 가운데에다가 해줘". So the logo is back in the middle of the board on 평화의 벽 and
+눈 덮인 예배당 (1548), and on 눈 덮인 예배당 the photos move to it instead.
+
+- 눈 덮인 예배당, board cut: the five places keep their spacing (381 px) and size (strip
+  200 × 600, widest 340) and move right by 464 board px (1069…2595 → 1529…3055 in the theme's
+  picture; 300…1840 → 764…2304 on the board). Their middle is 13 px left of the board's: the
+  last place's full swing ends 5 px short of the wooden cross, as on the other boards.
+- `Recut.uncover` (indexes of the theme's `protectedScenery`): regions the photos may cover in
+  one cut. 눈 덮인 예배당's board uncovers the chapel's small cross region (index 1); the wooden
+  cross (index 0) is never uncovered. The theme's own 32:9 picture is unchanged and still keeps
+  the chapel clear.
+- 평화의 벽 and 성탄의 별 keep their places: the cross is the only thing on their right and the
+  user did not allow covering it, so their photos still lean left (268 and 290 px).
+
+Tests: `tests/unit/wall-fit.test.ts` (the snowy chapel's photos within 20 px of the middle; every
+cross still whole on every screen), `tests/unit/wall-themes.test.ts`. Not measured: the LED, the
+venue's PC, Millumin.
+
 ## D142 · 평화의 벽 and 눈 덮인 예배당 on the board: the logo over the photos (2026-12-12)
+
+Replaced the same day by D143 (the logo stays in the middle). Kept for the measurements.
 
 User report: on the media wall the photos sit too far to the left and look smaller. Asked which
 trade to make, the user left it to Claude ("뭐가 나아").

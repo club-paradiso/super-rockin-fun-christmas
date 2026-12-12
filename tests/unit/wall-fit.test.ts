@@ -138,7 +138,13 @@ describe("planWallFit (D110)", () => {
       for (const [width, height] of SCREENS) {
         for (const options of [{}, { minSlots: 4 }, { lite: true, minSlots: 4 }]) {
           const plan = planWallFit(theme, { width, height }, options)!;
-          expect(plan.theme.protectedScenery?.length).toBe(theme.protectedScenery?.length);
+          // Every region is kept, except the chapel on the snowy chapel's board cut, which the
+          // photos may cover there (D143, a user decision). The cross (the first) always is.
+          const chapelCovered = id === "snowy-chapel" && plan.theme.scene.width === 3096;
+          expect(plan.theme.protectedScenery?.length).toBe(
+            theme.protectedScenery!.length - (chapelCovered ? 1 : 0),
+          );
+          expect(plan.theme.protectedScenery![0]!.height).toBe(plan.theme.scene.height);
           for (const region of plan.theme.protectedScenery ?? []) {
             const x = plan.offset.x + region.x * plan.scale;
             const y = plan.offset.y + region.y * plan.scale;
@@ -207,12 +213,9 @@ describe("planWallFit (D110)", () => {
       "festive-lights": 1.073,
       "winter-sea": 1.14,
     };
-    it("the logo is in the middle of the board, over its photos, or beside its star (user requests)", () => {
+    it("the logo is in the middle of the board, or beside its star (a user request)", () => {
       /** Where the logo's middle may be, as a share of the screen's width. */
       const PLACE: Record<string, [number, number]> = {
-        // Over the middle of the photos (D142): the cross (and the chapel) take the right side.
-        "peace-wall": [0.41, 0.418],
-        "snowy-chapel": [0.342, 0.35],
         // Beside the star of peace, which is itself left of the middle.
         "star-of-peace": [0.5, 0.52],
         // Under the star of Bethlehem, like its light: it stays with the star.
@@ -226,13 +229,20 @@ describe("planWallFit (D110)", () => {
           const [low, high] = PLACE[theme.id] ?? [0.495, 0.505];
           expect(at, theme.id).toBeGreaterThanOrEqual(low);
           expect(at, theme.id).toBeLessThanOrEqual(high);
-          if (theme.id === "peace-wall" || theme.id === "snowy-chapel") {
-            // …and that is where the photos hang: within 2 px of their middle.
-            const xs = plan.layout.slots.map((p) => plan.offset.x + p.x * plan.scale);
-            const middle = (xs[0]! + xs.at(-1)!) / 2;
-            expect(Math.abs(at * 3096 - middle), theme.id).toBeLessThanOrEqual(2);
-          }
         }
+      }
+    });
+
+    it("the snowy chapel's photos hang in the middle of the board (D143, a user decision)", () => {
+      for (const options of [{}, { minSlots: 4 }]) {
+        const plan = planWallFit(
+          getWallTheme("snowy-chapel"),
+          { width: 3096, height: 1290 },
+          options,
+        )!;
+        expect(plan.slotIndexes).toHaveLength(5);
+        const xs = plan.layout.slots.map((p) => plan.offset.x + p.x * plan.scale);
+        expect(Math.abs((xs[0]! + xs.at(-1)!) / 2 - 1548)).toBeLessThanOrEqual(20);
       }
     });
 

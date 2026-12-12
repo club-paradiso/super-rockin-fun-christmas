@@ -271,10 +271,10 @@ looks:measure`). `/looks` is the comparison
   full-height board cut that keeps the cross and hangs as many photos as the theme (`BOARD_CUTS`),
   the four 32:9 themes a board look with the logo in the middle of what a board shows
   (`LED_LOOKS`; a user request the same day: the logo in the middle where it sits well, so it is
-  there on four boards, over the middle of the photos on 평화의 벽 and 눈 덮인 예배당 (D142,
-  2026-12-12, a user report: the photos looked pushed to the left, because the cross takes the
-  right side and the photos cannot move right), beside the star on 성탄의 별 and under the star
-  on 베들레헴; between two
+  there on six boards (confirmed 2026-12-12 over D142's place above the photos), beside the
+  star on 성탄의 별 and under the star on 베들레헴; on 눈 덮인 예배당's board the photos hang in the
+  middle too and may cover the chapel, never the cross: `uncover` in `BOARD_CUTS`, D143, a user
+  decision; between two
   plans of equal score the planner takes the one with the logo nearer the middle), and a plan that
   fills the screen with four photos or more beats one with more photos and bands
   (`WALL_FIT.fullBleedMinSlots`). A new theme, slot or logo place keeps

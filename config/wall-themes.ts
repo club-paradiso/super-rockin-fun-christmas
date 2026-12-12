@@ -96,7 +96,7 @@ const BASE_THEMES: readonly WallTheme[] = [
   {
     id: "snowy-chapel",
     name: "눈 덮인 예배당 · 기억의 빨랫줄",
-    note: "눈 내린 숲과 작은 예배당. 예배당은 사진에 가리지 않아요",
+    note: "눈 내린 숲과 작은 예배당. LED 보드에서는 사진이 가운데에 걸려 예배당 앞을 지나가요",
     source: `${FIGMA} · S01 (354:20)`,
     status: "current",
     background: "/wall/themes/snowy-chapel.jpg",
@@ -370,17 +370,18 @@ const BOARD_CUTS: Record<
     /** The board's own strip box and what no photo may cover there, in board px (D138). */
     strip?: WallTheme["scene"]["strip"];
     keepClear?: WallTheme["keepClear"];
+    /** Protected regions of the theme that photos may cover on the board (D143). */
+    uncover?: readonly number[];
   }
 > = {
   "peace-wall": {
     top: 150,
     left: 778,
     wideMax: 400,
-    // Over the middle of the photos (D142, 2026-12-12): the cross takes the board's right side, so
-    // the five places run from its left edge to the cross (middle 1280) and a logo in the middle
-    // of the board (1548, 2026-12-05) made the photos look pushed to the left. The same sunlit
-    // plaster above the rope.
-    wordmarkX: 1280,
+    // The middle of the board (2026-12-05, a user request: the logo in the middle where it sits
+    // well, confirmed 2026-12-12 over D142's place above the photos): the same sunlit plaster
+    // above the rope.
+    wordmarkX: 1548,
     slots: [
       { x: 1118, tilt: -0.9 },
       { x: 1579, tilt: 0.6 },
@@ -394,17 +395,22 @@ const BOARD_CUTS: Record<
     left: 778,
     wideMax: 340,
     // The board shows 100 px more of the garland above: the theme's own point (the sky over the
-    // chapel) is behind its branches there. The clear sky between the two garlands instead, over
-    // the middle of the photos (D142: places 300…1840, middle 1070; the chapel and the cross
-    // take the right side, 1548 made the photos look pushed to the left).
-    wordmarkX: 1070,
+    // chapel) is behind its branches there. The clear sky between the two garlands instead, in the
+    // middle of the board (2026-12-12, a user decision over D142).
+    wordmarkX: 1548,
     wordmarkY: 160,
+    // The photos hang in the middle of the board (D143, 2026-12-12, a user decision: "예배당을
+    // 가려도 되니까"): the five places keep their spacing and moved right by 464 board px (their middle is 13 px left
+    // of the board's, which keeps the last one's full swing 5 px short of the cross), so the
+    // chapel and its small cross may be behind the photos (`uncover`: the theme's second protected
+    // region). The wooden cross (the first) stays clear at full swing.
+    uncover: [1],
     slots: [
-      { x: 1069, tilt: -0.8 },
-      { x: 1450, tilt: 0.7 },
-      { x: 1832, tilt: -0.5 },
-      { x: 2213, tilt: 0.6 },
-      { x: 2595, tilt: -0.6 },
+      { x: 1529, tilt: -0.8 },
+      { x: 1910, tilt: 0.7 },
+      { x: 2292, tilt: -0.5 },
+      { x: 2673, tilt: 0.6 },
+      { x: 3055, tilt: -0.6 },
     ],
   },
   "star-of-peace": {
