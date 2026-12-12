@@ -2895,33 +2895,3 @@ Chromium screenshots of all eight themes at 3096 × 1290, 1548 × 645, 3840 × 1
 with 0 to 10 photos, before and after. Simulated at the venue's pace on the board's real places
 (20 minutes, strips): with 4 photos 0.77 → 4 on the wall and empty 80 % → 0 % of the time; with
 10, 1.9 → 8 and 63 % → 0 %; with 150, 8 → 8. Not measured: the LED, the venue's PC, Millumin.
-
-## D145 · Four places and larger strips on the board for 평화의 벽 and 눈 덮인 예배당 (2026-12-12)
-
-User: "아직도 좀 작지 않나", then, offered the ways (no pairs, strips over the sill, a place
-fewer, narrower gaps): "제일 나은 방법으로 판단해줘".
-
-On the 3096 × 1290 board the two pictures had five places between the left edge and the cross,
-and a pair of strips filled each place (190 and 160 px wide). There was room under the strips,
-but not beside them. Chosen: one place fewer on those two board cuts.
-
-- 평화의 벽: four places from 482 to 2163 board px (560 apart), strip 225 × 675 (was 190 × 570),
-  `wideMax` 472. The last place's full swing stays 5 px short of the cross; the strips end above
-  the ledge.
-- 눈 덮인 예배당: four places from 806 to 2246 (480 apart, middle 22 px left of the board's, D143),
-  strip 212 × 636 (was 160 × 480), `wideMax` 445; the strips end above the lanterns.
-- Each place still takes a pair of strips, so the wall still hangs up to eight photos
-  (`WALL_CONFIG.maxPhotos`); with fewer than eight it is one photo fewer at a time on those two.
-- Not chosen: no pairs (fewer photos at once), strips over the sill (covers what the picture is
-  about), narrower gaps (the user asked for wider ones, D139 to D141). 성탄의 별 and 베들레헴 keep
-  four places: "3자리로 줄이지 말고" (D138).
-- The planner: with four places on the board and five in the theme's 3:1 picture, "the most
-  photos within reach" (D123) took the 3:1 picture with wide bands on a screen a little off
-  2.4:1 (coverage 0.71 at 2.3:1, 0.73 on a 21:9 monitor). `WALL_FIT.nearFullCoverage` (0.95): a
-  plan of four photos or more that covers that much of the screen is not beaten by one with more
-  photos and real bands. Measured on 13 screen shapes × 8 themes: only those two themes on
-  screens near 2.4:1 change (to the board cut, coverage ≥ 0.958, photos larger).
-
-Tests: `tests/unit/wall-themes.test.ts`, `tests/unit/wall-fit.test.ts` (four places or more on every
-board, the snowy photos in the middle, a 2.3 to 2.5 screen without a wide band, the near-full
-rule). Not measured: the LED, the venue's PC, Millumin.

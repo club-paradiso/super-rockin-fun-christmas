@@ -286,11 +286,7 @@ describe("a theme cut for the screen's shape (D91)", () => {
   /** 32:9 pictures whose logo is elsewhere on a board, in its middle (same picture). */
   const TAG = ["sunset-window", "pastel-coast", "festive-lights", "winter-sea"];
   /** Board cuts with a strip of their own, larger than the theme's (D138). */
-  const LARGER_ON_BOARD = ["star-of-peace", "bethlehem", "peace-wall", "snowy-chapel"];
-  /** Board cuts that hang one place fewer than the theme's picture, for larger strips (D145). */
-  const FOUR_ON_BOARD = ["peace-wall", "snowy-chapel"];
-  const boardPlaces = (id: string) =>
-    FOUR_ON_BOARD.includes(id) ? 4 : getWallTheme(id).scene.slots.length;
+  const LARGER_ON_BOARD = ["star-of-peace", "bethlehem"];
 
   it("the four 3:1 themes have a board cut; the four 32:9 themes a board look of the same picture", () => {
     for (const t of WALL_THEMES) {
@@ -311,12 +307,11 @@ describe("a theme cut for the screen's shape (D91)", () => {
     }
   });
 
-  it("a board cut hangs four places or more (as many as the theme, or four where D145 enlarged the strips), and keeps its cross", () => {
+  it("a board cut hangs as many photos as the theme's own picture, and keeps its cross", () => {
     for (const id of S) {
       const t = getWallTheme(id);
       const cut = board(id)!;
-      expect(cut.scene.slots, id).toHaveLength(boardPlaces(id));
-      expect(cut.scene.slots.length, id).toBeGreaterThanOrEqual(4);
+      expect(cut.scene.slots, id).toHaveLength(t.scene.slots.length);
       // The snowy chapel's board lets the photos cover the chapel (D143, a user decision: they
       // hang in the middle of the board); never the cross.
       expect(cut.protectedScenery?.length, id).toBe(
@@ -397,7 +392,7 @@ describe("a theme cut for the screen's shape (D91)", () => {
     for (const id of S) {
       const base = getWallTheme(id);
       const cut = board(id)!;
-      expect(cut.scene.slots.length, id).toBe(boardPlaces(id));
+      expect(cut.scene.slots.length, id).toBe(base.scene.slots.length);
       expect(cut.scene.strip.height / cut.scene.height, id).toBeGreaterThanOrEqual(0.4);
       // Larger on the board for every format, not only for strips.
       const frame = { width: 1200, height: 1459 };
@@ -408,8 +403,6 @@ describe("a theme cut for the screen's shape (D91)", () => {
     expect(LARGER_ON_BOARD.map((id) => board(id)!.scene.strip)).toEqual([
       { width: 190, height: 570, drop: 16, pairGap: 40 },
       { width: 174, height: 522, drop: 16 },
-      { width: 225, height: 675, drop: 20 },
-      { width: 212, height: 636, drop: 20 },
     ]);
     // D140: 성탄의 별 pays for the room between its places with the widest photo, not the strip.
     expect(board("star-of-peace")!.wideMax).toBe(420);
