@@ -472,7 +472,7 @@ describe("a theme cut for the screen's shape (D91)", () => {
     expect(cut.scene.line.y0).toBeCloseTo(k * (t.scene.line.y0 + top - boardTop / k), 6);
   });
 
-  // D147, D148: a moving part of a picture is part of the picture: inside it on every cut, the loop's
+  // D148, D149: a moving part of a picture is part of the picture: inside it on every cut, the loop's
   // own shape (never stretched), its files present, silent, and only where the script cut it.
   it("a picture's loop lies inside it, in its own shape, on every cut", async () => {
     const withLoop = WALL_THEMES.filter((t) => t.loop);
@@ -484,7 +484,7 @@ describe("a theme cut for the screen's shape (D91)", () => {
       ).exec(script);
       expect(m, t.id).not.toBeNull();
       const [, cx, cy, cw, ch] = m!.map(Number);
-      // A loop made from the picture itself (kind "ripple", D148) is cut from the canvas at the
+      // A loop made from the picture itself (kind "ripple", D149) is cut from the canvas at the
       // box's own place and size, so it lines up with the still picture to the pixel.
       const ripple = new RegExp(`id: "${t.id}",\\s*kind: "ripple"`).test(script);
       if (ripple) {

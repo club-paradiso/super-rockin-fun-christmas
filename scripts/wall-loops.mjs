@@ -1,4 +1,4 @@
-// Moving parts of a wall picture (D147): a short silent loop laid over part of a theme's still
+// Moving parts of a wall picture (D148): a short silent loop laid over part of a theme's still
 // picture. Run by hand when a source changes:
 //
 //   node scripts/wall-loops.mjs <source video>   a loop cut from a video (kind "video")

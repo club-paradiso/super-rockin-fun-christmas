@@ -2896,7 +2896,7 @@ with 0 to 10 photos, before and after. Simulated at the venue's pace on the boar
 (20 minutes, strips): with 4 photos 0.77 → 4 on the wall and empty 80 % → 0 % of the time; with
 10, 1.9 → 8 and 63 % → 0 %; with 150, 8 → 8. Not measured: the LED, the venue's PC, Millumin.
 
-## D146 · 폭포 창 예배당: a wall background from the user's own photograph (2026-12-12)
+## D147 · 폭포 창 예배당: a wall background from the user's own photograph (2026-12-12)
 
 The user sent a photograph of a sanctuary (three tall windows onto a stone-wall waterfall, a white
 cross in the middle one, pews in front; 1672 × 941, 16:9) and asked for a The Wall of Peacemakers
@@ -2927,9 +2927,9 @@ background from it, designed in Figma and put into the code.
 
 Not checked: the church LED, its PC, Millumin.
 
-## D147 · 폭포 창 예배당: the waterfall flows (2026-12-12)
+## D148 · 폭포 창 예배당: the waterfall flows (2026-12-12)
 
-The user asked for the waterfall in the sanctuary photograph (D146) to keep flowing. A GIF was
+The user asked for the waterfall in the sanctuary photograph (D147) to keep flowing. A GIF was
 ruled out (256 colours, tens of MB at the wall's size, no clean loop); a Higgsfield video could not
 be made here (2.8 credits against 35–80, upload host blocked); the user made the video in Gemini
 Omni Flash from the photograph and a prompt asking for a locked-off camera and only the water
@@ -2957,9 +2957,9 @@ moving (1280 × 720, 10 s, 24 fps).
 Not checked: whether the LED PC and Millumin play it smoothly, and how the softer water reads on
 the church LED. Those are a person's checks there.
 
-## D148 · 붉은 노을 · 크리스마스 해안창: the sea moves, made from the picture itself (2026-12-12)
+## D149 · 붉은 노을 · 크리스마스 해안창: the sea moves, made from the picture itself (2026-12-12)
 
-After the waterfall (D147) the user asked for the other backgrounds to move too. Two videos the
+After the waterfall (D148) the user asked for the other backgrounds to move too. Two videos the
 user made in Gemini were pretty but not made from the wall's pictures: neither lined up with any
 of them (best alignment error 1853 and 2519, against 75 for the waterfall), so neither could be
 laid over a still. The user then asked: "너가 직접 수정하는거는 안되나" and, shown a preview, "ㄱㄱ".
@@ -2983,7 +2983,7 @@ laid over a still. The user then asked: "너가 직접 수정하는거는 안되
   written into the file.
 - The loop is drawn at the canvas's 1x (2280 px wide), where the still has a 2× picture for large
   screens: on a 4K screen the moving sea may look a little softer than the still around it.
-- The same as D147 otherwise: not in low-spec mode or with reduced motion, no sound, the still
+- The same as D148 otherwise: not in low-spec mode or with reduced motion, no sound, the still
   picture is the wall when the loop does not play.
 
 Not checked: Safari, the church LED and its PC, Millumin, and whether the motion reads as calm sea

@@ -148,7 +148,7 @@ export interface WallTheme {
   /** Ambient animation of the whole scene. None: a still picture is the design. */
   motion: "none";
   /**
-   * A moving part of the picture (D147): a short silent loop laid over the still picture in the
+   * A moving part of the picture (D148): a short silent loop laid over the still picture in the
    * box `x`, `y`, `width`, `height` (scene px, the loop stretched to it, so the box has the loop's
    * own shape), shown through `mask` (white with alpha: where the loop shows; the rest, a cross
    * included, stays the still picture). The still picture under it is the same scene, so a loop

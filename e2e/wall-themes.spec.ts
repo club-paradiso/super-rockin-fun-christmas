@@ -989,7 +989,7 @@ test("an empty public wall says so on a paper note, on any background", async ({
   await page.context().close();
 });
 
-// D147: a picture with a moving part plays it over the same still picture, silent, in its box;
+// D148: a picture with a moving part plays it over the same still picture, silent, in its box;
 // low-spec mode and reduced motion show the still picture alone.
 test("the waterfall flows: the loop plays in its box, muted; never in low-spec or reduced motion", async ({
   browser,

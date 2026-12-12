@@ -233,7 +233,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     wordmark: { x: 1920, y: 914, size: 44, tone: "carved", form: "line", color: "#3a1e0e" },
     emptyTextY: 620,
     motion: "none",
-    // The sea moves (D148): its own pixels, displaced in a 6 s loop by scripts/wall-loops.mjs
+    // The sea moves (D149): its own pixels, displaced in a 6 s loop by scripts/wall-loops.mjs
     // (no video model, nothing invented). From just under the horizon to the stones, between the
     // candles and the lanterns; the flowers at both ends stay still (holes in the mask).
     loop: {
@@ -381,7 +381,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     // The logo (one-line form) on the glass above the rope, over the pale trees in the top panes,
     // like lettering on a sanctuary window; ink taken from the dark stone of the waterfall wall.
     wordmark: { x: 1920, y: 26, size: 40, tone: "label", form: "line" },
-    // The waterfall flows (D147): the middle window of a Gemini Omni Flash loop made from the same
+    // The waterfall flows (D148): the middle window of a Gemini Omni Flash loop made from the same
     // photograph (scripts/wall-loops.mjs: crop 394, 156, 490 × 334 of 1280 × 720, i.e. the
     // photograph's x 514.7, y 203.8, 640 × 436.5, scaled by 3840 / 1672 and cut 413 from the top).
     loop: {

@@ -429,7 +429,7 @@ body {
 }
 /* The rope photographs were lit for daylight (D119); on a dusk or night picture they take less
    of that light, so the rope sits in the scene instead of glowing on it. */
-/* A moving part of the picture (D147): the loop fills its box exactly (the box has its shape) and
+/* A moving part of the picture (D148): the loop fills its box exactly (the box has its shape) and
    shows only through its mask, so its edges and the cross stay the still picture. */
 .wall-loop {
   object-fit: fill;

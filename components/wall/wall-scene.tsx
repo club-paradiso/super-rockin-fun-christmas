@@ -36,7 +36,7 @@ export function WallScene({
   hiDpi = false,
   still = false,
 }: {
-  /** The screen asks for less motion: the picture's loop (D147) is not played. */
+  /** The screen asks for less motion: the picture's loop (D148) is not played. */
   still?: boolean;
   theme: WallTheme;
   /** The logo's box in scene px (`WallFitPlan.mark`); none without one. */
@@ -114,7 +114,7 @@ export function WallScene({
         data-feather={feather ? `${feather.x ? "x" : ""}${feather.y ? "y" : ""}` : ""}
       />
       {theme.loop && !lite && !still && (
-        // A moving part of the picture (D147), over the same still picture: until it plays, or if
+        // A moving part of the picture (D148), over the same still picture: until it plays, or if
         // it never does, the still shows through. Muted and inline, so every browser autoplays it.
         <video
           key={`${theme.id}-loop`}
