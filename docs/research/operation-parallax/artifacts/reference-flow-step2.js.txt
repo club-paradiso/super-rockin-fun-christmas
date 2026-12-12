@@ -1,0 +1,137 @@
+const fs = require("fs");
+module.exports = async (page, dump, click) => {
+  const state = () =>
+    page.evaluate(() => ({
+      t: Math.round(performance.now()),
+      text: document.body.innerText.replace(/\s+/g, " ").slice(0, 160),
+      vid: [...document.querySelectorAll("video")].map((v) => getComputedStyle(v).transform),
+      imgs: document.querySelectorAll("img").length,
+      cvs: [...document.querySelectorAll("canvas")].map((c) => c.width + "x" + c.height),
+      blobs: [...document.querySelectorAll("img")].filter((i) => i.src.startsWith("blob:")).length,
+      data: [...document.querySelectorAll("img")].filter((i) => i.src.startsWith("data:")).length,
+    }));
+  await click(/^1\.5x$/);
+  await page.waitForTimeout(400);
+  await dump("04-zoom15");
+  await click(/^1\.5x$/);
+  await page.waitForTimeout(300);
+  console.log("zoom-off", JSON.stringify(await state()));
+  await click(/^3s$/);
+  await click(/flash/i);
+  await page.waitForTimeout(300);
+  await dump("05-settings");
+  // hook canvas export + flash watchers
+  await page.evaluate(() => {
+    window.__ex = [];
+    const tb = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (cb, type, q) {
+      const t0 = performance.now();
+      const c = this;
+      return tb.call(
+        this,
+        (b) => {
+          window.__ex.push({
+            k: "toBlob",
+            w: c.width,
+            h: c.height,
+            type,
+            q,
+            size: b && b.size,
+            ms: performance.now() - t0,
+            at: Math.round(t0),
+          });
+          cb(b);
+        },
+        type,
+        q,
+      );
+    };
+    const td = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (type, q) {
+      const t0 = performance.now();
+      const r = td.call(this, type, q);
+      window.__ex.push({
+        k: "toDataURL",
+        w: this.width,
+        h: this.height,
+        type,
+        q,
+        size: r.length,
+        ms: performance.now() - t0,
+        at: Math.round(t0),
+      });
+      return r;
+    };
+    const di = CanvasRenderingContext2D.prototype.drawImage;
+    window.__di = [];
+    CanvasRenderingContext2D.prototype.drawImage = function (...a) {
+      if (window.__di.length < 400)
+        window.__di.push({
+          src: a[0].tagName || a[0].constructor.name,
+          sw: a[0].videoWidth || a[0].naturalWidth || a[0].width,
+          sh: a[0].videoHeight || a[0].naturalHeight || a[0].height,
+          args: a.slice(1).map((n) => Math.round(n * 10) / 10),
+          cw: this.canvas.width,
+          ch: this.canvas.height,
+          filter: this.filter,
+          at: Math.round(performance.now()),
+        });
+      return di.apply(this, a);
+    };
+    window.__lt = [];
+    try {
+      new PerformanceObserver((l) =>
+        l
+          .getEntries()
+          .forEach((e) => window.__lt.push([Math.round(e.startTime), Math.round(e.duration)])),
+      ).observe({ type: "longtask", buffered: true });
+    } catch {}
+    const cu = URL.createObjectURL,
+      ru = URL.revokeObjectURL;
+    window.__urls = { made: 0, revoked: 0 };
+    URL.createObjectURL = (b) => {
+      window.__urls.made++;
+      return cu.call(URL, b);
+    };
+    URL.revokeObjectURL = (u) => {
+      window.__urls.revoked++;
+      return ru.call(URL, u);
+    };
+  });
+  await click(/start shooting/i);
+  const tStart = Date.now();
+  let last = "";
+  for (let i = 0; i < 220; i++) {
+    await page.waitForTimeout(250);
+    const s = await state();
+    const key = s.text + s.imgs;
+    if (key !== last) {
+      console.log("shoot", Date.now() - tStart, JSON.stringify(s));
+      last = key;
+      if (/shoot now ↺|^(?!.*look here)/.test(s.text) && !/ [1-4] shoot/.test(s.text))
+        await page.screenshot({
+          path: `shots/06-shoot-${String(Date.now() - tStart).padStart(5, "0")}.png`,
+        });
+    }
+    if (!/look here/i.test(s.text) && Date.now() - tStart > 8000) break;
+  }
+  await page.waitForTimeout(1500);
+  await dump("07-after-shoot");
+  console.log(
+    "exports",
+    JSON.stringify(
+      await page.evaluate(() => ({
+        ex: window.__ex,
+        urls: window.__urls,
+        lt: window.__lt,
+        di: window.__di.slice(0, 12),
+        din: window.__di.length,
+      })),
+    ),
+  );
+  fs.writeFileSync(
+    "html-select.txt",
+    await page.evaluate(() => document.querySelector("main").innerText),
+  );
+  if (process.env.STEP3) await require("./reference-flow-step3.js")(page, dump, click, state);
+};
