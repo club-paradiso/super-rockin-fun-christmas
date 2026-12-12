@@ -13,6 +13,9 @@
 // gets a small gain. Only the middle window is kept (`crop`, in video pixels), as a 9 s loop whose
 // last second dissolves into its first. The mask keeps the cross of the still picture (the
 // video's own cross is never shown) and fades the edges into the still.
+// The second take of the same prompt replaced the first (e05d97bb…) the same day: aligned and
+// still just as well, its water about 12 % livelier and even over the 10 s, where the first take
+// slowed by about a tenth from start to end (a visible beat on a 9 s loop).
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -23,10 +26,10 @@ import sharp from "sharp";
 const LOOPS = [
   {
     id: "waterfall-sanctuary",
-    sha256: "e05d97bb84ba880aaf71b77a5bfc9f38f18c0dbea5dc4c8aa950dd2e869fa16e",
+    sha256: "157a47e96b02a16bce0bd65dcd0d6b321c67b3bc3ac3991317ebfac0921b1a04",
     // Keep equal to `loop` of the theme in config/wall-themes.ts (which places it in the picture).
     crop: { x: 394, y: 156, width: 490, height: 334 },
-    gain: [1.031, 1.024, 1.025],
+    gain: [1.028, 1.024, 1.023],
     seconds: 10,
     dissolve: 1,
     // In crop pixels: the cross's two bars, measured in the photograph (vertical x 823–846,

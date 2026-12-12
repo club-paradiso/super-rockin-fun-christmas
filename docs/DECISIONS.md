@@ -2854,6 +2854,9 @@ be made here (2.8 credits against 35–80, upload host blocked); the user made t
 Omni Flash from the photograph and a prompt asking for a locked-off camera and only the water
 moving (1280 × 720, 10 s, 24 fps).
 
+- **Second take used** (the same day): the same prompt run again lined up and held still just as
+  well; its water is about 12 % livelier and even over the 10 s, where the first take slowed by a
+  tenth from start to end, a beat on a 9 s loop. The script now reads the second take.
 - **Checked before use**: the video's first frame lines up with the photograph with no shift
   (measured at 320 px), and its last frame with its first (no camera drift). It is about 3 levels
   darker; `scripts/wall-loops.mjs` gives it a small gain.
