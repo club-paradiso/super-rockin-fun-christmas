@@ -134,6 +134,14 @@ describe("planWallFit (D110)", () => {
     });
   }
 
+  /** The cross on each board picture, top of the post to its foot (board px, measured 2026-12-12). */
+  const BOARD_CROSS: Record<string, [number, number]> = {
+    "peace-wall": [180, 1040],
+    "snowy-chapel": [190, 1100],
+    "star-of-peace": [330, 1100],
+    bethlehem: [240, 1110],
+  };
+
   it("keeps every cross visible at all tested screen sizes, including photos=4 and lite", () => {
     for (const id of ["peace-wall", "snowy-chapel", "star-of-peace", "bethlehem"]) {
       const theme = getWallTheme(id);
@@ -146,7 +154,15 @@ describe("planWallFit (D110)", () => {
           expect(plan.theme.protectedScenery?.length).toBe(
             theme.protectedScenery!.length - (chapelCovered ? 1 : 0),
           );
-          expect(plan.theme.protectedScenery![0]!.height).toBe(plan.theme.scene.height);
+          // The cross column: the whole height of the theme's own picture; on the board, the
+          // cross from its top to its foot (2026-12-12, `crossSpan`), never shorter than the
+          // cross as measured in the board picture.
+          const cross = plan.theme.protectedScenery![0]!;
+          if (plan.theme.scene.width === 3096) {
+            const [top, foot] = BOARD_CROSS[id]!;
+            expect(cross.y).toBeLessThanOrEqual(top);
+            expect(cross.y + cross.height).toBeGreaterThanOrEqual(foot);
+          } else expect(cross.height).toBe(plan.theme.scene.height);
           for (const region of plan.theme.protectedScenery ?? []) {
             const x = plan.offset.x + region.x * plan.scale;
             const y = plan.offset.y + region.y * plan.scale;
@@ -242,12 +258,14 @@ describe("planWallFit (D110)", () => {
           { width: 3096, height: 1290 },
           options,
         )!;
-        expect(plan.slotIndexes).toHaveLength(5);
+        // Four places since D145 (larger strips; a pair in each keeps the wall's eight).
+        expect(plan.slotIndexes).toHaveLength(4);
         const xs = plan.layout.slots.map((p) => plan.offset.x + p.x * plan.scale);
-        expect(Math.abs((xs[0]! + xs.at(-1)!) / 2 - 1548)).toBeLessThanOrEqual(20);
+        expect(Math.abs((xs[0]! + xs.at(-1)!) / 2 - 1548)).toBeLessThanOrEqual(25);
       }
     });
 
+    const FOUR_ON_BOARD = ["peace-wall", "snowy-chapel"];
     const BOARDS = [
       [3096, 1290],
       [1548, 645],
@@ -261,7 +279,11 @@ describe("planWallFit (D110)", () => {
             const plan = planWallFit(theme, { width, height }, options)!;
             expect(plan.coverage).toBeCloseTo(1, 3);
             expect(plan.bands).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
-            const own = options.lite ? theme.liteSlots.length : theme.scene.slots.length;
+            // The board cut's own places: four on 평화의 벽 and 눈 덮인 예배당 since D145 (larger
+            // strips, one fewer place), never fewer than four.
+            const own = options.lite
+              ? theme.liteSlots.length
+              : Math.min(theme.scene.slots.length, FOUR_ON_BOARD.includes(theme.id) ? 4 : Infinity);
             expect(plan.slotIndexes.length).toBe(own);
             expect(plan.slotIndexes.length).toBeGreaterThanOrEqual(4);
             // Photos at least as large as before (the scale is per 3096 px of screen width).
@@ -292,7 +314,41 @@ describe("planWallFit (D110)", () => {
       for (const theme of WALL_THEMES) {
         const tv = fitChoices(theme, { width: 1920, height: 1080 })!;
         // No picture fills a 16:9 screen with four photos, so nothing changes there.
-        expect([...tv.bleed.keys()].filter((n) => n >= WALL_FIT.fullBleedMinSlots)).toEqual([]);
+        expect(
+          [...tv.bleed.keys()].filter((n) => n >= WALL_FIT.fullBleedMinSlots),
+          theme.id,
+        ).toEqual([]);
+      }
+    });
+
+    it("a window a little wider than the board (browser bars, a taskbar) is still edge to edge", () => {
+      // 2026-12-12: the venue LED showed bands; a browser window that is not fullscreen is
+      // shorter than the board. From 2.4:1 to 2.8:1 every theme fills the screen with four photos
+      // or more, the logo and every cross on screen.
+      for (const theme of WALL_THEMES) {
+        for (const aspect of [2.4, 2.45, 2.5, 2.58, 2.65, 2.75, 2.8]) {
+          for (const width of [3096, 1920]) {
+            const screen = { width, height: Math.round(width / aspect) };
+            for (const options of [{}, { minSlots: 4 }]) {
+              const plan = planWallFit(theme, screen, options)!;
+              const label = `${theme.id} ${screen.width}x${screen.height}`;
+              expect(plan.coverage, label).toBeCloseTo(1, 3);
+              expect(plan.slotIndexes.length, label).toBeGreaterThanOrEqual(4);
+              const mark = plan.mark!;
+              expect(plan.offset.x + mark.x * plan.scale, label).toBeGreaterThanOrEqual(-EPS);
+              expect(plan.offset.y + mark.y * plan.scale, label).toBeGreaterThanOrEqual(-EPS);
+              for (const r of plan.theme.protectedScenery ?? []) {
+                expect(plan.offset.y + r.y * plan.scale, label).toBeGreaterThanOrEqual(-EPS);
+                expect(plan.offset.y + (r.y + r.height) * plan.scale, label).toBeLessThanOrEqual(
+                  screen.height + EPS,
+                );
+                expect(plan.offset.x + (r.x + r.width) * plan.scale, label).toBeLessThanOrEqual(
+                  screen.width + EPS,
+                );
+              }
+            }
+          }
+        }
       }
     });
   });
