@@ -2526,6 +2526,87 @@ in Chromium: the QR on the screen is photographed and decoded, and the bytes dow
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
 
+## D144 · Larger four-cut strips on the board for the four seaside themes (2026-12-12)
+
+User request: "네컷사진들이 너무 작게 나온건 아닌지 봐줘. 가능하면 좀 더 커지면 좋을텐데".
+
+Every four-cut frame on the wall (film 4컷, 밈 4컷, 필름 35mm, 필름 3컷, 체크 2컷) hangs as a
+1:3 strip; at the venue (348 public photos) two strips share a place whenever there are enough
+photos, so a pair's width (`wideMax`) caps a strip as much as the room under the line does.
+Measured on the 3096 × 1290 board, per theme: what is under the strips, and what is between the
+places.
+
+- 노을 창가, 파스텔 해안, 장식 조명, 겨울 바다 (board looks of the 32:9 pictures, scale 1.194):
+  the strips stopped at the rocks, 40 to 150 picture px above the sill, and the places are 560 to
+  660 px apart. `LED_LOOKS` gets its own `strip` and `wideMax`: 노을 창가 188 × 564 (the logo is
+  carved in the sill under the two middle photos; the test keeps the photo at full swing clear
+  of it), 파스텔 해안 196 × 588 and wideMax 412, 장식 조명 172 × 516, 겨울 바다 218 × 654 and
+  wideMax 458. On the board: strips (and pairs) 215 → 225, 215 → 234, 191 → 205, 221 → 260 px
+  wide; the widest photo grows with `wideMax` on 파스텔 해안 and 겨울 바다. Neighbours keep at
+  least 140 picture px.
+- The same looks are what a 32:9 screen takes for 장식 조명 and 겨울 바다 (they won there before,
+  logo nearer the middle), so those two hang larger there too; a 16:9 screen gets the larger
+  strips on those two with a little more band (coverage 0.82 → 0.81, 0.77 → 0.74).
+- 평화의 벽, 눈 덮인 예배당, 성탄의 별, 베들레헴 (board cuts): not changed. There is room under
+  the strips on the first three, but a pair is as wide as the place allows (190, 160, 190): a
+  taller strip would only grow when it hangs alone, and a pair can grow only by taking the room
+  between places that D139 to D141 gave on request, or by a place fewer. 베들레헴 is held by the
+  village (`keepClear`). Those are the user's decisions.
+
+Tests: `tests/unit/wall-themes.test.ts` (a board look keeps its picture and places, its strip
+larger and 1:3, every existing rule on every look: inside the picture, 40 px above the bottom,
+neighbours 30 px apart, the logo clear), `tests/unit/wall-fit.test.ts`. Not measured: the LED,
+the venue's PC, Millumin.
+
+## D143 · 눈 덮인 예배당 on the board: the photos in the middle, over the chapel (2026-12-12)
+
+Replaces D142 the same day. The user, on D142 (logo over the photos): "ㄴㄴ 예배당을 가려도
+되니까 로고는 가운데에다가 해줘". So the logo is back in the middle of the board on 평화의 벽 and
+눈 덮인 예배당 (1548), and on 눈 덮인 예배당 the photos move to it instead.
+
+- 눈 덮인 예배당, board cut: the five places keep their spacing (381 px) and size (strip
+  200 × 600, widest 340) and move right by 464 board px (1069…2595 → 1529…3055 in the theme's
+  picture; 300…1840 → 764…2304 on the board). Their middle is 13 px left of the board's: the
+  last place's full swing ends 5 px short of the wooden cross, as on the other boards.
+- `Recut.uncover` (indexes of the theme's `protectedScenery`): regions the photos may cover in
+  one cut. 눈 덮인 예배당's board uncovers the chapel's small cross region (index 1); the wooden
+  cross (index 0) is never uncovered. The theme's own 32:9 picture is unchanged and still keeps
+  the chapel clear.
+- 평화의 벽 and 성탄의 별 keep their places: the cross is the only thing on their right and the
+  user did not allow covering it, so their photos still lean left (268 and 290 px).
+
+Tests: `tests/unit/wall-fit.test.ts` (the snowy chapel's photos within 20 px of the middle; every
+cross still whole on every screen), `tests/unit/wall-themes.test.ts`. Not measured: the LED, the
+venue's PC, Millumin.
+
+## D142 · 평화의 벽 and 눈 덮인 예배당 on the board: the logo over the photos (2026-12-12)
+
+Replaced the same day by D143 (the logo stays in the middle). Kept for the measurements.
+
+User report: on the media wall the photos sit too far to the left and look smaller. Asked which
+trade to make, the user left it to Claude ("뭐가 나아").
+
+Measured on the production public wall (Chromium, 3096 × 1290, 성탄의 별 on screen) and with
+`planWallFit` for all eight themes: the four 32:9 themes and 베들레헴 are within 30 px of the
+middle. The three cross themes are not: the middle of the photos is 268 px (평화의 벽), 478 px
+(눈 덮인 예배당) and 290 px (성탄의 별) left of the middle of the board, while the logo sat in
+the middle (D134). The photos already run from the board's left edge to the cross (or the
+chapel), so they cannot move right. Centring them means smaller photos (about 20–25 %), a place
+fewer, or the cross cut; each undoes an earlier user decision.
+
+Taken: the logo goes over the middle of the photos on 평화의 벽 (`wordmarkX` 1548 → 1280) and 눈
+덮인 예배당 (1548 → 1070, y 160 kept, clear of the garland). Photos, places, sizes, picture,
+cut and cross are unchanged; the logo no longer marks a middle the photos are not at, so the
+photos and their logo read as one group beside the cross. 성탄의 별 keeps its logo beside the
+star: over the photos' middle (1257) it would sit on the star.
+
+Size: at 3096 × 1290 no photo has got smaller since 2026-12-05 except the widest photo on 성탄의
+별 (440 → 420, D140) and 베들레헴 (410 → 400, D139), both bought for the room between photos the
+user asked for. Left as they are.
+
+Tests: `tests/unit/wall-fit.test.ts` (the logo within 2 px of the photos' middle on those two
+boards), `tests/unit/wall-themes.test.ts`. Not measured: the LED, the venue's PC, Millumin.
+
 ## D141 · 성탄의 별: two strips sharing a place hang 40 px apart (2026-12-06)
 
 After D140 the user was shown what was left for strips (a wider gap inside a pair, or a smaller
@@ -2814,3 +2895,33 @@ Chromium screenshots of all eight themes at 3096 × 1290, 1548 × 645, 3840 × 1
 with 0 to 10 photos, before and after. Simulated at the venue's pace on the board's real places
 (20 minutes, strips): with 4 photos 0.77 → 4 on the wall and empty 80 % → 0 % of the time; with
 10, 1.9 → 8 and 63 % → 0 %; with 150, 8 → 8. Not measured: the LED, the venue's PC, Millumin.
+
+## D145 · Four places and larger strips on the board for 평화의 벽 and 눈 덮인 예배당 (2026-12-12)
+
+User: "아직도 좀 작지 않나", then, offered the ways (no pairs, strips over the sill, a place
+fewer, narrower gaps): "제일 나은 방법으로 판단해줘".
+
+On the 3096 × 1290 board the two pictures had five places between the left edge and the cross,
+and a pair of strips filled each place (190 and 160 px wide). There was room under the strips,
+but not beside them. Chosen: one place fewer on those two board cuts.
+
+- 평화의 벽: four places from 482 to 2163 board px (560 apart), strip 225 × 675 (was 190 × 570),
+  `wideMax` 472. The last place's full swing stays 5 px short of the cross; the strips end above
+  the ledge.
+- 눈 덮인 예배당: four places from 806 to 2246 (480 apart, middle 22 px left of the board's, D143),
+  strip 212 × 636 (was 160 × 480), `wideMax` 445; the strips end above the lanterns.
+- Each place still takes a pair of strips, so the wall still hangs up to eight photos
+  (`WALL_CONFIG.maxPhotos`); with fewer than eight it is one photo fewer at a time on those two.
+- Not chosen: no pairs (fewer photos at once), strips over the sill (covers what the picture is
+  about), narrower gaps (the user asked for wider ones, D139 to D141). 성탄의 별 and 베들레헴 keep
+  four places: "3자리로 줄이지 말고" (D138).
+- The planner: with four places on the board and five in the theme's 3:1 picture, "the most
+  photos within reach" (D123) took the 3:1 picture with wide bands on a screen a little off
+  2.4:1 (coverage 0.71 at 2.3:1, 0.73 on a 21:9 monitor). `WALL_FIT.nearFullCoverage` (0.95): a
+  plan of four photos or more that covers that much of the screen is not beaten by one with more
+  photos and real bands. Measured on 13 screen shapes × 8 themes: only those two themes on
+  screens near 2.4:1 change (to the board cut, coverage ≥ 0.958, photos larger).
+
+Tests: `tests/unit/wall-themes.test.ts`, `tests/unit/wall-fit.test.ts` (four places or more on every
+board, the snowy photos in the middle, a 2.3 to 2.5 screen without a wide band, the near-full
+rule). Not measured: the LED, the venue's PC, Millumin.

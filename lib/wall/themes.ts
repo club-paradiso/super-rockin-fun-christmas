@@ -204,6 +204,12 @@ export interface Recut {
   strip?: WallSceneConfig["strip"];
   /** `keepClear` of this cut, in the cut's own pixels (measured in its picture). */
   keepClear?: readonly Rect[];
+  /**
+   * Indexes of the theme's `protectedScenery` that photos may cover in this cut (D143, a user
+   * decision: on the board the chapel may be behind the photos so they hang in the middle). A
+   * cross is never among them.
+   */
+  uncover?: readonly number[];
 }
 
 /**
@@ -242,14 +248,16 @@ export function recutTheme(theme: WallTheme, cut: Recut): WallThemeLook {
     },
     liteSlots,
     keepClear: cut.keepClear,
-    protectedScenery: theme.protectedScenery?.map((r) => {
-      const left = Math.max(0, x(r.x));
-      const right = Math.min(cut.width, x(r.x + r.width));
-      const fullHeight = r.y === 0 && r.height === theme.scene.height;
-      const top = fullHeight ? 0 : Math.max(0, y(r.y));
-      const bottom = fullHeight ? cut.height : Math.min(cut.height, y(r.y + r.height));
-      return { x: left, y: top, width: right - left, height: bottom - top };
-    }),
+    protectedScenery: theme.protectedScenery
+      ?.filter((_, i) => !cut.uncover?.includes(i))
+      .map((r) => {
+        const left = Math.max(0, x(r.x));
+        const right = Math.min(cut.width, x(r.x + r.width));
+        const fullHeight = r.y === 0 && r.height === theme.scene.height;
+        const top = fullHeight ? 0 : Math.max(0, y(r.y));
+        const bottom = fullHeight ? cut.height : Math.min(cut.height, y(r.y + r.height));
+        return { x: left, y: top, width: right - left, height: bottom - top };
+      }),
     rope: theme.rope && {
       ...theme.rope,
       x1: Math.max(0, x(theme.rope.x1)),

@@ -71,6 +71,13 @@ export const WALL_FIT = {
    * photos and bands does not beat it.
    */
   fullBleedMinSlots: 4,
+  /**
+   * …and the same for a screen the picture nearly fills (D145, 2026-12-12: a board a little off
+   * 2.4:1 leaves a hairline above and below the board cut): a plan of at least
+   * `fullBleedMinSlots` photos that covers this share of the screen is not beaten by one with
+   * more photos and real bands.
+   */
+  nearFullCoverage: 0.95,
 } as const;
 
 export interface FitScreen {
@@ -288,6 +295,16 @@ export function planWallFit(
     if (size < WALL_FIT.fullBleedMinSlots) break;
     const plan = bleed.get(size)!;
     if (plan.scale * leewayOf(plan) >= WALL_FIT.morePhotosMinScale * free.scale) return plan;
+  }
+  // Nearly a whole screen: the most photos that leave no more than a hairline.
+  for (const size of [...bySize.keys()].sort((a, b) => b - a)) {
+    if (size < WALL_FIT.fullBleedMinSlots) break;
+    const plan = bySize.get(size)!;
+    if (
+      plan.coverage >= WALL_FIT.nearFullCoverage &&
+      plan.scale * leewayOf(plan) >= WALL_FIT.morePhotosMinScale * free.scale
+    )
+      return plan;
   }
   // The most photos whose size stays within reach of the best plan's (the plan on screen gets
   // the same leeway as in the score, so a resize does not flip between two counts).
