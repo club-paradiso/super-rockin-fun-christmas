@@ -145,8 +145,25 @@ export interface WallTheme {
   } | null;
   /** Baseline of the "empty wall" line of text. */
   emptyTextY: number;
-  /** Ambient animation. None of the current themes animate: a still picture is the design. */
+  /** Ambient animation of the whole scene. None: a still picture is the design. */
   motion: "none";
+  /**
+   * A moving part of the picture (D143): a short silent loop laid over the still picture in the
+   * box `x`, `y`, `width`, `height` (scene px, the loop stretched to it, so the box has the loop's
+   * own shape), shown through `mask` (white with alpha: where the loop shows; the rest, a cross
+   * included, stays the still picture). The still picture under it is the same scene, so a loop
+   * that does not load, low-spec mode and reduced motion all show the picture as it is.
+   * `sources` in order of preference (MP4/H.264 first: Safari plays no other; WebM/VP9 for a
+   * Chromium without H.264). Never sound. Null or missing: no loop.
+   */
+  loop?: {
+    sources: readonly { src: string; type: string }[];
+    mask: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null;
   /**
    * The same picture cut for a screen of another shape (D91), e.g. a 2.4:1 board. The wall uses
    * whichever of the theme itself and these is closest to the screen's shape (`fitTheme`).
@@ -167,6 +184,7 @@ export type WallThemeLook = Pick<
   | "emptyTextY"
   | "protectedScenery"
   | "keepClear"
+  | "loop"
 >;
 
 /**
@@ -262,6 +280,14 @@ export function recutTheme(theme: WallTheme, cut: Recut): WallThemeLook {
       y: Math.round(cut.wordmarkY ?? y(theme.wordmark.y)),
     },
     emptyTextY: Math.round(y(theme.emptyTextY)),
+    // The loop is part of the picture: it moves and scales with it.
+    loop: theme.loop && {
+      ...theme.loop,
+      x: x(theme.loop.x),
+      y: y(theme.loop.y),
+      width: scale * theme.loop.width,
+      height: scale * theme.loop.height,
+    },
   };
 }
 

@@ -253,7 +253,13 @@ looks:measure`). `/looks` is the comparison
   apart, wordmark never behind a photo). The active theme comes from the feed
   (`activeThemeId`, a function of the staff setting and the clock). The old FOLLOW THE LIGHTS
   scene (`night-window`) was removed (D116): a stored id that no longer exists falls back to the
-  default theme. A theme may carry `variants`: the same
+  default theme. A picture may have a moving part (D143, 2026-12-12, a user request: the
+  sanctuary's waterfall flows): `theme.loop`, a short silent MP4 (then WebM) laid over the same
+  still picture in its box, shown through an alpha mask that keeps what must not move (the cross)
+  the still picture's; made only by `scripts/wall-loops.mjs` from a source checked by SHA-256
+  (kept outside the repository), recut with the picture. Never in low-spec mode or with reduced
+  motion, never sound, and a loop that does not play leaves the still picture: the picture alone
+  is always a complete wall. A theme may carry `variants`: the same
   picture cut for another screen shape (D91, the 2.4:1 board), derived with `recutTheme` from the
   theme's own numbers. Every variant passes the same theme tests.
 - **The wall fits any screen by itself** (D110): `planWallFit` (`lib/wall/fit.ts`, pure) fits the

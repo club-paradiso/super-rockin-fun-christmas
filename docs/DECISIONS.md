@@ -2845,3 +2845,30 @@ background from it, designed in Figma and put into the code.
   32:9 and board frames; the code's pictures with the rope, places, tapes and logo laid over them).
 
 Not checked: the church LED, its PC, Millumin.
+
+## D143 · 폭포 창 예배당: the waterfall flows (2026-12-12)
+
+The user asked for the waterfall in the sanctuary photograph (D142) to keep flowing. A GIF was
+ruled out (256 colours, tens of MB at the wall's size, no clean loop); a Higgsfield video could not
+be made here (2.8 credits against 35–80, upload host blocked); the user made the video in Gemini
+Omni Flash from the photograph and a prompt asking for a locked-off camera and only the water
+moving (1280 × 720, 10 s, 24 fps).
+
+- **Checked before use**: the video's first frame lines up with the photograph with no shift
+  (measured at 320 px), and its last frame with its first (no camera drift). It is about 3 levels
+  darker; `scripts/wall-loops.mjs` gives it a small gain.
+- **Only the middle window moves**: the loop is a 490 × 334 crop of the video (the photograph's
+  x 514.7–1154.8, y 203.8–640.3), laid over the still picture at 1182, 55, 1470 × 1002 of the
+  32:9 canvas, recut with the picture for the board (`recutTheme` carries `loop`). 9 s: the last
+  second dissolves into the first, so it loops without a jump. MP4/H.264 (1.7 MB) first for Safari,
+  WebM/VP9 (1.0 MB) for a Chromium without H.264.
+- **The cross never moves**: the mask (white with alpha, `-mask.png`) has a hole of the cross's two
+  bars, measured in the photograph, with a 3 px margin and a narrow edge; the still cross shows
+  there. Its outer edge fades over 10 px into the still picture.
+- **The still picture is the wall**: no loop in low-spec mode or with reduced motion; a loop that
+  does not load or play leaves the still picture as before. Muted, no audio track.
+- The loop is softer than the still around it (720p video enlarged about 3× on the canvas, the
+  still about 2.3×); the side windows' water is the still picture's.
+
+Not checked: whether the LED PC and Millumin play it smoothly, and how the softer water reads on
+the church LED. Those are a person's checks there.

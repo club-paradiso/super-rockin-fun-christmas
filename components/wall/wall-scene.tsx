@@ -34,7 +34,10 @@ export function WallScene({
   feather = null,
   mark = null,
   hiDpi = false,
+  still = false,
 }: {
+  /** The screen asks for less motion: the picture's loop (D143) is not played. */
+  still?: boolean;
   theme: WallTheme;
   /** The logo's box in scene px (`WallFitPlan.mark`); none without one. */
   mark?: Rect | null;
@@ -110,6 +113,34 @@ export function WallScene({
         data-testid="wall-background"
         data-feather={feather ? `${feather.x ? "x" : ""}${feather.y ? "y" : ""}` : ""}
       />
+      {theme.loop && !lite && !still && (
+        // A moving part of the picture (D143), over the same still picture: until it plays, or if
+        // it never does, the still shows through. Muted and inline, so every browser autoplays it.
+        <video
+          key={`${theme.id}-loop`}
+          className="wall-loop absolute"
+          autoPlay
+          muted
+          loop
+          playsInline
+          disablePictureInPicture
+          preload="auto"
+          aria-hidden
+          data-testid="wall-loop"
+          style={{
+            left: theme.loop.x,
+            top: theme.loop.y,
+            width: theme.loop.width,
+            height: theme.loop.height,
+            WebkitMaskImage: `url(${theme.loop.mask})`,
+            maskImage: `url(${theme.loop.mask})`,
+          }}
+        >
+          {theme.loop.sources.map((s) => (
+            <source key={s.src} src={s.src} type={s.type} />
+          ))}
+        </video>
+      )}
       {rope && (
         <svg
           className="wall-rope absolute inset-0"

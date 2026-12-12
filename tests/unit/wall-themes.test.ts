@@ -23,7 +23,7 @@ import {
   type Rect,
 } from "@/lib/wall/layout";
 import { readFileSync } from "node:fs";
-import { slotEnvelope, wordmarkBox } from "@/lib/wall/fit";
+import { slotEnvelope, themeCuts, wordmarkBox } from "@/lib/wall/fit";
 import { DEFAULT_PRIORITY } from "@/lib/wall/priority";
 import {
   ROTATE_MINUTES,
@@ -461,6 +461,41 @@ describe("a theme cut for the screen's shape (D91)", () => {
     expect(m).not.toBeNull();
     const [top, boardTop] = [Number(m[1]), Number(m[2])];
     expect(cut.scene.line.y0).toBeCloseTo(k * (t.scene.line.y0 + top - boardTop / k), 6);
+  });
+
+  // D143: a moving part of a picture is part of the picture: inside it on every cut, the loop's
+  // own shape (never stretched), its files present, silent, and only where the script cut it.
+  it("a picture's loop lies inside it, in its own shape, on every cut", async () => {
+    const withLoop = WALL_THEMES.filter((t) => t.loop);
+    expect(withLoop.map((t) => t.id)).toEqual(["waterfall-sanctuary"]);
+    const script = readFileSync(path.join(process.cwd(), "scripts/wall-loops.mjs"), "utf8");
+    for (const t of withLoop) {
+      const m = new RegExp(
+        `id: "${t.id}",[\\s\\S]*?crop: \\{ x: (\\d+), y: (\\d+), width: (\\d+), height: (\\d+) \\}`,
+      ).exec(script);
+      expect(m, t.id).not.toBeNull();
+      const [, , , cw, ch] = m!.map(Number);
+      const mask = await sharp(path.join(process.cwd(), "public", t.loop!.mask)).metadata();
+      expect([mask.width, mask.height, mask.hasAlpha]).toEqual([cw, ch, true]);
+      for (const s of t.loop!.sources) {
+        expect(existsSync(path.join(process.cwd(), "public", s.src)), s.src).toBe(true);
+        expect(["video/mp4", "video/webm"]).toContain(s.type);
+      }
+      // MP4 first: Safari plays no WebM with H.264's reach.
+      expect(t.loop!.sources[0]!.type).toBe("video/mp4");
+      for (const { theme } of themeCuts(t)) {
+        const l = theme.loop!;
+        expect(l.width / l.height).toBeCloseTo(cw! / ch!, 2);
+        expect(l.x).toBeGreaterThanOrEqual(0);
+        expect(l.y).toBeGreaterThanOrEqual(0);
+        expect(l.x + l.width).toBeLessThanOrEqual(theme.scene.width);
+        expect(l.y + l.height).toBeLessThanOrEqual(theme.scene.height);
+        // The cross is inside the loop's box: the mask's hole keeps the still cross.
+        const cross = theme.protectedScenery![0]!;
+        expect(cross.x).toBeGreaterThan(l.x);
+        expect(cross.x + cross.width).toBeLessThan(l.x + l.width);
+      }
+    }
   });
 
   it("the picture script cuts at the same places as the config (top, left)", () => {

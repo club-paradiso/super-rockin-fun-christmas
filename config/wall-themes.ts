@@ -367,6 +367,20 @@ const BASE_THEMES: readonly WallTheme[] = [
     // The logo (one-line form) on the glass above the rope, over the pale trees in the top panes,
     // like lettering on a sanctuary window; ink taken from the dark stone of the waterfall wall.
     wordmark: { x: 1920, y: 26, size: 40, tone: "label", form: "line" },
+    // The waterfall flows (D143): the middle window of a Gemini Omni Flash loop made from the same
+    // photograph (scripts/wall-loops.mjs: crop 394, 156, 490 × 334 of 1280 × 720, i.e. the
+    // photograph's x 514.7, y 203.8, 640 × 436.5, scaled by 3840 / 1672 and cut 413 from the top).
+    loop: {
+      sources: [
+        { src: "/wall/themes/waterfall-sanctuary.loop.mp4", type: "video/mp4" },
+        { src: "/wall/themes/waterfall-sanctuary.loop.webm", type: "video/webm" },
+      ],
+      mask: "/wall/themes/waterfall-sanctuary.loop-mask.png",
+      x: 1182,
+      y: 55,
+      width: 1470,
+      height: 1002,
+    },
     // Under the photos and the cross arms, over the dark garden at the foot of the windows.
     emptyTextY: 1030,
     motion: "none",
