@@ -413,8 +413,12 @@ const BASE_THEMES: readonly WallTheme[] = [
  *   cross (and the chapel) whole. Star of peace is cut there too since 2026-12-05: its first board
  *   cut (left 200) kept the lantern and lost the cross, which is not acceptable (#143).
  * - `slots` (in the theme's own picture): the board cut's own places along the rope, between the
- *   left edge and the cross, so it hangs as many photos as the theme does (five, five, four,
- *   four) and none of them, at full swing, reaches the cross or the chapel's cross. Where they
+ *   left edge and the cross: four on every board (D146, 2026-12-12: 평화의 벽 and 눈 덮인 예배당
+ *   hang one place fewer than their picture's five, so their strips can grow; a pair of strips in
+ *   each place keeps the wall's eight), and none of them, at full swing, reaches the cross.
+ * - `crossSpan` (board px): the cross from the top of its post to its foot. The cross column is
+ *   kept whole on every screen, but only that span of it, so a window a little wider than the
+ *   board (browser bars, a taskbar) loses sky or floor instead of getting bands. Where they
  *   hang closer together than in the 32:9 picture, `wideMax` is smaller so neighbours keep apart.
  * - `strip` (board px, D138): a photo sized for the 1080-line canvas hangs small on the 1290-line
  *   board, which has more sky under the rope. Where the theme's strip is the small one (성탄의 별,
@@ -443,50 +447,66 @@ const BOARD_CUTS: Record<
     keepClear?: WallTheme["keepClear"];
     /** Protected regions of the theme that photos may cover on the board (D143). */
     uncover?: readonly number[];
+    /** The cross from its top to its foot on the board, in board px (see `Recut.crossSpan`). */
+    crossSpan?: { y: number; height: number };
   }
 > = {
   "peace-wall": {
     top: 150,
     left: 778,
-    wideMax: 400,
+    // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
+    // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
+    crossSpan: { y: 150, height: 920 },
+    // Four places and larger photos (D146, 2026-12-12, D145 again on top of `crossSpan`): a strip
+    // of 225 × 675 (190 × 570 with five places) and a polaroid up to 472 wide. The places run from
+    // 482 to 2163 board px, 560 apart; the last one's full swing stays 5 px short of the cross.
+    wideMax: 472,
+    strip: { width: 225, height: 675, drop: 20 },
     // The middle of the board (2026-12-05, a user request: the logo in the middle where it sits
     // well, confirmed 2026-12-12 over D142's place above the photos): the same sunlit plaster
     // above the rope.
     wordmarkX: 1548,
     slots: [
-      { x: 1118, tilt: -0.9 },
-      { x: 1579, tilt: 0.6 },
-      { x: 2040, tilt: -0.4 },
-      { x: 2501, tilt: 0.8 },
-      { x: 2962, tilt: -0.7 },
+      { x: 1249, tilt: -0.9 },
+      { x: 1804, tilt: 0.6 },
+      { x: 2360, tilt: -0.4 },
+      { x: 2915, tilt: 0.8 },
     ],
   },
   "snowy-chapel": {
     top: 100,
     left: 778,
-    wideMax: 340,
+    // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
+    // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
+    crossSpan: { y: 160, height: 970 },
+    // Four places and larger photos (D146): a strip of 212 × 636 (160 × 480 with five places) and a
+    // polaroid up to 445 wide, down to just above the lanterns.
+    wideMax: 445,
+    strip: { width: 212, height: 636, drop: 20 },
     // The board shows 100 px more of the garland above: the theme's own point (the sky over the
     // chapel) is behind its branches there. The clear sky between the two garlands instead, in the
     // middle of the board (2026-12-12, a user decision over D142).
     wordmarkX: 1548,
     wordmarkY: 160,
     // The photos hang in the middle of the board (D143, 2026-12-12, a user decision: "예배당을
-    // 가려도 되니까"): the five places keep their spacing and moved right by 464 board px (their middle is 13 px left
-    // of the board's, which keeps the last one's full swing 5 px short of the cross), so the
+    // 가려도 되니까"): the four places (806 to 2246 board px, 480 apart, D146) have their middle 22 px
+    // left of the board's, which keeps the last one's full swing 5 px short of the cross, so the
     // chapel and its small cross may be behind the photos (`uncover`: the theme's second protected
     // region). The wooden cross (the first) stays clear at full swing.
     uncover: [1],
     slots: [
-      { x: 1529, tilt: -0.8 },
-      { x: 1910, tilt: 0.7 },
-      { x: 2292, tilt: -0.5 },
-      { x: 2673, tilt: 0.6 },
-      { x: 3055, tilt: -0.6 },
+      { x: 1570, tilt: -0.8 },
+      { x: 2046, tilt: 0.7 },
+      { x: 2522, tilt: -0.5 },
+      { x: 2998, tilt: 0.6 },
     ],
   },
   "star-of-peace": {
     top: 60,
     left: 778,
+    // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
+    // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
+    crossSpan: { y: 300, height: 830 },
     // Larger on the board (D138): 190 × 570 is 44 % of its height (170 × 510 was 40 %).
     // More room between the photos (D140, a user request). The four places already ran from the
     // board's left edge to the cross, so the room comes from the widest photo: 420 (440 before,
@@ -510,6 +530,9 @@ const BOARD_CUTS: Record<
   bethlehem: {
     top: 100,
     left: 778,
+    // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
+    // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
+    crossSpan: { y: 210, height: 930 },
     // Larger on the board (D138): 174 × 522 is 40 % of its height (150 × 450 was 35 %). The four
     // places moved right, off the high end of the village (first place 324 → 790 board px), so the
     // photos sit in the middle of the board between village and cross.

@@ -228,6 +228,15 @@ export interface Recut {
    * cross is never among them.
    */
   uncover?: readonly number[];
+  /**
+   * Where the cross stands from top to bottom in this cut, in its own pixels (measured in its
+   * picture, with room to spare). A protected region that runs the whole height of the theme's
+   * picture (the cross column) keeps only this span here, so a screen a little wider than the cut
+   * may lose sky above or floor below the cross instead of getting bands (2026-12-12, a user
+   * request after the venue LED showed bands: "자동으로 채우는 기능"). Never shorter than the
+   * cross itself.
+   */
+  crossSpan?: { y: number; height: number };
 }
 
 /**
@@ -272,8 +281,9 @@ export function recutTheme(theme: WallTheme, cut: Recut): WallThemeLook {
         const left = Math.max(0, x(r.x));
         const right = Math.min(cut.width, x(r.x + r.width));
         const fullHeight = r.y === 0 && r.height === theme.scene.height;
-        const top = fullHeight ? 0 : Math.max(0, y(r.y));
-        const bottom = fullHeight ? cut.height : Math.min(cut.height, y(r.y + r.height));
+        const span = cut.crossSpan ?? { y: 0, height: cut.height };
+        const top = fullHeight ? span.y : Math.max(0, y(r.y));
+        const bottom = fullHeight ? span.y + span.height : Math.min(cut.height, y(r.y + r.height));
         return { x: left, y: top, width: right - left, height: bottom - top };
       }),
     rope: theme.rope && {

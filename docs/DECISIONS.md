@@ -2896,6 +2896,39 @@ with 0 to 10 photos, before and after. Simulated at the venue's pace on the boar
 (20 minutes, strips): with 4 photos 0.77 → 4 on the wall and empty 80 % → 0 % of the time; with
 10, 1.9 → 8 and 63 % → 0 %; with 150, 8 → 8. Not measured: the LED, the venue's PC, Millumin.
 
+## D145 · Four places on the board for 평화의 벽 and 눈 덮인 예배당 (2026-12-12, rolled back)
+
+Merged in #168 and rolled back in #170 the same day: the venue LED showed 눈 덮인 예배당 as the 3:1
+picture with wide bands. With four places on the board cut, a window a little off 2.4:1 (a
+browser that is not fullscreen) took the theme's 3:1 picture with five places, because the board
+cut could not fill such a window: its cross column ran the whole board height. D146 is the same
+change on top of the fix for that.
+
+## D146 · The board fills a window a little wider than 2.4:1; four places and larger strips (2026-12-12)
+
+User: "이거 자동으로 채우는 기능은 안되나", then "ㄱㄱ 브랜치에서 진행해".
+
+- Cause of the bands: on each board cut the cross column was protected from the top of the
+  picture to the bottom. A window wider than 2.4:1 (shorter than the board: browser bars, a
+  taskbar) can only be filled by losing a little at the top or bottom, which that forbade, so the
+  board was fitted with bands left and right (coverage 0.93 at 2.58:1, 0.87 at 2.75:1).
+- `Recut.crossSpan` (board px): the cross from the top of its post to its foot, measured in each
+  board picture (peace 180–1040, snowy chapel 190–1100, star 330–1100, Bethlehem 240–1110) with 30
+  px to spare. The full-height cross column of the theme keeps only that span on the board.
+- Result, 3096 px wide windows: every theme fills the screen from 2.4:1 to 2.8:1, four photos or
+  more, logo and crosses whole (test). 2.3:1 to 2.35:1 also full on the four board themes; 성탄의
+  별, 노을 창가, 파스텔 해안 and 겨울 바다 keep thin bands below 2.35:1 (a window narrower than the board
+  is unlikely on it). Other screens: 21:9 and 3:1 screens go from 0.93–0.99 to 1.0 with slightly
+  larger photos.
+- On top of it D145 again: 평화의 벽 four places from 482 to 2163 board px, strip 225 × 675,
+  `wideMax` 472; 눈 덮인 예배당 four places from 806 to 2246, strip 212 × 636, `wideMax` 445. A pair
+  of strips in each place, so up to eight photos as before. On a 2.2:1 window (measured; 2.3:1 is full) the 평화의 벽
+  falls back to its 3:1 picture with bands, as before D134.
+- Not measured: the venue LED's real window size (`/wall?check=1`), the LED itself, Millumin.
+
+Tests: `tests/unit/wall-fit.test.ts` (a window a little wider than the board, every cross from its
+measured top to its foot), `tests/unit/wall-themes.test.ts`.
+
 ## D147 · 폭포 창 예배당: a wall background from the user's own photograph (2026-12-12)
 
 The user sent a photograph of a sanctuary (three tall windows onto a stone-wall waterfall, a white
