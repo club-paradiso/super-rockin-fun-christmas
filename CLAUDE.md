@@ -283,7 +283,9 @@ looks:measure`). `/looks` is the comparison
   **Photos are made larger by the board cut's own `strip`, never by hanging fewer** (D138,
   2026-12-05, a user decision: "3자리로 줄이지 말고"): the board is 1290 lines against the
   canvas's 1080, so 성탄의 별 and 베들레헴 have a strip of their own there (190 × 570 and
-  174 × 522; every board cut's strip is at least 40 % of the board's height). What limits a size
+  174 × 522; every board cut's strip is at least 40 % of the board's height), and so do the four
+  32:9 board looks (D144, 2026-12-12, a user request: "네컷사진들이 너무 작게"; `strip` and `wideMax`
+  in `LED_LOOKS`, down to the sill and clear of the sill's logo, a pair growing with them). What limits a size
   is what the picture is about under the line, written down as `keepClear` (Bethlehem's village
   and manger, the setting sun): no photo of any format, two strips sharing a place included, may
   hang over it (`tests/unit/wall-themes.test.ts`). Measure it in the picture before enlarging a

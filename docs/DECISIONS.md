@@ -2526,6 +2526,38 @@ in Chromium: the QR on the screen is photographed and decoded, and the bytes dow
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
 
+## D144 · Larger four-cut strips on the board for the four seaside themes (2026-12-12)
+
+User request: "네컷사진들이 너무 작게 나온건 아닌지 봐줘. 가능하면 좀 더 커지면 좋을텐데".
+
+Every four-cut frame on the wall (film 4컷, 밈 4컷, 필름 35mm, 필름 3컷, 체크 2컷) hangs as a
+1:3 strip; at the venue (348 public photos) two strips share a place whenever there are enough
+photos, so a pair's width (`wideMax`) caps a strip as much as the room under the line does.
+Measured on the 3096 × 1290 board, per theme: what is under the strips, and what is between the
+places.
+
+- 노을 창가, 파스텔 해안, 장식 조명, 겨울 바다 (board looks of the 32:9 pictures, scale 1.194):
+  the strips stopped at the rocks, 40 to 150 picture px above the sill, and the places are 560 to
+  660 px apart. `LED_LOOKS` gets its own `strip` and `wideMax`: 노을 창가 188 × 564 (the logo is
+  carved in the sill under the two middle photos; the test keeps the photo at full swing clear
+  of it), 파스텔 해안 196 × 588 and wideMax 412, 장식 조명 172 × 516, 겨울 바다 218 × 654 and
+  wideMax 458. On the board: strips (and pairs) 215 → 225, 215 → 234, 191 → 205, 221 → 260 px
+  wide; the widest photo grows with `wideMax` on 파스텔 해안 and 겨울 바다. Neighbours keep at
+  least 140 picture px.
+- The same looks are what a 32:9 screen takes for 장식 조명 and 겨울 바다 (they won there before,
+  logo nearer the middle), so those two hang larger there too; a 16:9 screen gets the larger
+  strips on those two with a little more band (coverage 0.82 → 0.81, 0.77 → 0.74).
+- 평화의 벽, 눈 덮인 예배당, 성탄의 별, 베들레헴 (board cuts): not changed. There is room under
+  the strips on the first three, but a pair is as wide as the place allows (190, 160, 190): a
+  taller strip would only grow when it hangs alone, and a pair can grow only by taking the room
+  between places that D139 to D141 gave on request, or by a place fewer. 베들레헴 is held by the
+  village (`keepClear`). Those are the user's decisions.
+
+Tests: `tests/unit/wall-themes.test.ts` (a board look keeps its picture and places, its strip
+larger and 1:3, every existing rule on every look: inside the picture, 40 px above the bottom,
+neighbours 30 px apart, the logo clear), `tests/unit/wall-fit.test.ts`. Not measured: the LED,
+the venue's PC, Millumin.
+
 ## D143 · 눈 덮인 예배당 on the board: the photos in the middle, over the chapel (2026-12-12)
 
 Replaces D142 the same day. The user, on D142 (logo over the photos): "ㄴㄴ 예배당을 가려도

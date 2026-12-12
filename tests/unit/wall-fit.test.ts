@@ -125,7 +125,9 @@ describe("planWallFit (D110)", () => {
       // Its own picture: the theme itself, or a look of the same picture with the logo nearer the
       // middle (the two paper-tag themes).
       expect(plan.theme.background).toBe(theme.background);
-      expect(plan.theme.scene).toEqual(theme.scene);
+      // (Its board look may hang larger strips, D144: the same picture, the same places.)
+      expect({ ...plan.theme.scene, strip: theme.scene.strip }).toEqual(theme.scene);
+      expect(plan.theme.scene.strip.height).toBeGreaterThanOrEqual(theme.scene.strip.height);
       expect(plan.scale).toBeCloseTo(1, 9);
       expect(plan.offset).toEqual({ x: 0, y: 0 });
       expect(plan.slotIndexes).toEqual(theme.scene.slots.map((_, i) => i));

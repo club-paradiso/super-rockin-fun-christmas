@@ -472,15 +472,38 @@ const BOARD_CUTS: Record<
  * request: the logo in the middle where it sits well). The planner takes this look only where it
  * fits better; a 32:9 screen keeps the theme's own place.
  */
-const LED_LOOKS: Record<string, { wordmarkX: number }> = {
+const LED_LOOKS: Record<
+  string,
+  { wordmarkX: number; strip?: WallTheme["scene"]["strip"]; wideMax?: number }
+> = {
+  // Four-cut strips larger on the board (D144, 2026-12-12, a user request: "네컷사진들이 너무
+  // 작게"): each strip runs down to the top edge of the sill (or, on winter sea, the stones), not
+  // to the rocks, and `wideMax` is a pair's width, so two strips sharing a place grow with them
+  // (and the widest photo with them). The places are 560 to 660 px apart, so neighbours keep at
+  // least 140 px.
   // Carved in the sill under the middle of the photos.
-  "sunset-window": { wordmarkX: 2096 },
+  "sunset-window": {
+    wordmarkX: 2096,
+    // Only to 564 here: the logo is carved in the sill right under the two middle photos.
+    strip: { width: 188, height: 564, drop: 20 },
+  },
   // Painted on the plaster under the middle of the photos.
-  "pastel-coast": { wordmarkX: 1996 },
+  "pastel-coast": {
+    wordmarkX: 1996,
+    strip: { width: 196, height: 588, drop: 20 },
+    wideMax: 412,
+  },
   // The paper tag, from under the right-hand poinsettia to under the middle one.
-  "festive-lights": { wordmarkX: 1836 },
+  "festive-lights": {
+    wordmarkX: 1836,
+    strip: { width: 172, height: 516, drop: 12 },
+  },
   // Along the same garland, from its left end to its middle.
-  "winter-sea": { wordmarkX: 1866 },
+  "winter-sea": {
+    wordmarkX: 1866,
+    strip: { width: 218, height: 654, drop: 20 },
+    wideMax: 458,
+  },
 };
 
 export const WALL_THEMES: readonly WallTheme[] = BASE_THEMES.map((theme) => {
@@ -505,6 +528,8 @@ export const WALL_THEMES: readonly WallTheme[] = BASE_THEMES.map((theme) => {
     background: theme.background,
     background2x: theme.background2x,
     wordmarkX: led.wordmarkX,
+    ...(led.strip ? { strip: led.strip } : {}),
+    ...(led.wideMax ? { wideMax: led.wideMax } : {}),
   });
   return { ...theme, variants: [{ ...look, liteSlots: theme.liteSlots }] };
 });

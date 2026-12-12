@@ -295,7 +295,12 @@ describe("a theme cut for the screen's shape (D91)", () => {
       const look = t.variants![0]!;
       expect(look.background).toBe(t.background);
       expect(look.background2x).toBe(t.background2x);
-      expect(look.scene).toEqual({ ...t.scene, slots: look.scene.slots });
+      // The same picture and places; the strip may be larger on a board (D144, a user request),
+      // never smaller, and a pair never wider than the widest photo allows.
+      expect(look.scene).toEqual({ ...t.scene, slots: look.scene.slots, strip: look.scene.strip });
+      expect(look.scene.strip.height, t.id).toBeGreaterThan(t.scene.strip.height);
+      expect(look.scene.strip.width * 3).toBeCloseTo(look.scene.strip.height, 6);
+      expect(look.wideMax, t.id).toBeGreaterThanOrEqual(t.wideMax);
       expect(look.scene.slots).toEqual(t.scene.slots);
       expect(look.wordmark).toEqual({ ...t.wordmark!, x: look.wordmark!.x });
       expect(look.wordmark!.x).not.toBe(t.wordmark!.x);
