@@ -144,7 +144,8 @@ jobs:
   e2e-supabase:
     name: Playwright E2E (local Supabase)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # 338 tests on one worker took 59 min on main (1a85e20) and ran out at 60 (73336b8).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
