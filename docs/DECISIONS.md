@@ -2526,6 +2526,32 @@ in Chromium: the QR on the screen is photographed and decoded, and the bytes dow
 decoded address are compared with the print the guest saw. Not measured: the booth's iPad, the
 venue's network, and whether any of the hypotheses is what happened.
 
+## D142 · 평화의 벽 and 눈 덮인 예배당 on the board: the logo over the photos (2026-12-12)
+
+User report: on the media wall the photos sit too far to the left and look smaller. Asked which
+trade to make, the user left it to Claude ("뭐가 나아").
+
+Measured on the production public wall (Chromium, 3096 × 1290, 성탄의 별 on screen) and with
+`planWallFit` for all eight themes: the four 32:9 themes and 베들레헴 are within 30 px of the
+middle. The three cross themes are not: the middle of the photos is 268 px (평화의 벽), 478 px
+(눈 덮인 예배당) and 290 px (성탄의 별) left of the middle of the board, while the logo sat in
+the middle (D134). The photos already run from the board's left edge to the cross (or the
+chapel), so they cannot move right. Centring them means smaller photos (about 20–25 %), a place
+fewer, or the cross cut; each undoes an earlier user decision.
+
+Taken: the logo goes over the middle of the photos on 평화의 벽 (`wordmarkX` 1548 → 1280) and 눈
+덮인 예배당 (1548 → 1070, y 160 kept, clear of the garland). Photos, places, sizes, picture,
+cut and cross are unchanged; the logo no longer marks a middle the photos are not at, so the
+photos and their logo read as one group beside the cross. 성탄의 별 keeps its logo beside the
+star: over the photos' middle (1257) it would sit on the star.
+
+Size: at 3096 × 1290 no photo has got smaller since 2026-12-05 except the widest photo on 성탄의
+별 (440 → 420, D140) and 베들레헴 (410 → 400, D139), both bought for the room between photos the
+user asked for. Left as they are.
+
+Tests: `tests/unit/wall-fit.test.ts` (the logo within 2 px of the photos' middle on those two
+boards), `tests/unit/wall-themes.test.ts`. Not measured: the LED, the venue's PC, Millumin.
+
 ## D141 · 성탄의 별: two strips sharing a place hang 40 px apart (2026-12-06)
 
 After D140 the user was shown what was left for strips (a wider gap inside a pair, or a smaller

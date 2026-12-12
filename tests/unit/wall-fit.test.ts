@@ -207,9 +207,12 @@ describe("planWallFit (D110)", () => {
       "festive-lights": 1.073,
       "winter-sea": 1.14,
     };
-    it("the logo is in the middle of the board, or beside its star (a user request)", () => {
+    it("the logo is in the middle of the board, over its photos, or beside its star (user requests)", () => {
       /** Where the logo's middle may be, as a share of the screen's width. */
       const PLACE: Record<string, [number, number]> = {
+        // Over the middle of the photos (D142): the cross (and the chapel) take the right side.
+        "peace-wall": [0.41, 0.418],
+        "snowy-chapel": [0.342, 0.35],
         // Beside the star of peace, which is itself left of the middle.
         "star-of-peace": [0.5, 0.52],
         // Under the star of Bethlehem, like its light: it stays with the star.
@@ -223,6 +226,12 @@ describe("planWallFit (D110)", () => {
           const [low, high] = PLACE[theme.id] ?? [0.495, 0.505];
           expect(at, theme.id).toBeGreaterThanOrEqual(low);
           expect(at, theme.id).toBeLessThanOrEqual(high);
+          if (theme.id === "peace-wall" || theme.id === "snowy-chapel") {
+            // …and that is where the photos hang: within 2 px of their middle.
+            const xs = plan.layout.slots.map((p) => plan.offset.x + p.x * plan.scale);
+            const middle = (xs[0]! + xs.at(-1)!) / 2;
+            expect(Math.abs(at * 3096 - middle), theme.id).toBeLessThanOrEqual(2);
+          }
         }
       }
     });

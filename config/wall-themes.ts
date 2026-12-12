@@ -376,9 +376,11 @@ const BOARD_CUTS: Record<
     top: 150,
     left: 778,
     wideMax: 400,
-    // The middle of the board (2026-12-05, a user request: the logo in the middle where it sits
-    // well): the same sunlit plaster above the rope.
-    wordmarkX: 1548,
+    // Over the middle of the photos (D142, 2026-12-12): the cross takes the board's right side, so
+    // the five places run from its left edge to the cross (middle 1280) and a logo in the middle
+    // of the board (1548, 2026-12-05) made the photos look pushed to the left. The same sunlit
+    // plaster above the rope.
+    wordmarkX: 1280,
     slots: [
       { x: 1118, tilt: -0.9 },
       { x: 1579, tilt: 0.6 },
@@ -392,8 +394,10 @@ const BOARD_CUTS: Record<
     left: 778,
     wideMax: 340,
     // The board shows 100 px more of the garland above: the theme's own point (the sky over the
-    // chapel) is behind its branches there. The clear sky between the two garlands instead.
-    wordmarkX: 1548,
+    // chapel) is behind its branches there. The clear sky between the two garlands instead, over
+    // the middle of the photos (D142: places 300…1840, middle 1070; the chapel and the cross
+    // take the right side, 1548 made the photos look pushed to the left).
+    wordmarkX: 1070,
     wordmarkY: 160,
     slots: [
       { x: 1069, tilt: -0.8 },
