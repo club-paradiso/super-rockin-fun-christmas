@@ -97,7 +97,7 @@ const BASE_THEMES: readonly WallTheme[] = [
   {
     id: "snowy-chapel",
     name: "눈 덮인 예배당 · 기억의 빨랫줄",
-    note: "눈 내린 숲과 작은 예배당. 예배당은 사진에 가리지 않아요",
+    note: "눈 내린 숲과 작은 예배당. LED 보드에서는 사진이 가운데에 걸려 예배당 앞을 지나가요",
     source: `${FIGMA} · S01 (354:20)`,
     status: "current",
     background: "/wall/themes/snowy-chapel.jpg",
@@ -367,7 +367,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     // The logo (one-line form) on the glass above the rope, over the pale trees in the top panes,
     // like lettering on a sanctuary window; ink taken from the dark stone of the waterfall wall.
     wordmark: { x: 1920, y: 26, size: 40, tone: "label", form: "line" },
-    // The waterfall flows (D143): the middle window of a Gemini Omni Flash loop made from the same
+    // The waterfall flows (D147): the middle window of a Gemini Omni Flash loop made from the same
     // photograph (scripts/wall-loops.mjs: crop 394, 156, 490 × 334 of 1280 × 720, i.e. the
     // photograph's x 514.7, y 203.8, 640 × 436.5, scaled by 3840 / 1672 and cut 413 from the top).
     loop: {
@@ -399,8 +399,9 @@ const BASE_THEMES: readonly WallTheme[] = [
  *   cross (and the chapel) whole. Star of peace is cut there too since 2026-12-05: its first board
  *   cut (left 200) kept the lantern and lost the cross, which is not acceptable (#143).
  * - `slots` (in the theme's own picture): the board cut's own places along the rope, between the
- *   left edge and the cross, so it hangs as many photos as the theme does (five, five, four,
- *   four) and none of them, at full swing, reaches the cross or the chapel's cross. Where they
+ *   left edge and the cross: four on every board (D145, 2026-12-12: 평화의 벽 and 눈 덮인 예배당
+ *   hang one place fewer than their picture's five, so their strips can grow; a pair of strips in
+ *   each place keeps the wall's eight), and none of them, at full swing, reaches the cross. Where they
  *   hang closer together than in the 32:9 picture, `wideMax` is smaller so neighbours keep apart.
  * - `strip` (board px, D138): a photo sized for the 1080-line canvas hangs small on the 1290-line
  *   board, which has more sky under the rope. Where the theme's strip is the small one (성탄의 별,
@@ -427,37 +428,54 @@ const BOARD_CUTS: Record<
     /** The board's own strip box and what no photo may cover there, in board px (D138). */
     strip?: WallTheme["scene"]["strip"];
     keepClear?: WallTheme["keepClear"];
+    /** Protected regions of the theme that photos may cover on the board (D143). */
+    uncover?: readonly number[];
   }
 > = {
   "peace-wall": {
     top: 150,
     left: 778,
-    wideMax: 400,
+    // Four places and larger photos (D145, 2026-12-12: "아직도 좀 작지 않나", the user left the way
+    // to Claude): a strip of 225 × 675 (190 × 570 before, the theme's 200 × 600 on 1080 lines) and
+    // a polaroid up to 472 wide. The places run from 482 to 2163 board px, 560 apart; the last one's
+    // full swing stays 5 px short of the cross, the first one's 130 px inside the left edge, so a
+    // screen a little narrower than 2.4:1 (2.3:1) can still take the board cut.
+    wideMax: 472,
+    strip: { width: 225, height: 675, drop: 20 },
     // The middle of the board (2026-12-05, a user request: the logo in the middle where it sits
-    // well): the same sunlit plaster above the rope.
+    // well, confirmed 2026-12-12 over D142's place above the photos): the same sunlit plaster
+    // above the rope.
     wordmarkX: 1548,
     slots: [
-      { x: 1118, tilt: -0.9 },
-      { x: 1579, tilt: 0.6 },
-      { x: 2040, tilt: -0.4 },
-      { x: 2501, tilt: 0.8 },
-      { x: 2962, tilt: -0.7 },
+      { x: 1249, tilt: -0.9 },
+      { x: 1804, tilt: 0.6 },
+      { x: 2360, tilt: -0.4 },
+      { x: 2915, tilt: 0.8 },
     ],
   },
   "snowy-chapel": {
     top: 100,
     left: 778,
-    wideMax: 340,
+    // Four places and larger photos (D145, 2026-12-12): a strip of 212 × 636 (160 × 480 before)
+    // and a polaroid up to 445 wide, down to just above the lanterns.
+    wideMax: 445,
+    strip: { width: 212, height: 636, drop: 20 },
     // The board shows 100 px more of the garland above: the theme's own point (the sky over the
-    // chapel) is behind its branches there. The clear sky between the two garlands instead.
+    // chapel) is behind its branches there. The clear sky between the two garlands instead, in the
+    // middle of the board (2026-12-12, a user decision over D142).
     wordmarkX: 1548,
     wordmarkY: 160,
+    // The photos hang in the middle of the board (D143, 2026-12-12, a user decision: "예배당을
+    // 가려도 되니까"): the four places (806 to 2246 board px, 480 apart, D145) have their middle 22 px
+    // left of the board's, which keeps the last one's full swing 5 px short of the cross, so the
+    // chapel and its small cross may be behind the photos (`uncover`: the theme's second protected
+    // region). The wooden cross (the first) stays clear at full swing.
+    uncover: [1],
     slots: [
-      { x: 1069, tilt: -0.8 },
-      { x: 1450, tilt: 0.7 },
-      { x: 1832, tilt: -0.5 },
-      { x: 2213, tilt: 0.6 },
-      { x: 2595, tilt: -0.6 },
+      { x: 1570, tilt: -0.8 },
+      { x: 2046, tilt: 0.7 },
+      { x: 2522, tilt: -0.5 },
+      { x: 2998, tilt: 0.6 },
     ],
   },
   "star-of-peace": {
@@ -519,15 +537,38 @@ const BOARD_CUTS: Record<
  * request: the logo in the middle where it sits well). The planner takes this look only where it
  * fits better; a 32:9 screen keeps the theme's own place.
  */
-const LED_LOOKS: Record<string, { wordmarkX: number }> = {
+const LED_LOOKS: Record<
+  string,
+  { wordmarkX: number; strip?: WallTheme["scene"]["strip"]; wideMax?: number }
+> = {
+  // Four-cut strips larger on the board (D144, 2026-12-12, a user request: "네컷사진들이 너무
+  // 작게"): each strip runs down to the top edge of the sill (or, on winter sea, the stones), not
+  // to the rocks, and `wideMax` is a pair's width, so two strips sharing a place grow with them
+  // (and the widest photo with them). The places are 560 to 660 px apart, so neighbours keep at
+  // least 140 px.
   // Carved in the sill under the middle of the photos.
-  "sunset-window": { wordmarkX: 2096 },
+  "sunset-window": {
+    wordmarkX: 2096,
+    // Only to 564 here: the logo is carved in the sill right under the two middle photos.
+    strip: { width: 188, height: 564, drop: 20 },
+  },
   // Painted on the plaster under the middle of the photos.
-  "pastel-coast": { wordmarkX: 1996 },
+  "pastel-coast": {
+    wordmarkX: 1996,
+    strip: { width: 196, height: 588, drop: 20 },
+    wideMax: 412,
+  },
   // The paper tag, from under the right-hand poinsettia to under the middle one.
-  "festive-lights": { wordmarkX: 1836 },
+  "festive-lights": {
+    wordmarkX: 1836,
+    strip: { width: 172, height: 516, drop: 12 },
+  },
   // Along the same garland, from its left end to its middle.
-  "winter-sea": { wordmarkX: 1866 },
+  "winter-sea": {
+    wordmarkX: 1866,
+    strip: { width: 218, height: 654, drop: 20 },
+    wideMax: 458,
+  },
 };
 
 /**
@@ -600,6 +641,8 @@ export const WALL_THEMES: readonly WallTheme[] = BASE_THEMES.map((theme) => {
     background: theme.background,
     background2x: theme.background2x,
     wordmarkX: led.wordmarkX,
+    ...(led.strip ? { strip: led.strip } : {}),
+    ...(led.wideMax ? { wideMax: led.wideMax } : {}),
   });
   return { ...theme, variants: [{ ...look, liteSlots: theme.liteSlots }] };
 });

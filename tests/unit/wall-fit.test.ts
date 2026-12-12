@@ -125,7 +125,9 @@ describe("planWallFit (D110)", () => {
       // Its own picture: the theme itself, or a look of the same picture with the logo nearer the
       // middle (the two paper-tag themes).
       expect(plan.theme.background).toBe(theme.background);
-      expect(plan.theme.scene).toEqual(theme.scene);
+      // (Its board look may hang larger strips, D144: the same picture, the same places.)
+      expect({ ...plan.theme.scene, strip: theme.scene.strip }).toEqual(theme.scene);
+      expect(plan.theme.scene.strip.height).toBeGreaterThanOrEqual(theme.scene.strip.height);
       expect(plan.scale).toBeCloseTo(1, 9);
       expect(plan.offset).toEqual({ x: 0, y: 0 });
       expect(plan.slotIndexes).toEqual(theme.scene.slots.map((_, i) => i));
@@ -138,7 +140,13 @@ describe("planWallFit (D110)", () => {
       for (const [width, height] of SCREENS) {
         for (const options of [{}, { minSlots: 4 }, { lite: true, minSlots: 4 }]) {
           const plan = planWallFit(theme, { width, height }, options)!;
-          expect(plan.theme.protectedScenery?.length).toBe(theme.protectedScenery?.length);
+          // Every region is kept, except the chapel on the snowy chapel's board cut, which the
+          // photos may cover there (D143, a user decision). The cross (the first) always is.
+          const chapelCovered = id === "snowy-chapel" && plan.theme.scene.width === 3096;
+          expect(plan.theme.protectedScenery?.length).toBe(
+            theme.protectedScenery!.length - (chapelCovered ? 1 : 0),
+          );
+          expect(plan.theme.protectedScenery![0]!.height).toBe(plan.theme.scene.height);
           for (const region of plan.theme.protectedScenery ?? []) {
             const x = plan.offset.x + region.x * plan.scale;
             const y = plan.offset.y + region.y * plan.scale;
@@ -177,6 +185,20 @@ describe("planWallFit (D110)", () => {
         if (filled.length) {
           expect(plan.coverage, `${theme.id} ${width}x${height}`).toBeCloseTo(1, 3);
           expect(plan.slotIndexes.length).toBe(Math.max(...filled.map(([n]) => n)));
+          continue;
+        }
+        // …then a screen the picture nearly fills (D145: a board a little off 2.4:1).
+        const nearly = [...bySize].filter(
+          ([n, p]) =>
+            n >= WALL_FIT.fullBleedMinSlots &&
+            p.coverage >= WALL_FIT.nearFullCoverage &&
+            p.scale >= WALL_FIT.morePhotosMinScale * free.scale - 1e-9,
+        );
+        if (nearly.length) {
+          expect(plan.coverage, `${theme.id} ${width}x${height}`).toBeGreaterThanOrEqual(
+            WALL_FIT.nearFullCoverage,
+          );
+          expect(plan.slotIndexes.length).toBe(Math.max(...nearly.map(([n]) => n)));
           continue;
         }
         const within = (p: { scale: number; coverage: number }) =>
@@ -229,6 +251,21 @@ describe("planWallFit (D110)", () => {
       }
     });
 
+    it("the snowy chapel's photos hang in the middle of the board (D143, a user decision)", () => {
+      for (const options of [{}, { minSlots: 4 }]) {
+        const plan = planWallFit(
+          getWallTheme("snowy-chapel"),
+          { width: 3096, height: 1290 },
+          options,
+        )!;
+        // Four places since D145 (larger strips; a pair in each keeps the wall's eight).
+        expect(plan.slotIndexes).toHaveLength(4);
+        const xs = plan.layout.slots.map((p) => plan.offset.x + p.x * plan.scale);
+        expect(Math.abs((xs[0]! + xs.at(-1)!) / 2 - 1548)).toBeLessThanOrEqual(25);
+      }
+    });
+
+    const FOUR_ON_BOARD = ["peace-wall", "snowy-chapel"];
     const BOARDS = [
       [3096, 1290],
       [1548, 645],
@@ -242,7 +279,11 @@ describe("planWallFit (D110)", () => {
             const plan = planWallFit(theme, { width, height }, options)!;
             expect(plan.coverage).toBeCloseTo(1, 3);
             expect(plan.bands).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
-            const own = options.lite ? theme.liteSlots.length : theme.scene.slots.length;
+            // The board cut's own places: four on 평화의 벽 and 눈 덮인 예배당 since D145 (larger
+            // strips, one fewer place), never fewer than four.
+            const own = options.lite
+              ? theme.liteSlots.length
+              : Math.min(theme.scene.slots.length, FOUR_ON_BOARD.includes(theme.id) ? 4 : Infinity);
             expect(plan.slotIndexes.length).toBe(own);
             expect(plan.slotIndexes.length).toBeGreaterThanOrEqual(4);
             // Photos at least as large as before (the scale is per 3096 px of screen width).
