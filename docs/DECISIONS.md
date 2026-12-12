@@ -2814,3 +2814,32 @@ Chromium screenshots of all eight themes at 3096 × 1290, 1548 × 645, 3840 × 1
 with 0 to 10 photos, before and after. Simulated at the venue's pace on the board's real places
 (20 minutes, strips): with 4 photos 0.77 → 4 on the wall and empty 80 % → 0 % of the time; with
 10, 1.9 → 8 and 63 % → 0 %; with 150, 8 → 8. Not measured: the LED, the venue's PC, Millumin.
+
+## D142 · 폭포 창 예배당: a wall background from the user's own photograph (2026-12-12)
+
+The user sent a photograph of a sanctuary (three tall windows onto a stone-wall waterfall, a white
+cross in the middle one, pews in front; 1672 × 941, 16:9) and asked for a The Wall of Peacemakers
+background from it, designed in Figma and put into the code.
+
+- **No picture was invented.** The photograph is cut, not extended: a 32:9 canvas holds half its
+  height, so the theme's own picture (3840 × 1080) is rows 180–650 (the cross whole, the top of
+  the windows and the stage cut off), and the 2.4:1 board picture (3096 × 1290) is rows 40–737
+  (windows, cross and stage; only the pews are left out). No AI outpainting, no Figma AI credits.
+- **The cross is in the middle**, where the other cross themes have it at the side. It is
+  `protectedScenery`; the four places hang two on each side of it (two in the side windows, two
+  in the middle window), and the board cut has its own four (`PHOTO_BOARD_CUTS`) because the
+  32:9 places swing into the cross on the smaller board.
+- **The rope is the app's** (the picture has none), nailed to the outer frames of the side
+  windows, its lowest point 34 px above the cross. The logo is the one-line form in ink (the
+  waterfall's stone, `#26302b`) on the glass above the rope, over the pale trees; on the board,
+  in its middle (as D134 asks of every board).
+- **Board strip 180 × 540** (42 % of the board's height, D138's 40 % kept), `wideMax` 360 there.
+- **Sharpness:** the 2× pictures (7680 and 6192 wide) are Lanczos with a light unsharp mask. The
+  other themes' 2× pictures come from Real-ESRGAN 4×; its runtime could not be installed in this
+  session (the PyTorch package host is blocked). A Real-ESRGAN copy of the photograph, run through
+  `scripts/wall-backgrounds.mjs`, replaces them without touching a number.
+- Not the default: staff choose it in /admin → 설정 → 미디어월 배경.
+- Figma: `SS 03 · 미디어월 시안`, section `NEW · 폭포 창 예배당 · 사용자 사진 · 2026-12-12` (original,
+  32:9 and board frames; the code's pictures with the rope, places, tapes and logo laid over them).
+
+Not checked: the church LED, its PC, Millumin.

@@ -269,9 +269,11 @@ looks:measure`). `/looks` is the comparison
   with the blurred picture, `.wall-ambient`). **A 2.4:1 board gets no band from any theme** (D134,
   2026-12-05, a user request: one continuous space on the church LED): the four 3:1 themes have a
   full-height board cut that keeps the cross and hangs as many photos as the theme (`BOARD_CUTS`),
+  the user's sanctuary photograph (폭포 창 예배당, D142, 16:9) a board cut of its own height from
+  the same photograph with the cross in the middle (`PHOTO_BOARD_CUTS`),
   the four 32:9 themes a board look with the logo in the middle of what a board shows
   (`LED_LOOKS`; a user request the same day: the logo in the middle where it sits well, so it is
-  there on six boards, beside the star on 성탄의 별 and under the star on 베들레헴; between two
+  there on seven boards, beside the star on 성탄의 별 and under the star on 베들레헴; between two
   plans of equal score the planner takes the one with the logo nearer the middle), and a plan that
   fills the screen with four photos or more beats one with more photos and bands
   (`WALL_FIT.fullBleedMinSlots`). A new theme, slot or logo place keeps

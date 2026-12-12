@@ -287,10 +287,14 @@ describe("a theme cut for the screen's shape (D91)", () => {
   const TAG = ["sunset-window", "pastel-coast", "festive-lights", "winter-sea"];
   /** Board cuts with a strip of their own, larger than the theme's (D138). */
   const LARGER_ON_BOARD = ["star-of-peace", "bethlehem"];
+  /** A 16:9 photograph: a board cut of its own height, from the same photograph (2026-12-12). */
+  const PHOTO = ["waterfall-sanctuary"];
 
   it("the four 3:1 themes have a board cut; the four 32:9 themes a board look of the same picture", () => {
     for (const t of WALL_THEMES) {
-      expect(t.variants?.length ?? 0, t.id).toBe(S.includes(t.id) || TAG.includes(t.id) ? 1 : 0);
+      expect(t.variants?.length ?? 0, t.id).toBe(
+        S.includes(t.id) || TAG.includes(t.id) || PHOTO.includes(t.id) ? 1 : 0,
+      );
       if (!TAG.includes(t.id)) continue;
       const look = t.variants![0]!;
       expect(look.background).toBe(t.background);
@@ -320,8 +324,9 @@ describe("a theme cut for the screen's shape (D91)", () => {
     for (const t of WALL_THEMES) {
       const fit = fitTheme(t, 3096 / 1290);
       expect(fit.id).toBe(t.id);
-      expect(fit.scene.width, t.id).toBe(S.includes(t.id) ? 3096 : t.scene.width);
-      if (S.includes(t.id)) expect(fit.background).toBe(`/wall/themes/${t.id}.board.jpg`);
+      const recut = S.includes(t.id) || PHOTO.includes(t.id);
+      expect(fit.scene.width, t.id).toBe(recut ? 3096 : t.scene.width);
+      if (recut) expect(fit.background).toBe(`/wall/themes/${t.id}.board.jpg`);
       else expect(fit.background).toBe(t.background);
     }
   });
@@ -435,6 +440,29 @@ describe("a theme cut for the screen's shape (D91)", () => {
     expect(checked).toBeGreaterThan(100);
   });
 
+  it("the sanctuary photograph: one board cut from the same photograph, cross whole, photos larger", () => {
+    const t = getWallTheme("waterfall-sanctuary");
+    const cut = board(t.id)!;
+    // Same photograph at the board's width: the board scale is 3096 / 3840, nothing cut at the sides.
+    const k = 3096 / 3840;
+    expect(cut.scene.line.midX).toBeCloseTo(k * t.scene.line.midX, 6);
+    expect(cut.scene.slots).toHaveLength(t.scene.slots.length);
+    expect(cut.scene.strip.height / cut.scene.height).toBeGreaterThanOrEqual(0.4);
+    // The cross is in the middle: whole on the board, two photos on each side of it.
+    const cross = cut.protectedScenery![0]!;
+    expect(cross.x + cross.width / 2).toBeCloseTo(1548, -1);
+    expect(cross.y).toBeGreaterThan(0);
+    expect(cross.y + cross.height).toBeLessThan(1290);
+    expect(cut.scene.slots.filter((s) => s.x < cross.x)).toHaveLength(2);
+    expect(cut.scene.slots.filter((s) => s.x > cross.x + cross.width)).toHaveLength(2);
+    // The picture script cuts where the config says (`top`, `boardTop`).
+    const script = readFileSync(path.join(process.cwd(), "scripts/wall-backgrounds.mjs"), "utf8");
+    const m = /id: "waterfall-sanctuary", top: (\d+), boardTop: (\d+)/.exec(script)!;
+    expect(m).not.toBeNull();
+    const [top, boardTop] = [Number(m[1]), Number(m[2])];
+    expect(cut.scene.line.y0).toBeCloseTo(k * (t.scene.line.y0 + top - boardTop / k), 6);
+  });
+
   it("the picture script cuts at the same places as the config (top, left)", () => {
     const script = readFileSync(path.join(process.cwd(), "scripts/wall-backgrounds.mjs"), "utf8");
     for (const id of S) {
@@ -457,7 +485,7 @@ describe("wall theme registry", () => {
     // The old FOLLOW THE LIGHTS night scene was removed (D116): every theme is a current one.
     expect(WALL_THEMES.filter((t) => t.status === "legacy")).toEqual([]);
     expect(getWallTheme("night-window").id).toBe(DEFAULT_WALL_THEME);
-    expect(WALL_THEMES.filter((t) => t.status === "current")).toHaveLength(8);
+    expect(WALL_THEMES.filter((t) => t.status === "current")).toHaveLength(9);
     // An id nobody knows (a removed theme, a typo in stored settings) falls back to the default.
     expect(getWallTheme("gone").id).toBe(DEFAULT_WALL_THEME);
     expect(getWallTheme(null).id).toBe(DEFAULT_WALL_THEME);
