@@ -1,16 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ROTATE_MINUTES, type WallLook, type WallTheme } from "@/lib/wall/themes";
-import { errorText, postJson } from "./api";
+import { useApplyLook } from "./use-apply-theme";
 
 type ThemeCard = Pick<WallTheme, "id" | "name" | "note" | "preview" | "status">;
 
 /**
- * Media-wall background (D85): pick the theme, or let the wall change by itself between the ones
- * ticked for rotation. One audited setting; every wall follows within one poll (about 5 s).
- * Changing it never touches photos, moderation or the booth.
+ * Media-wall background (D85): tap a picture and the wall shows it (2026-12-13, a user request:
+ * no separate save step), or let the wall change by itself between the ones ticked for rotation.
+ * One audited setting; every wall follows on its next poll (2 s). Changing it never touches
+ * photos, moderation or the booth.
  */
 export function WallLookForm({
   look,
@@ -24,32 +24,47 @@ export function WallLookForm({
   /** What the wall shows right now (differs from `look.theme` while rotating). */
   activeTheme: string;
 }) {
-  const router = useRouter();
+  const { apply, busy, message } = useApplyLook();
   const [theme, setTheme] = useState(look.theme);
   const [rotate, setRotate] = useState(look.rotate);
   const [minutes, setMinutes] = useState(look.rotateMinutes);
   const [rotation, setRotation] = useState<string[]>(look.rotation);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const dirty =
-    theme !== look.theme ||
+  const nameOf = (id: string) => themes.find((t) => t.id === id)?.name ?? id;
+  // Only the rotation needs a save button now; a single background goes up on the tap.
+  const rotationDirty =
     rotate !== look.rotate ||
     minutes !== look.rotateMinutes ||
     rotation.join() !== look.rotation.join();
   const rotationShort = rotate && rotation.length < 2;
 
-  async function save(next: Pick<WallLook, "theme" | "rotate" | "rotateMinutes" | "rotation">) {
-    setBusy(true);
-    setMessage(null);
-    const res = await postJson("/api/admin/settings", { wallLook: next });
-    setBusy(false);
-    setMessage(
-      res.ok
-        ? { ok: true, text: "저장했어요. 미디어월 화면은 5초 안에 바뀌어요." }
-        : { ok: false, text: errorText(res.error) },
+  /** Tap on a picture: that background, fixed, on the wall now (rotation stops). */
+  async function showNow(id: string) {
+    const before = theme;
+    setTheme(id);
+    const ok = await apply(
+      { theme: id, rotate: false, rotateMinutes: minutes, rotation },
+      `「${nameOf(id)}」 배경으로 바꿨어요. 미디어월은 2초 안에 바뀌어요.`,
     );
-    router.refresh();
+    if (!ok) setTheme(before);
+  }
+
+  function stopRotation() {
+    setRotate(false);
+    // Switching the saved rotation off is immediate too; an unsaved one is simply dropped.
+    if (look.rotate) {
+      void apply(
+        { theme, rotate: false, rotateMinutes: minutes, rotation },
+        `자동으로 바꾸기를 껐어요. 「${nameOf(theme)}」 배경이 계속 나와요.`,
+      );
+    }
+  }
+
+  function saveRotation() {
+    void apply(
+      { theme, rotate, rotateMinutes: minutes, rotation },
+      "저장했어요. 미디어월은 2초 안에 바뀌어요.",
+    );
   }
 
   function reset() {
@@ -57,12 +72,10 @@ export function WallLookForm({
     setRotate(false);
     setMinutes(ROTATE_MINUTES.default);
     setRotation([]);
-    void save({
-      theme: defaultTheme,
-      rotate: false,
-      rotateMinutes: ROTATE_MINUTES.default,
-      rotation: [],
-    });
+    void apply(
+      { theme: defaultTheme, rotate: false, rotateMinutes: ROTATE_MINUTES.default, rotation: [] },
+      "기본 배경으로 되돌렸어요. 미디어월은 2초 안에 바뀌어요.",
+    );
   }
 
   const toggleRotation = (id: string) =>
@@ -73,20 +86,24 @@ export function WallLookForm({
       <div>
         <h2 className="admin-h2">미디어월 배경</h2>
         <p className="mt-1 text-base text-ink/75">
-          배경을 바꿔도 사진·검수·부스는 그대로예요. 지금 화면:{" "}
+          {rotate
+            ? "자동으로 바꿀 배경을 눌러 고르고 아래 「자동 바꾸기 저장」을 누르세요."
+            : "그림을 누르면 바로 미디어월 배경이 바뀌어요. 사진·검수·부스는 그대로예요."}{" "}
+          지금 화면:{" "}
           <strong className="text-ink" data-testid="wall-look-active">
-            {themes.find((t) => t.id === activeTheme)?.name ?? activeTheme}
+            {nameOf(activeTheme)}
           </strong>
         </p>
       </div>
 
       <ul
         className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
-        role="radiogroup"
+        role={rotate ? "group" : "radiogroup"}
         aria-label="배경"
       >
         {themes.map((t) => {
-          const selected = theme === t.id;
+          const selected = rotate ? rotation.includes(t.id) : theme === t.id;
+          const onWall = t.id === activeTheme;
           return (
             <li
               key={t.id}
@@ -99,10 +116,12 @@ export function WallLookForm({
             >
               <button
                 type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => setTheme(t.id)}
+                {...(rotate
+                  ? { "aria-pressed": selected }
+                  : { role: "radio", "aria-checked": selected })}
+                onClick={() => (rotate ? toggleRotation(t.id) : void showNow(t.id))}
                 className="flex flex-col text-left active:bg-ink/10"
+                data-testid="wall-theme-pick"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- bundled 640×180 preview */}
                 <img
@@ -119,12 +138,22 @@ export function WallLookForm({
                     {t.name}
                   </span>
                   <span className="admin-help">{t.note}</span>
-                  {(t.id === defaultTheme || t.status === "legacy") && (
-                    <span className="admin-chip w-fit bg-ink/10 text-ink/75">
-                      {t.id === defaultTheme && "기본 배경"}
-                      {t.status === "legacy" && "이전 디자인"}
-                    </span>
-                  )}
+                  <span className="flex flex-wrap gap-1.5">
+                    {onWall && (
+                      <span
+                        className="admin-chip w-fit bg-ink text-paper"
+                        data-testid="wall-theme-live"
+                      >
+                        지금 미디어월
+                      </span>
+                    )}
+                    {(t.id === defaultTheme || t.status === "legacy") && (
+                      <span className="admin-chip w-fit bg-ink/10 text-ink/75">
+                        {t.id === defaultTheme && "기본 배경"}
+                        {t.status === "legacy" && "이전 디자인"}
+                      </span>
+                    )}
+                  </span>
                 </span>
               </button>
               {rotate && (
@@ -151,9 +180,10 @@ export function WallLookForm({
             className="h-6 w-6"
             checked={rotate}
             onChange={(e) => {
-              setRotate(e.target.checked);
+              if (!e.target.checked) return stopRotation();
+              setRotate(true);
               // Start from the chosen theme, so ticking the box alone already makes sense.
-              if (e.target.checked && rotation.length === 0) setRotation([theme]);
+              if (rotation.length === 0) setRotation([theme]);
             }}
             data-testid="wall-rotate"
           />
@@ -185,15 +215,17 @@ export function WallLookForm({
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <button
-          type="button"
-          className="admin-btn admin-btn-primary"
-          disabled={busy || !dirty || rotationShort}
-          onClick={() => void save({ theme, rotate, rotateMinutes: minutes, rotation })}
-          data-testid="wall-look-save"
-        >
-          {busy ? "저장 중…" : "배경 저장"}
-        </button>
+        {rotate && (
+          <button
+            type="button"
+            className="admin-btn admin-btn-primary"
+            disabled={busy || !rotationDirty || rotationShort}
+            onClick={saveRotation}
+            data-testid="wall-look-save"
+          >
+            {busy ? "저장 중…" : "자동 바꾸기 저장"}
+          </button>
+        )}
         <button
           type="button"
           className="admin-btn admin-btn-quiet"

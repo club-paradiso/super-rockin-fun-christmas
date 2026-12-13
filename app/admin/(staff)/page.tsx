@@ -3,6 +3,9 @@ import { AiReviewPanel } from "@/components/admin/ai-review-panel";
 import { BackupButton } from "@/components/admin/backup-button";
 import { EmergencyPanel } from "@/components/admin/emergency-panel";
 import { ReviewAlertStatus } from "@/components/admin/review-alert-status";
+import { WallThemeQuick } from "@/components/admin/wall-theme-quick";
+import { DEFAULT_WALL_THEME, WALL_THEMES } from "@/config/wall-themes";
+import { activeThemeId, normalizeLook } from "@/lib/wall/themes";
 import { reviewAlertOverview } from "@/lib/notify/server";
 import { WALL_CONFIG } from "@/config/wall";
 import { wallOpen } from "@/lib/wall/hours";
@@ -63,6 +66,8 @@ export default async function OverviewPage() {
     !!alerts.storageProblem ||
     (!!alerts.lastFailureAt &&
       (!alerts.lastSuccessAt || alerts.lastFailureAt > alerts.lastSuccessAt));
+  const look = normalizeLook(o.settings.wallLook, WALL_THEMES, DEFAULT_WALL_THEME);
+  const active = currentTheme(look);
   return (
     <div className="flex flex-col gap-4 md:gap-6">
       <h1 className="admin-h1">개요</h1>
@@ -89,6 +94,11 @@ export default async function OverviewPage() {
         </span>
         <span className="admin-btn admin-btn-primary shrink-0">검수하기</span>
       </Link>
+      <WallThemeQuick
+        look={look}
+        themes={WALL_THEMES.map(({ id, name, preview }) => ({ id, name, preview }))}
+        activeTheme={active}
+      />
       <AiReviewPanel ai={o.ai} settings={o.settings} />
       {alertsFailing && (
         <ReviewAlertStatus status={alerts} renotifyMinutes={o.settings.reviewAlertMinutes} />
@@ -253,4 +263,9 @@ function OpsSection({ ops }: { ops: NonNullable<Awaited<ReturnType<typeof getOve
       )}
     </section>
   );
+}
+
+/** Outside the component: reading the clock is not allowed while rendering. */
+function currentTheme(look: ReturnType<typeof normalizeLook>) {
+  return activeThemeId(look, Date.now());
 }
