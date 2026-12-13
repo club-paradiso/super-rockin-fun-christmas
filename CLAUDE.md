@@ -295,7 +295,13 @@ looks:measure`). `/looks` is the comparison
   (`crossSpan`, measured in each board picture), not the whole height, so sky above and floor below
   may leave the screen; from 2.4:1 to 2.8:1 every theme fills the screen with four photos or more
   (`tests/unit/wall-fit.test.ts` 「a window a little wider」). Never make a `crossSpan` shorter than
-  the cross. A new theme, slot or logo place keeps
+  the cross. **A window that would show a band at full photo size hangs the same places with
+  smaller photos instead** (2026-12-13, a user request: "베들레헴 테마처럼 … 꽉 찰 수 있게"): only when
+  no full-size plan covers the screen, down to `WALL_FIT.shrinkMin` (85 %), the least shrink that
+  covers (`fullerPlan`, `shrinkPhotos`, `WallFitPlan.shrink`); the places, the line, the logo and
+  the picture never move, and a screen that fills at full size keeps its full-size photos. A band
+  that comes from the places or the cross (the picture is wider or taller than the window shows)
+  stays a band. A new theme, slot or logo place keeps
   `tests/unit/wall-fit.test.ts` 「the 2.4:1 LED board」 green; never drop a cross to get there. Any new wall look or slot change must keep
   `tests/unit/wall-fit.test.ts` green. The wall re-plans on resize/fullscreen without a reload.
   **Photos are made larger by the board cut's own `strip`, never by hanging fewer** (D138,

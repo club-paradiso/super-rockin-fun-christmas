@@ -71,6 +71,15 @@ export const WALL_FIT = {
    * photos and bands does not beat it.
    */
   fullBleedMinSlots: 4,
+  /**
+   * A window whose shape leaves a band at the photos' full size (a browser a little off the LED
+   * board's shape, a 3.2:1 or 2.2:1 screen) hangs the same places with photos up to this much
+   * smaller, if that lets the picture cover the screen (2026-12-13, a user request: every theme
+   * as full as 베들레헴). Only then: where the full size already covers, nothing changes.
+   */
+  shrinkMin: 0.85,
+  /** Step between the photo sizes tried for that, as a share of the full size. */
+  shrinkStep: 0.01,
 } as const;
 
 export interface FitScreen {
@@ -105,6 +114,12 @@ export interface WallFitPlan {
   bands: { left: number; right: number; top: number; bottom: number };
   /** Share of the screen the picture covers (1 = no band). */
   coverage: number;
+  /**
+   * The photos' size as a share of the cut's own (`WALL_FIT.shrinkMin` … 1): below 1 only where
+   * that lets the picture cover a screen it would otherwise leave a band on. `theme` already
+   * carries the smaller strip and `wideMax`.
+   */
+  shrink: number;
 }
 
 /** Coverage above this is a whole screen of picture (rounding aside). */
@@ -219,6 +234,7 @@ function planFor(
     bottom: Math.max(0, H - (y + drawnH)),
   };
   const coverage = (Math.min(W, drawnW) * Math.min(H, drawnH)) / (W * H);
+  const shrink = theme.scene.strip.width / (themeStrip.get(theme) ?? theme.scene.strip.width);
   const vx = Math.max(0, -x / scale);
   const vy = Math.max(0, -y / scale);
   const mark: Rect | null = planned;
@@ -240,7 +256,35 @@ function planFor(
     },
     bands,
     coverage,
+    shrink: Math.min(1, shrink),
   };
+}
+
+/** A shrunk cut → the strip width of the cut it was made from (for `WallFitPlan.shrink`). */
+const themeStrip = new WeakMap<WallTheme, number>();
+
+/**
+ * The cut with its photos at `factor` of their size: the strip (pair gap included) and the widest
+ * photo, nothing else. The places, the line, the logo and the picture stay where they are.
+ */
+export function shrinkPhotos(theme: WallTheme, factor: number): WallTheme {
+  const { strip } = theme.scene;
+  const r = (v: number) => Math.round(v * factor * 10) / 10;
+  const out: WallTheme = {
+    ...theme,
+    wideMax: r(theme.wideMax),
+    scene: {
+      ...theme.scene,
+      strip: {
+        ...strip,
+        width: r(strip.width),
+        height: r(strip.height),
+        ...(strip.pairGap !== undefined && { pairGap: r(strip.pairGap) }),
+      },
+    },
+  };
+  themeStrip.set(out, themeStrip.get(theme) ?? strip.width);
+  return out;
 }
 
 /** How good a plan is: photos and their size, against bands and against cropping the picture. */
@@ -250,7 +294,7 @@ function score(plan: WallFitPlan): number {
   const shown = (plan.visible.width * plan.visible.height) / (scene.width * scene.height);
   return (
     k ** WALL_FIT.slotWeight *
-    plan.scale ** 2 *
+    (plan.scale * plan.shrink) ** 2 *
     plan.coverage ** WALL_FIT.bandWeight *
     shown ** WALL_FIT.cropWeight
   );
@@ -278,6 +322,50 @@ export function planWallFit(
   screen: FitScreen,
   options: WallFitOptions = {},
 ): WallFitPlan | null {
+  const chosen = chooseFit(theme, screen, options);
+  if (!chosen || chosen.plan.coverage > FULL_BLEED) return chosen?.plan ?? null;
+  // A band at full size: the same places with smaller photos, when that covers the screen.
+  const smaller = fullerPlan(theme, screen, options, chosen.free);
+  return smaller ?? chosen.plan;
+}
+
+/**
+ * The plan for a window that would show a band at the photos' full size: of the cuts with their
+ * photos made smaller (down to `WALL_FIT.shrinkMin`), the ones that cover the whole screen, chosen
+ * the way `planWallFit` chooses (the most photos, at least `fullBleedMinSlots`, each at least
+ * `morePhotosMinScale` of the full-size best plan's size; then the score, which prefers the least
+ * shrink). Null when none does.
+ */
+function fullerPlan(
+  theme: WallTheme,
+  screen: FitScreen,
+  options: WallFitOptions,
+  free: WallFitPlan,
+): WallFitPlan | null {
+  let found: { plan: WallFitPlan; value: number } | null = null;
+  const steps = Math.round((1 - WALL_FIT.shrinkMin) / WALL_FIT.shrinkStep);
+  for (let i = 1; i <= steps; i++) {
+    const factor = 1 - i * WALL_FIT.shrinkStep;
+    const pick = fitChoices(theme, screen, options, factor)?.bleed;
+    if (!pick) continue;
+    for (const size of [...pick.keys()].sort((a, b) => b - a)) {
+      if (size < WALL_FIT.fullBleedMinSlots) break;
+      const plan = pick.get(size)!;
+      if (plan.scale * plan.shrink < WALL_FIT.morePhotosMinScale * free.scale) continue;
+      const value = size * 1e6 + score(plan);
+      if (!found || value > found.value) found = { plan, value };
+      break;
+    }
+  }
+  return found?.plan ?? null;
+}
+
+/** `planWallFit` at the photos' full size, with the size the photos are measured against. */
+function chooseFit(
+  theme: WallTheme,
+  screen: FitScreen,
+  options: WallFitOptions,
+): { plan: WallFitPlan; free: WallFitPlan } | null {
   const found = fitChoices(theme, screen, options);
   if (!found) return null;
   const { best, free, bySize, bleed } = found;
@@ -287,7 +375,8 @@ export function planWallFit(
   for (const size of [...bleed.keys()].sort((a, b) => b - a)) {
     if (size < WALL_FIT.fullBleedMinSlots) break;
     const plan = bleed.get(size)!;
-    if (plan.scale * leewayOf(plan) >= WALL_FIT.morePhotosMinScale * free.scale) return plan;
+    if (plan.scale * leewayOf(plan) >= WALL_FIT.morePhotosMinScale * free.scale)
+      return { plan, free };
   }
   // The most photos whose size stays within reach of the best plan's (the plan on screen gets
   // the same leeway as in the score, so a resize does not flip between two counts).
@@ -296,9 +385,9 @@ export function planWallFit(
     const plan = bySize.get(size)!;
     const leeway = leewayOf(plan);
     if (plan.scale * leeway >= WALL_FIT.morePhotosMinScale * free.scale && plan.coverage >= covers)
-      return plan;
+      return { plan, free };
   }
-  return best;
+  return { plan: best, free };
 }
 
 /**
@@ -311,6 +400,8 @@ export function fitChoices(
   theme: WallTheme,
   screen: FitScreen,
   { lite = false, prefer = null, minSlots = 0 }: WallFitOptions = {},
+  /** The photos' size as a share of each cut's own (`shrinkPhotos`); 1 = full size. */
+  factor = 1,
 ): {
   best: WallFitPlan;
   free: WallFitPlan;
@@ -336,7 +427,8 @@ export function fitChoices(
   const bySize = new Map<number, { plan: WallFitPlan; value: number; tie: number[] }>();
   /** The best plan for each number of photos among those that cover the whole screen. */
   const bleed = new Map<number, { plan: WallFitPlan; value: number; tie: number[] }>();
-  for (const { cut, theme: look } of themeCuts(theme)) {
+  for (const { cut, theme: full } of themeCuts(theme)) {
+    const look = factor < 1 ? shrinkPhotos(full, factor) : full;
     const all = look.scene.slots.map((_, i) => i);
     const allowed = lite ? look.liteSlots.filter((i) => i < all.length) : all;
     if (!allowed.length) continue;

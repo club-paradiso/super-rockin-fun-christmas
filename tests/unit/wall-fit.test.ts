@@ -355,6 +355,101 @@ describe("planWallFit (D110)", () => {
     });
   });
 
+  describe("smaller photos instead of a band (2026-12-13: every theme as full as 베들레헴)", () => {
+    const shape = (aspect: number) => ({ width: Math.round(1200 * aspect), height: 1200 });
+    const ASPECTS = Array.from({ length: 23 }, (_, i) => Math.round((1.8 + i * 0.1) * 10) / 10);
+
+    it("never touches a plan that already covers the screen at full size", () => {
+      for (const theme of WALL_THEMES) {
+        for (const [width, height] of SCREENS) {
+          const screen = { width, height };
+          const plan = planWallFit(theme, screen)!;
+          const full = fitChoices(theme, screen)!;
+          if (plan.shrink === 1) continue;
+          // Shrunk only where no full-size plan of enough photos covers.
+          const fullCover = [...full.bleed.entries()].some(
+            ([n, p]) =>
+              n >= WALL_FIT.fullBleedMinSlots &&
+              p.scale >= WALL_FIT.morePhotosMinScale * full.free.scale,
+          );
+          expect(fullCover, `${theme.id} ${width}x${height}`).toBe(false);
+        }
+        // The LED board and the 32:9 canvas keep their full-size photos.
+        for (const screen of [
+          { width: 3096, height: 1290 },
+          { width: 3840, height: 1080 },
+        ])
+          expect(planWallFit(theme, screen)!.shrink, theme.id).toBe(1);
+      }
+    });
+
+    it("shrinks only to cover the screen, by little, with four photos or more, all on screen", () => {
+      for (const theme of WALL_THEMES) {
+        for (const aspect of ASPECTS) {
+          for (const options of [{}, { lite: true }]) {
+            const screen = shape(aspect);
+            const plan = planWallFit(theme, screen, options)!;
+            const label = `${theme.id} ${aspect}:1 ${options.lite ? "lite" : ""}`;
+            if (plan.shrink === 1) continue;
+            expect(plan.shrink, label).toBeGreaterThanOrEqual(WALL_FIT.shrinkMin - 1e-9);
+            expect(plan.coverage, label).toBeCloseTo(1, 3);
+            expect(plan.slotIndexes.length, label).toBeGreaterThanOrEqual(
+              WALL_FIT.fullBleedMinSlots,
+            );
+            // Every photo at full swing, the logo and every protected region stay on screen.
+            const boxes = [
+              ...plan.layout.slots.map((p) => slotEnvelope(p, plan.theme, options.lite)),
+              ...(plan.mark ? [plan.mark] : []),
+              ...(plan.theme.protectedScenery ?? []),
+            ];
+            for (const r of boxes) {
+              expect(plan.offset.x + r.x * plan.scale, label).toBeGreaterThanOrEqual(-EPS);
+              expect(plan.offset.y + r.y * plan.scale, label).toBeGreaterThanOrEqual(-EPS);
+              expect(plan.offset.x + (r.x + r.width) * plan.scale, label).toBeLessThanOrEqual(
+                screen.width + EPS,
+              );
+              expect(plan.offset.y + (r.y + r.height) * plan.scale, label).toBeLessThanOrEqual(
+                screen.height + EPS,
+              );
+            }
+            // The smaller photos are the cut's own, made smaller: same places, same line.
+            const cut = themeCuts(theme).find((c) => c.cut === plan.cut)!.theme;
+            expect(plan.theme.scene.slots).toEqual(cut.scene.slots);
+            expect(plan.theme.scene.strip.width).toBeCloseTo(
+              cut.scene.strip.width * plan.shrink,
+              0,
+            );
+          }
+        }
+      }
+    });
+
+    it("closes the bands it can: every theme fills 2.4:1 to 3.0:1, most far more", () => {
+      // Measured 2026-12-13 (photos at full size, before): bands at these shapes.
+      const closed: [string, number][] = [
+        ["peace-wall", 3.0],
+        ["peace-wall", 3.2],
+        ["snowy-chapel", 2.0],
+        ["bethlehem", 2.0],
+        ["sunset-window", 2.3],
+        ["pastel-coast", 2.3],
+        ["winter-sea", 2.3],
+        ["festive-lights", 2.1],
+      ];
+      for (const [id, aspect] of closed) {
+        const plan = planWallFit(getWallTheme(id), shape(aspect))!;
+        expect(plan.coverage, `${id} ${aspect}`).toBeCloseTo(1, 3);
+        expect(plan.shrink, `${id} ${aspect}`).toBeLessThan(1);
+      }
+      for (const theme of WALL_THEMES)
+        for (const aspect of [2.4, 2.6, 2.8, 3.0])
+          expect(planWallFit(theme, shape(aspect))!.coverage, `${theme.id} ${aspect}`).toBeCloseTo(
+            1,
+            3,
+          );
+    });
+  });
+
   it("a portrait screen keeps its few large photos rather than a screen of bands", () => {
     for (const theme of WALL_THEMES) {
       const plan = planWallFit(theme, { width: 1080, height: 1920 })!;
