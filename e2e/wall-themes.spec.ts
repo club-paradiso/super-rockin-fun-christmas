@@ -469,9 +469,10 @@ test("staff change the background in 설정; an open wall follows without a relo
       .toBe(640);
   }
 
+  // One tap puts it on the wall: there is no save step for a single background (2026-12-13).
+  await expect(form.getByTestId("wall-look-save")).toHaveCount(0);
   await form.locator('[data-theme="bethlehem"]').getByRole("radio").click();
-  await form.getByTestId("wall-look-save").click();
-  await expect(form.getByTestId("wall-look-message")).toContainText("저장했어요");
+  await expect(form.getByTestId("wall-look-message")).toContainText("바꿨어요");
   await expect(scene).toHaveAttribute("data-theme", "bethlehem", { timeout: 15_000 });
   await expect(scene).toHaveAttribute(
     "data-slots",
@@ -480,6 +481,20 @@ test("staff change the background in 설정; an open wall follows without a relo
     ),
   );
   await expect(form.getByTestId("wall-look-active")).toHaveText(/베들레헴/);
+  await expect(
+    form.locator('[data-theme="bethlehem"]').getByTestId("wall-theme-live"),
+  ).toBeVisible();
+
+  // The same from 개요, the first page: a tap there changes the wall too.
+  await staff.goto("/admin");
+  const quick = staff.getByTestId("wall-theme-quick");
+  await quick.locator('[data-theme="winter-sea"]').click();
+  await expect(quick.getByTestId("wall-theme-quick-message")).toContainText("바꿨어요");
+  await expect(scene).toHaveAttribute("data-theme", "winter-sea", { timeout: 15_000 });
+  await expect(quick.locator('[data-theme="winter-sea"]')).toHaveAttribute("data-selected", "true");
+  await quick.locator('[data-theme="bethlehem"]').click();
+  await expect(scene).toHaveAttribute("data-theme", "bethlehem", { timeout: 15_000 });
+  await staff.goto("/admin/settings");
 
   // Rotation: two ticked themes; the wall shows one of them, and saving needs at least two.
   await form.getByTestId("wall-rotate").check();
@@ -829,14 +844,13 @@ test("staff set the wall's order and pace in 설정, with defaults and checks (D
   // Changing the background keeps the order and pace, and the photos on the wall are the same.
   const lookForm = staff.getByTestId("wall-look");
   await lookForm.locator('[data-theme="winter-sea"]').getByRole("radio").click();
-  await lookForm.getByTestId("wall-look-save").click();
-  await expect(lookForm.getByTestId("wall-look-message")).toContainText("저장했어요");
+  await expect(lookForm.getByTestId("wall-look-message")).toContainText("바꿨어요");
   expect((await feed()).priority).toEqual(saved);
   expect((await feed()).pace).toEqual({ visibleMs: 30_000 });
   const ids = (await feed()).photos.map((p) => p.id);
   for (const id of publicIds) expect(ids).toContain(id);
   await lookForm.getByTestId("wall-look-reset").click();
-  await expect(lookForm.getByTestId("wall-look-message")).toContainText("저장했어요");
+  await expect(lookForm.getByTestId("wall-look-message")).toContainText("되돌렸어요");
 
   // The help says when to change what.
   await form.getByTestId("wall-priority-help").locator("summary").click();

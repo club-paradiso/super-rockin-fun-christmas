@@ -251,7 +251,10 @@ looks:measure`). `/looks` is the comparison
   (`scripts/wall-backgrounds.mjs`). Never branch on a theme id in `components/wall`. Every theme
   must pass `tests/unit/wall-themes.test.ts` (every frame format inside the picture, neighbours
   apart, wordmark never behind a photo). The active theme comes from the feed
-  (`activeThemeId`, a function of the staff setting and the clock). The old FOLLOW THE LIGHTS
+  (`activeThemeId`, a function of the staff setting and the clock). Staff change it with one tap (2026-12-13, a user
+  request: "배경 실시간으로 바로 선택"): a tap on a picture in 설정 or on 개요's 「미디어월 배경 바로
+  바꾸기」 saves that background at once (`useApplyLook`, the same audited `wallLook`, rotation off)
+  and every wall follows on its next poll without a reload; only the rotation has a save button. The old FOLLOW THE LIGHTS
   scene (`night-window`) was removed (D116): a stored id that no longer exists falls back to the
   default theme. A picture may have a moving part (D148, 2026-12-12, a user request: the
   sanctuary's waterfall flows): `theme.loop`, a short silent MP4 (then WebM) laid over the same
