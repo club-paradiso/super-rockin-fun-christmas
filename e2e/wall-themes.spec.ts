@@ -705,6 +705,53 @@ for (const id of WALL_THEMES.map((t) => t.id)) {
   });
 }
 
+// 2026-12-13 (a user request: every theme as full as 베들레헴): a window whose shape left a band
+// at full photo size hangs the same places with slightly smaller photos and has no band.
+for (const [id, size] of [
+  ["peace-wall", { width: 1920, height: 600 }], // 3.2:1
+  ["sunset-window", { width: 1840, height: 800 }], // 2.3:1
+] as const) {
+  test(`${id} at ${size.width}x${size.height}: smaller photos instead of a band`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    await look(id);
+    const plan = planWallFit(getWallTheme(id), size)!;
+    expect(plan.shrink).toBeLessThan(1);
+    expect(plan.coverage).toBeCloseTo(1, 3);
+    const page = await cleanWall(browser, size);
+    const scene = page.getByTestId("wall-scene");
+    await expect(scene).toHaveAttribute("data-theme", id, { timeout: 15_000 });
+    await expect(page.getByTestId("wall")).toHaveAttribute("data-fit", plan.key);
+    await expect(page.getByTestId("wall-ambient")).toHaveCount(0);
+    const bg = (await page.getByTestId("wall-background").boundingBox())!;
+    expect(bg.x).toBeLessThanOrEqual(1);
+    expect(bg.y).toBeLessThanOrEqual(1);
+    expect(bg.x + bg.width).toBeGreaterThanOrEqual(size.width - 1);
+    expect(bg.y + bg.height).toBeGreaterThanOrEqual(size.height - 1);
+    const visible = page.locator('[data-testid="wall-photo"][data-phase="VISIBLE"]');
+    await expect
+      .poll(() => visible.count(), { timeout: 60_000 })
+      .toBeGreaterThanOrEqual(Math.min(plan.slotIndexes.length, publicIds.length));
+    await page.waitForTimeout(3_300);
+    for (const el of await page.getByTestId("wall-photo-image").all()) {
+      const b = (await el.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(-1);
+      expect(b.y).toBeGreaterThanOrEqual(-1);
+      expect(b.x + b.width).toBeLessThanOrEqual(size.width + 1);
+      expect(b.y + b.height).toBeLessThanOrEqual(size.height + 1);
+    }
+    if (process.env.SCREENSHOTS === "1")
+      await page.screenshot({
+        path: `docs/screenshots/wall-fuller-${id}.jpg`,
+        type: "jpeg",
+        quality: 80,
+      });
+    await page.context().close();
+    await look(DEFAULT_WALL_THEME);
+  });
+}
+
 // The booth end of D86: the public-wall line is on the consent screen only while staff have the
 // public wall on, and a YES given under it is the only way a photo becomes public.
 for (const size of [
