@@ -54,8 +54,9 @@ export const WALL_FIT = {
    * As many photos as the picture has places for (2026-11-28, a user request: "가급적 많은 사진을
    * 한번에"): of the plans the score finds best for each number of photos, the one with the most
    * photos wins as long as each of its photos is at least this share of the size the overall best
-   * plan would hang them at. So a 16:9 TV hangs every place of most pictures, and a portrait
-   * screen, where every photo would shrink to under half, keeps its few large ones.
+   * plan would hang them at. A portrait screen, where every photo would shrink to under half,
+   * keeps its few large ones. (A 16:9 TV hung every place with bands until 2026-12-13; it now
+   * covers the screen with fewer photos, see `planWallFit`.)
    */
   morePhotosMinScale: 0.7,
   /**
@@ -326,7 +327,11 @@ export function planWallFit(
   if (!chosen || chosen.plan.coverage > FULL_BLEED) return chosen?.plan ?? null;
   // A band at full size: the same places with smaller photos, when that covers the screen.
   const smaller = fullerPlan(theme, screen, options, chosen.free);
-  return smaller ?? chosen.plan;
+  if (smaller) return smaller;
+  // Still a band: fewer photos that cover the screen (2026-12-13, a user decision "혹시나 해서":
+  // the LED never gets here; a 16:9 TV or projector does). The most of them, at a size within
+  // `morePhotosMinScale` of the best plan's; never fewer than `WALL_FIT.minSlots`.
+  return chosen.fewer ?? chosen.plan;
 }
 
 /**
@@ -365,18 +370,25 @@ function chooseFit(
   theme: WallTheme,
   screen: FitScreen,
   options: WallFitOptions,
-): { plan: WallFitPlan; free: WallFitPlan } | null {
+): { plan: WallFitPlan; free: WallFitPlan; fewer: WallFitPlan | null } | null {
   const found = fitChoices(theme, screen, options);
   if (!found) return null;
   const { best, free, bySize, bleed } = found;
   const leewayOf = (plan: WallFitPlan) =>
     options.prefer && plan.key === options.prefer ? WALL_FIT.stickiness : 1;
+  const fewer =
+    [...bleed.keys()]
+      .filter((size) => size < WALL_FIT.fullBleedMinSlots)
+      .sort((a, b) => b - a)
+      .map((size) => bleed.get(size)!)
+      .find((plan) => plan.scale * leewayOf(plan) >= WALL_FIT.morePhotosMinScale * free.scale) ??
+    null;
   // A whole screen of picture first: the most photos that leave no band.
   for (const size of [...bleed.keys()].sort((a, b) => b - a)) {
     if (size < WALL_FIT.fullBleedMinSlots) break;
     const plan = bleed.get(size)!;
     if (plan.scale * leewayOf(plan) >= WALL_FIT.morePhotosMinScale * free.scale)
-      return { plan, free };
+      return { plan, free, fewer };
   }
   // The most photos whose size stays within reach of the best plan's (the plan on screen gets
   // the same leeway as in the score, so a resize does not flip between two counts).
@@ -385,9 +397,9 @@ function chooseFit(
     const plan = bySize.get(size)!;
     const leeway = leewayOf(plan);
     if (plan.scale * leeway >= WALL_FIT.morePhotosMinScale * free.scale && plan.coverage >= covers)
-      return { plan, free };
+      return { plan, free, fewer };
   }
-  return { plan: best, free };
+  return { plan: best, free, fewer };
 }
 
 /**

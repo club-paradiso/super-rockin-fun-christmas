@@ -224,20 +224,23 @@ test.describe("embed", () => {
   });
 });
 
-// 2026-11-28 ("가급적 많은 사진을 한번에"): a 16:9 screen hangs as many photos as the limits allow
-// (every place of the default picture); /wall?photos=N asks no fewer and nothing leaves the screen.
-test("a 16:9 screen hangs the most photos the fit allows; photos=N never fewer", async ({
+// 2026-11-28 ("가급적 많은 사진을 한번에"), changed 2026-12-13 ("혹시나 해서"): a 16:9 screen hangs
+// the fit's plan, which covers the screen with fewer photos rather than leave bands;
+// /wall?photos=N still asks for more (with bands) and nothing leaves the screen.
+test("a 16:9 screen is edge to edge with the fit's photos; photos=N never fewer", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/wall");
   const scene = page.getByTestId("wall-scene");
   await expect(scene).toHaveAttribute("data-theme", /.+/);
-  // Whichever picture staff left on: the plan for it, and the most places that picture has.
+  // Whichever picture staff left on: the plan for it.
   const theme = getWallTheme(await scene.getAttribute("data-theme"));
-  const places = planWallFit(theme, { width: 1920, height: 1080 })!.slotIndexes.length;
+  const plan = planWallFit(theme, { width: 1920, height: 1080 })!;
+  const places = plan.slotIndexes.length;
   await expect(scene).toHaveAttribute("data-slots", String(places));
-  if (theme.id === "peace-wall") expect(places).toBe(theme.scene.slots.length);
+  expect(plan.coverage).toBeGreaterThan(0.999);
+  await expect(page.getByTestId("wall-ambient")).toHaveCount(0);
   await page.goto("/wall?photos=9&check=1");
   await expect
     .poll(async () => Number(await page.getByTestId("wall-scene").getAttribute("data-slots")))

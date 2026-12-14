@@ -172,6 +172,10 @@ test("setup: staff, booth, wall display, and a line's worth of approved photos",
   await wall.getByLabel("등록 코드").fill(await createEnrollmentCode(staff, "장면 미디어월"));
   await wall.getByRole("button", { name: "이 기기 등록" }).click();
   await expect(wall).toHaveURL(/\/wall$/);
+  // Enrolled: the cookie stays in the context. The page itself leaves the wall, or it would be
+  // a second display: whatever it shows first is no longer a debut for the wall under test
+  // (the hub counts a showing on any display), and a 2-place 16:9 wall then has no room for it.
+  await wall.goto("about:blank");
   wallCtx = wall.context();
 });
 
