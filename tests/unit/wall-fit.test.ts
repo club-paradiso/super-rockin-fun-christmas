@@ -176,13 +176,26 @@ describe("planWallFit (D110)", () => {
     }
   });
 
-  it("a 16:9 screen hangs every place of the default picture, larger than the old whole fit", () => {
-    const theme = getWallTheme(DEFAULT_WALL_THEME);
-    const plan = planWallFit(theme, { width: 1920, height: 1080 })!;
-    expect(plan.slotIndexes).toHaveLength(theme.scene.slots.length);
-    expect(plan.coverage).toBeGreaterThanOrEqual(WALL_FIT.morePhotosMinCoverage);
+  // 2026-12-13 (a user decision, "혹시나 해서"; it replaces D123's "a 16:9 TV hangs every place"
+  // with bands): a 16:9 screen is covered edge to edge with fewer photos, no smaller than the
+  // banded plan's. /wall?photos=N still hangs every place, with bands.
+  it("a 16:9 screen is edge to edge with fewer photos; ?photos=N still hangs every place", () => {
+    for (const theme of WALL_THEMES) {
+      const screen = { width: 1920, height: 1080 };
+      const plan = planWallFit(theme, screen)!;
+      const { free } = fitChoices(theme, screen)!;
+      expect(plan.coverage, theme.id).toBeCloseTo(1, 3);
+      expect(plan.slotIndexes.length, theme.id).toBeGreaterThanOrEqual(WALL_FIT.minSlots);
+      expect(plan.slotIndexes.length, theme.id).toBeLessThan(WALL_FIT.fullBleedMinSlots);
+      expect(plan.scale, theme.id).toBeGreaterThanOrEqual(free.scale - 1e-9);
+      const every = planWallFit(theme, screen, { minSlots: 99 })!;
+      expect(every.slotIndexes.length, theme.id).toBe(
+        Math.max(...themeCuts(theme).map((c) => c.theme.scene.slots.length)),
+      );
+    }
     // The old fit (whole 3840 × 1080 picture in the screen) hung them at half size.
-    expect(plan.scale).toBeGreaterThan(1920 / 3840);
+    const theme = getWallTheme(DEFAULT_WALL_THEME);
+    expect(planWallFit(theme, { width: 1920, height: 1080 })!.scale).toBeGreaterThan(1920 / 3840);
   });
 
   // 2026-11-28 ("가급적 많은 사진을 한번에"): the most photos, within the two limits.
@@ -201,6 +214,19 @@ describe("planWallFit (D110)", () => {
         if (filled.length) {
           expect(plan.coverage, `${theme.id} ${width}x${height}`).toBeCloseTo(1, 3);
           expect(plan.slotIndexes.length).toBe(Math.max(...filled.map(([n]) => n)));
+          continue;
+        }
+        // Smaller photos instead of a band (2026-12-13), checked in its own describe below.
+        if (plan.shrink < 1) continue;
+        // Then fewer photos that cover the screen (2026-12-13, "혹시나 해서"): the most of them.
+        const fewer = [...bleed].filter(
+          ([n, p]) =>
+            n < WALL_FIT.fullBleedMinSlots &&
+            p.scale >= WALL_FIT.morePhotosMinScale * free.scale - 1e-9,
+        );
+        if (fewer.length) {
+          expect(plan.coverage, `${theme.id} ${width}x${height}`).toBeCloseTo(1, 3);
+          expect(plan.slotIndexes.length).toBe(Math.max(...fewer.map(([n]) => n)));
           continue;
         }
         const within = (p: { scale: number; coverage: number }) =>

@@ -301,7 +301,11 @@ looks:measure`). `/looks` is the comparison
   covers (`fullerPlan`, `shrinkPhotos`, `WallFitPlan.shrink`); the places, the line, the logo and
   the picture never move, and a screen that fills at full size keeps its full-size photos. A band
   that comes from the places or the cross (the picture is wider or taller than the window shows)
-  stays a band. A new theme, slot or logo place keeps
+  stays a band, unless **fewer photos** cover the screen (2026-12-13, a user decision, "혹시나 해서":
+  the venue is the LED, which never gets here; a 16:9 TV or projector does): the most of them
+  (at least `WALL_FIT.minSlots`) whose size is within `morePhotosMinScale` of the best plan's
+  (`chooseFit`'s `fewer`), so a 16:9 screen no longer hangs every place with bands (D123 there);
+  `/wall?photos=N` still does. A new theme, slot or logo place keeps
   `tests/unit/wall-fit.test.ts` 「the 2.4:1 LED board」 green; never drop a cross to get there. Any new wall look or slot change must keep
   `tests/unit/wall-fit.test.ts` green. The wall re-plans on resize/fullscreen without a reload.
   **Photos are made larger by the board cut's own `strip`, never by hanging fewer** (D138,
