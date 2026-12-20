@@ -127,6 +127,15 @@ export function spaceClips(plan: WallFitPlan, strip: Frame, wide: Frame): WallFi
   if (theme.hang.kind !== "clip" || layout.slots.length < 2) return plan;
   const clip = theme.hang;
   const centre = (layout.slots[0]!.x + layout.slots.at(-1)!.x) / 2;
+  // When the art gives the title a full horizontal band, keep it even at
+  // the raised ends of the rope. Reserve both an entrance lift and a gap
+  // for tilted clips. Side and footer marks use the rectangle test below.
+  const top = Math.min(...layout.slots.map((s) => s.y - clip.lineY));
+  const titleEnd = mark ? mark.y + mark.height : 0;
+  const clearance =
+    (theme.scene.strip.height * READABILITY.maxGrowth + theme.scene.strip.drop) *
+    (READABILITY.lift + READABILITY.gap);
+  const clipFloor = mark && top > titleEnd ? Math.min(top, titleEnd + clearance) : visible.y;
   const obstacles = [
     ...(theme.protectedScenery ?? []),
     ...(theme.keepClear ?? []),
@@ -153,7 +162,7 @@ export function spaceClips(plan: WallFitPlan, strip: Frame, wide: Frame): WallFi
           return (
             x < visible.x ||
             x + theme.wideMax > visible.x + visible.width ||
-            y < visible.y ||
+            y < Math.max(visible.y, clipFloor) ||
             (theme.rope && (s.x < theme.rope.x1 || s.x > theme.rope.x2)) ||
             obstacles.some((b) => overlaps({ x, y, width: theme.wideMax, height: clip.height }, b))
           );

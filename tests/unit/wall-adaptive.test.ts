@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getFrame } from "@/config/frames";
 import { WALL_CONFIG } from "@/config/wall";
-import { WALL_THEMES } from "@/config/wall-themes";
+import { DEFAULT_WALL_THEME, getWallTheme, WALL_THEMES } from "@/config/wall-themes";
 import { planWallFit } from "@/lib/wall/fit";
 import { cutMetrics, readableBoxes, spaceClips, READABILITY } from "@/lib/wall/readability";
 import { emptySchedule, photosOnWall, stepSchedule, type WallSchedule } from "@/lib/wall/scheduler";
@@ -58,6 +58,29 @@ describe("staggered replacements", () => {
 });
 
 describe("content-aware sizing", () => {
+  it("keeps tilted clips below the title band at the ends of an ultrawide rope", () => {
+    for (const [width, height] of [
+      [3840, 1080],
+      [4000, 1000],
+    ] as const) {
+      const base = planWallFit(getWallTheme(DEFAULT_WALL_THEME), { width, height })!;
+      const plan = spaceClips(base, strip, wide);
+      const { layout, theme, mark } = plan;
+      const clip = theme.hang;
+      if (!mark || clip.kind !== "clip") throw new Error("expected the title and clips");
+      for (const [i, slot] of layout.slots.entries()) {
+        const tilt = clip.tilts?.length ? clip.tilts[i % clip.tilts.length]! : 0;
+        const swing = ((Math.abs(slot.tilt) + READABILITY.swing) * Math.PI) / 180;
+        const angle = swing + (Math.abs(tilt) * Math.PI) / 180;
+        const pair = readableBoxes(plan, i, [strip, strip]);
+        const reach = Math.max(clip.centerX, clip.width - clip.centerX);
+        const offset = slot.x - pair[0]!.x - pair[0]!.width / 2;
+        const lift = (pair[0]!.height + theme.scene.strip.drop) * READABILITY.lift;
+        const top = slot.y - clip.lineY - reach * Math.sin(angle) - offset * Math.sin(swing) - lift;
+        expect(top).toBeGreaterThan(mark.y + mark.height);
+      }
+    }
+  });
   it("measures the windows inside a frame and its unprinted fraction", () => {
     const m = cutMetrics(strip, { x: 0, y: 0, width: 200, height: 600 }, 1);
     expect(m.cuts).toHaveLength(4);
