@@ -23,7 +23,7 @@ export const WALL_FIT = {
   landscapeExtraMinHeight: 0.85,
   /** Room kept between the photos and the screen edge, as a share of the screen's short side. */
   margin: 0.03,
-  /** Swing of a photo while it settles (wall-hang keyframes peak at 5°): it must stay on screen. */
+  /** Conservative scene allowance, before the tighter per-photo motion check in readability.ts. */
   swingDeg: 5,
   /**
    * The plan on screen keeps winning unless another is this much better, so a window being resized
@@ -364,6 +364,7 @@ function fullerPlan(
     for (const size of [...pick.keys()].sort((a, b) => b - a)) {
       if (size < WALL_FIT.fullBleedMinSlots) break;
       const plan = pick.get(size)!;
+      if (!retainsPhotoSize(plan, pick, screen)) continue;
       if (plan.scale * plan.shrink < WALL_FIT.morePhotosMinScale * free.scale) continue;
       const value = size * 1e6 + score(plan);
       if (!found || value > found.value) found = { plan, value };
@@ -375,7 +376,7 @@ function fullerPlan(
 
 /**
  * The current venue favors a large four-place layout over a fifth photo when the fifth
- * forces significantly smaller photos and more background bands. Explicit higher minimums
+ * forces significantly smaller photos. Explicit higher minimums
  * are unaffected: they have no four-place candidate. Full-bleed choices are considered first.
  */
 export function retainsPhotoSize(
@@ -387,10 +388,7 @@ export function retainsPhotoSize(
   if (!four || screen.width <= screen.height || plan.slotIndexes.length <= four.slotIndexes.length)
     return true;
   const height = (p: WallFitPlan) => p.theme.scene.strip.height * p.scale;
-  return (
-    plan.coverage >= four.coverage ||
-    height(plan) >= WALL_FIT.landscapeExtraMinHeight * height(four)
-  );
+  return height(plan) >= WALL_FIT.landscapeExtraMinHeight * height(four);
 }
 
 /** `planWallFit` at the photos' full size, with the size the photos are measured against. */
@@ -415,6 +413,7 @@ function chooseFit(
   for (const size of [...bleed.keys()].sort((a, b) => b - a)) {
     if (size < WALL_FIT.fullBleedMinSlots) break;
     const plan = bleed.get(size)!;
+    if (!retainsPhotoSize(plan, bleed, screen)) continue;
     if (plan.scale * leewayOf(plan) >= WALL_FIT.morePhotosMinScale * free.scale)
       return { plan, free, fewer };
   }

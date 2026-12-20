@@ -6,17 +6,11 @@ import { ENTRANCE_ASSETS, ENTRANCE_TIMING } from "@/config/wall-entrance";
 import { DEFAULT_WALL_THEME, getWallTheme } from "@/config/wall-themes";
 import { fitTheme, wallPhotoShadow } from "@/lib/wall/themes";
 import { entranceDoneMs, playableEffect } from "@/lib/wall/entrance";
+import { readableBoxes, spaceClips } from "@/lib/wall/readability";
+import { WallImageCache, type ImageSnapshot } from "@/lib/wall/image-cache";
 import { planWallFit } from "@/lib/wall/fit";
 import { framedPhotoFrame, MOBILE_FRAME_ID } from "@/config/mobile";
-import {
-  PHONE_CARD,
-  framedPhotoBox,
-  isStripShape,
-  phoneCardBox,
-  stripPairBoxes,
-  wallLayout,
-  type Rect,
-} from "@/lib/wall/layout";
+import { PHONE_CARD, isStripShape, wallLayout, type Rect } from "@/lib/wall/layout";
 import { PRIORITY_FIELDS, resolvePriority, type WallPriority } from "@/lib/wall/priority";
 import {
   emptySchedule,
@@ -201,7 +195,7 @@ export function WallApp({
   // The plan on screen wins near-ties, so resizing a window does not flip between two plans.
   // Kept as state: when a new plan wins it is stored, and the next render confirms it.
   const [planKey, setPlanKey] = useState<string | null>(null);
-  const plan = useMemo(
+  const fit = useMemo(
     () =>
       shape
         ? planWallFit(
@@ -215,6 +209,11 @@ export function WallApp({
           )
         : null,
     [baseTheme, shape, lite, planKey, minPhotos],
+  );
+  const plan = useMemo(
+    () =>
+      fit ? spaceClips(fit, framedPhotoFrame("film4-red"), framedPhotoFrame("polaroid1")) : null,
+    [fit],
   );
   if (plan && plan.key !== planKey) setPlanKey(plan.key);
   // Before the first measurement: the closest cut, every slot (only for the server render).
@@ -234,10 +233,13 @@ export function WallApp({
   const [lastOkAt, setLastOkAt] = useState<number | null>(null);
   const [online, setOnline] = useState(true);
   const [now, setNow] = useState(() => Date.now());
-  const [images, setImages] = useState<ReadonlyMap<string, string>>(new Map());
+  const [{ images, failed, pending }, setSnapshot] = useState<ImageSnapshot>({
+    images: new Map(),
+    failed: 0,
+    pending: 0,
+  });
   const [schedule, setSchedule] = useState<WallSchedule>(() => emptySchedule(0));
-  // The scene decides how many photos hang at once; the next tick starts a fresh line if the
-  // shape changed (lib/wall/scheduler.ts works on a fixed number of slots).
+  // Keep occupied positions and rotation history through a resize.
   useEffect(() => {
     slotsRef.current = slotCount;
   }, [slotCount]);
@@ -486,69 +488,6 @@ export function WallApp({
     return () => clearInterval(id);
   }, [isDisplay]);
 
-  // Image cache: load what is newly eligible (one at a time), release what is not.
-  const loading = useRef(new Set<string>());
-  const allowedNow = useRef(allowed);
-  useEffect(() => {
-    allowedNow.current = allowed;
-  }, [allowed]);
-  // A download that outlives one feed poll is still kept (a just-approved photo must not wait
-  // for the next poll to be fetched again); only leaving the page throws it away.
-  const unmounted = useRef(false);
-  useEffect(() => {
-    unmounted.current = false;
-    return () => {
-      unmounted.current = true;
-    };
-  }, []);
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setImages((prev) => {
-        let changed = false;
-        const next = new Map(prev);
-        for (const [id, url] of prev) {
-          if (!allowed.has(id)) {
-            URL.revokeObjectURL(url);
-            next.delete(id);
-            changed = true;
-          }
-        }
-        return changed ? next : prev;
-      });
-      for (const id of eligible) {
-        if (cancelled) return;
-        if (images.has(id) || loading.current.has(id)) continue;
-        loading.current.add(id);
-        try {
-          const res = await fetch(`/api/wall/photos/${id}/image`, { cache: "no-store" });
-          if (!res.ok) continue;
-          const blob = await res.blob();
-          // Eligibility can change while the request is in flight. Never cache a
-          // withdrawn photo, even if React schedules this state update later.
-          if (unmounted.current || !allowedNow.current.has(id)) continue;
-          const url = URL.createObjectURL(blob);
-          setImages((prev) => {
-            if (unmounted.current || !allowedNow.current.has(id) || prev.has(id)) {
-              URL.revokeObjectURL(url);
-              return prev;
-            }
-            return new Map(prev).set(id, url);
-          });
-        } catch {
-          // Network hiccup: the next feed poll retries.
-        } finally {
-          loading.current.delete(id);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // `images` is read only to skip work already done; reacting to it would loop.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eligible, allowed]);
-
   // Scheduler tick.
   // Staff pace (D92). An older server that sends none keeps the built-in timing.
   const visibleMs = feed?.pace?.visibleMs ?? WALL_CONFIG.visibleMs;
@@ -570,6 +509,27 @@ export function WallApp({
     () => new Map((feed?.photos ?? []).map((p) => [p.id, Date.parse(p.createdAt)])),
     [feed],
   );
+  const cache = useRef<WallImageCache | null>(null);
+  useEffect(() => {
+    const owner = new WallImageCache(setSnapshot);
+    cache.current = owner;
+    const reconnect = () => owner.reconnect();
+    const resume = () => {
+      if (document.visibilityState === "visible") setNow(Date.now());
+    };
+    window.addEventListener("online", reconnect);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.removeEventListener("online", reconnect);
+      document.removeEventListener("visibilitychange", resume);
+      cache.current = null;
+      owner.dispose();
+    };
+  }, []);
+  const ordering = feed?.ordering ?? "fair";
+  useEffect(() => {
+    cache.current?.update({ eligible, schedule, showNow, debut, priority, taken, ordering, now });
+  }, [eligible, schedule, showNow, debut, priority, taken, ordering, now]);
   const pace = {
     eligible,
     images,
@@ -600,7 +560,17 @@ export function WallApp({
         ? new Set([...latest.current.showNow].filter((id) => served.current.get(id) !== asked[id]))
         : latest.current.showNow;
       setSchedule((prev) => {
-        const s = prev.slots.length === slotsRef.current ? prev : emptySchedule(slotsRef.current);
+        const count = slotsRef.current;
+        const s =
+          prev.slots.length === count
+            ? prev
+            : {
+                ...prev,
+                slots: [
+                  ...prev.slots.filter((slot) => slot.photoId),
+                  ...emptySchedule(count, t).slots,
+                ].slice(0, count),
+              };
         return stepSchedule(s, {
           now: t,
           eligible: latest.current.eligible,
@@ -781,7 +751,7 @@ export function WallApp({
                   slot.photoId && allowed.has(slot.photoId) ? images.get(slot.photoId) : null;
                 if (!place || !slot.photoId || !slot.phase || !url) return null;
                 if (phonePhotos.has(slot.photoId)) {
-                  const card = phoneCardBox(place, theme.wideMax);
+                  const card = readableBoxes(plan, i, [])[0]!;
                   const cardScale = card.width / PHONE_CARD.width;
                   return (
                     <figure
@@ -908,19 +878,19 @@ export function WallApp({
                 const partnerUrl =
                   slot.partner && allowed.has(slot.partner) ? images.get(slot.partner) : null;
                 if (slot.partner && partnerUrl) {
-                  const [a, b] = stripPairBoxes(place, theme.scene.strip, theme.wideMax);
+                  const pair = readableBoxes(plan, i, [
+                    framedPhotoFrame(photoFrames.get(slot.photoId) ?? ""),
+                    framedPhotoFrame(photoFrames.get(slot.partner) ?? ""),
+                  ]);
+                  const a = pair[0]!,
+                    b = pair[1]!;
                   return [
                     hung(slot.photoId, a, place.x, url),
                     hung(slot.partner, b, place.x, partnerUrl),
                   ];
                 }
                 const frame = framedPhotoFrame(photoFrames.get(slot.photoId) ?? "");
-                const box =
-                  framedPhotoBox(
-                    place,
-                    { width: frame.outputWidth, height: frame.outputHeight },
-                    theme.wideMax,
-                  ) ?? place.box;
+                const box = readableBoxes(plan, i, [frame])[0]!;
                 return hung(slot.photoId, box, place.x, url);
               })}
             </WallScene>
@@ -996,8 +966,12 @@ export function WallApp({
             lastOkAt === null ? null : Math.max(0, Math.round((now - lastOkAt) / 1000))
           }
           eligible={eligible.length}
-          loaded={images.size}
-          hanging={photosOnWall(schedule).length}
+          theme={theme.name}
+          lite={lite}
+          failed={failed}
+          pending={pending}
+          loaded={[...images.keys()].filter((id) => allowed.has(id)).length}
+          hanging={photosOnWall(schedule).filter((id) => allowed.has(id) && images.has(id)).length}
           now={now}
         />
       )}
