@@ -9,13 +9,16 @@ import { WALL_LIGHT, WALL_LOGO, clipReach, type WallTheme, type WallThemeLook } 
  *
  * For every cut of the theme (the theme and its D91 variants) and every run of neighbouring slots,
  * the planner works out how large the photos could hang on this screen and keeps the plan that puts
- * the most photo area on screen. A 16:9 TV therefore hangs fewer, larger photos than a 32:9 LED;
- * a portrait screen hangs two. What the picture cannot cover (only when the photos need more room
- * than a cover crop leaves) is filled by the renderer with a soft, blurred copy of the same picture.
+ * the most photo area on screen. Landscape screens reserve at least four places (where the
+ * theme has them); portrait screens can still hang fewer, larger photos. What the picture cannot
+ * cover (only when the photos need more room than a cover crop leaves) is filled by the renderer
+ * with a soft, blurred copy of the same picture.
  */
 export const WALL_FIT = {
   /** Fewest photos a screen hangs (when the theme has that many slots). */
   minSlots: 2,
+  /** Landscape venue screens prioritize guests over eliminating bands (2026-12-20). */
+  landscapeMinSlots: 4,
   /** Room kept between the photos and the screen edge, as a share of the screen's short side. */
   margin: 0.03,
   /** Swing of a photo while it settles (wall-hang keyframes peak at 9°): it must stay on screen. */
@@ -55,8 +58,8 @@ export const WALL_FIT = {
    * 한번에"): of the plans the score finds best for each number of photos, the one with the most
    * photos wins as long as each of its photos is at least this share of the size the overall best
    * plan would hang them at. A portrait screen, where every photo would shrink to under half,
-   * keeps its few large ones. (A 16:9 TV hung every place with bands until 2026-12-13; it now
-   * covers the screen with fewer photos, see `planWallFit`.)
+   * keeps its few large ones. The landscape minimum comes first, even if it needs smaller photos
+   * or bands; extra places beyond the minimum still use these limits.
    */
   morePhotosMinScale: 0.7,
   /**
@@ -314,6 +317,7 @@ export interface WallFitOptions {
    * Hang at least this many photos (`/wall?photos=N`, a person's choice for one screen): the
    * planner then picks among the plans with that many or more, so more of the picture shows and
    * the photos hang smaller, with bands where they need the room. Never more than the cut has.
+   * The landscape minimum also applies.
    */
   minSlots?: number;
 }
@@ -328,9 +332,8 @@ export function planWallFit(
   // A band at full size: the same places with smaller photos, when that covers the screen.
   const smaller = fullerPlan(theme, screen, options, chosen.free);
   if (smaller) return smaller;
-  // Still a band: fewer photos that cover the screen (2026-12-13, a user decision "혹시나 해서":
-  // the LED never gets here; a 16:9 TV or projector does). The most of them, at a size within
-  // `morePhotosMinScale` of the best plan's; never fewer than `WALL_FIT.minSlots`.
+  // Still a band: fewer photos may cover a portrait screen. Landscape screens keep at least
+  // four available places, even if the picture needs bands; fitChoices excludes smaller runs.
   return chosen.fewer ?? chosen.plan;
 }
 
@@ -429,7 +432,7 @@ export function fitChoices(
     lite
       ? look.liteSlots.filter((i) => i < look.scene.slots.length).length
       : look.scene.slots.length;
-  const asked = Math.max(0, Math.floor(minSlots) || 0);
+  const asked = Math.max(W > H ? WALL_FIT.landscapeMinSlots : 0, Math.floor(minSlots) || 0);
   const most = Math.max(...themeCuts(theme).map((c) => slotsOf(c.theme)));
 
   let best: { plan: WallFitPlan; value: number; tie: number[] } | null = null;
