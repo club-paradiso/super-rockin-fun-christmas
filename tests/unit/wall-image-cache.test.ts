@@ -6,7 +6,8 @@ import {
   type ImageDemand,
   type ImageSnapshot,
 } from "@/lib/wall/image-cache";
-import { emptySchedule } from "@/lib/wall/scheduler";
+import { WALL_CONFIG } from "@/config/wall";
+import { emptySchedule, photosOnWall, stepSchedule } from "@/lib/wall/scheduler";
 import { DEFAULT_PRIORITY } from "@/lib/wall/priority";
 
 const ids = Array.from({ length: 320 }, (_, i) => "image" + i);
@@ -75,6 +76,63 @@ describe("wall image lifecycle", () => {
     d.now = Date.UTC(2026, 11, 20, 2);
     d.taken = new Map(ids.map((id, i) => [id, d.now - i * 1000]));
     expect(preloadQueue(d, new Set())).toContain("image319");
+  });
+  it("keeps waiting past draws rather than refetching a random queue on every turn", () => {
+    const d = demand();
+    d.ordering = "newest";
+    d.now = Date.UTC(2026, 11, 20, 2);
+    d.taken = new Map(ids.map((id) => [id, d.now - 86400000]));
+    const waiting = new Set(ids.slice(0, IMAGE_LIMITS.ahead));
+    expect(preloadQueue(d, new Set(), waiting)).toEqual([...waiting]);
+    d.showNow = new Set(["image304"]);
+    expect(preloadQueue(d, new Set(), waiting)[0]).toBe("image304");
+  });
+
+  it("loads and shows the tail of a 32-photo cloud feed at a 60 second pace", async () => {
+    const { cache, read, request } = setup();
+    const d = demand(ids.slice(0, 32));
+    d.ordering = "newest";
+    d.now = Date.UTC(2026, 11, 20, 2);
+    d.taken = new Map(d.eligible.map((id, i) => [id, d.now - 86400000 - i * 5000]));
+    const seen = new Set<string>();
+    for (let i = 0; i < 3600; i++) {
+      cache.update(d);
+      if (read().pending) await vi.advanceTimersByTimeAsync(1);
+      d.schedule = stepSchedule(d.schedule, {
+        ...d,
+        ready: new Set(read().images.keys()),
+        timings: { ...WALL_CONFIG, visibleMs: 60000 },
+        createdAt: d.taken,
+        seed: 42,
+      });
+      for (const id of photosOnWall(d.schedule)) seen.add(id);
+      d.now += 1000;
+    }
+    expect(request).toHaveBeenCalledTimes(32);
+    expect(seen).toEqual(new Set(d.eligible));
+    cache.dispose();
+  });
+  it("reuses compressed bytes only while continuously allowed and decodes again", async () => {
+    const { cache, request, decode, read } = setup();
+    const d = demand(ids.slice(0, 60));
+    for (let i = 0; i < 4; i++) {
+      d.now += 20_000;
+      cache.update(d);
+      await vi.advanceTimersByTimeAsync(1);
+      d.eligible = [...d.eligible.slice(15), ...d.eligible.slice(0, 15)];
+    }
+    expect(read().images.has("image0")).toBe(false);
+    d.now += 20_000;
+    cache.update(d);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(read().images.has("image0")).toBe(true);
+    expect(request).toHaveBeenCalledTimes(60);
+    expect(decode.mock.calls.length).toBeGreaterThan(60);
+    cache.update({ ...d, eligible: [] });
+    cache.update({ ...d, eligible: ["image0"], now: d.now + 20000 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request).toHaveBeenCalledTimes(61);
+    cache.dispose();
   });
   it("bounds speculative traffic and evicts old URLs but keeps an on-screen image pinned", async () => {
     const { cache, urls, read, request } = setup();

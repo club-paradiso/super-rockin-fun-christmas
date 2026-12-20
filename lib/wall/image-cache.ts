@@ -1,10 +1,13 @@
 import { WALL_CONFIG } from "@/config/wall";
-import { priorityOrder, seededRandom, type WallPriority } from "./priority";
+import { priorityOrder, seededRandom, seoulDay, type WallPriority } from "./priority";
 import { photosOnWall, type WallSchedule } from "./scheduler";
 
 export const IMAGE_LIMITS = {
   capacity: 32,
   ahead: 16,
+  // Compressed bytes only. No DOM image, URL or persistent storage.
+  encodedBytes: 24 * 1024 * 1024,
+  encodedEntries: 96,
   parallel: 3,
   // Keep speculative downloads below the venue rate limits, even when
   // the weighted draw changes completely on every scheduler step.
@@ -26,7 +29,11 @@ export interface ImageDemand {
 
 /** Predict the next two full walls with a copy of the PRNG. Feeding only
  * the first page of newest ids would permanently starve the older photos. */
-export function preloadQueue(d: ImageDemand, blocked: ReadonlySet<string>) {
+export function preloadQueue(
+  d: ImageDemand,
+  blocked: ReadonlySet<string>,
+  waiting: ReadonlySet<string> = new Set(),
+) {
   const { schedule, eligible, now } = d;
   const onWall = new Set(photosOnWall(schedule));
   const memory = schedule.memory;
@@ -38,7 +45,7 @@ export function preloadQueue(d: ImageDemand, blocked: ReadonlySet<string>) {
   const resting = (id: string) =>
     schedule.lastShown[id] !== undefined && now - schedule.lastShown[id]! < WALL_CONFIG.cooldownMs;
   let order = available.filter((id) => !resting(id));
-  if (d.ordering === "newest" && eligible.length > IMAGE_LIMITS.capacity) {
+  if (d.ordering === "newest") {
     const unavailable = new Set([
       ...onWall,
       ...blocked,
@@ -46,7 +53,16 @@ export function preloadQueue(d: ImageDemand, blocked: ReadonlySet<string>) {
       ...arrivals,
       ...available.filter(resting),
     ]);
-    order = priorityOrder(
+    // A random draw for older photos changes after each entrance. Reuse
+    // still-waiting draws before requesting more of that tier. The scheduler
+    // still chooses among ready photos with the original weights and history.
+    const earlier = available.filter(
+      (id) =>
+        waiting.has(id) &&
+        !unavailable.has(id) &&
+        seoulDay(d.taken.get(id) ?? NaN) !== seoulDay(now),
+    );
+    const picks = priorityOrder(
       {
         photos: eligible.map((id) => ({
           id,
@@ -65,7 +81,14 @@ export function preloadQueue(d: ImageDemand, blocked: ReadonlySet<string>) {
         newWindowMs: WALL_CONFIG.debutWindowMs,
       },
       IMAGE_LIMITS.ahead,
-    ).map((p) => p.id);
+    );
+    const reserved = new Set(picks.filter((p) => p.tier !== "past").map((p) => p.id));
+    const prior = earlier.filter((id) => !reserved.has(id));
+    const pool = [
+      ...new Set([...prior, ...picks.filter((p) => p.tier === "past").map((p) => p.id)]),
+    ];
+    let index = 0;
+    order = picks.map((p) => (p.tier === "past" ? pool[index++]! : p.id));
   }
   return [...new Set([...urgent, ...arrivals, ...order])].slice(0, IMAGE_LIMITS.ahead);
 }
@@ -76,10 +99,14 @@ export interface ImageSnapshot {
   pending: number;
 }
 
-async function loadPhoto(id: string, signal: AbortSignal) {
+async function fetchPhoto(id: string, signal: AbortSignal) {
   const res = await fetch(`/api/wall/photos/${id}/image`, { cache: "no-store", signal });
   if (!res.ok) throw new Error("wall image unavailable");
-  const blob = await res.blob();
+  return res.blob();
+}
+
+async function loadPhoto(id: string, signal: AbortSignal, cached?: Blob) {
+  const blob = cached ?? (await fetchPhoto(id, signal));
   signal.throwIfAborted();
   const url = URL.createObjectURL(blob);
   const img = new Image();
@@ -92,7 +119,7 @@ async function loadPhoto(id: string, signal: AbortSignal) {
     await img.decode();
     signal.throwIfAborted();
     if (!img.naturalWidth || !img.naturalHeight) throw new Error("invalid dimensions");
-    return url;
+    return { url, blob };
   } catch (error) {
     URL.revokeObjectURL(url);
     throw error;
@@ -105,6 +132,8 @@ async function loadPhoto(id: string, signal: AbortSignal) {
  * snapshots, so no async state updater can resurrect a revoked URL. */
 export class WallImageCache {
   private images = new Map<string, string>();
+  private encoded = new Map<string, Blob>();
+  private bytes = 0;
   private loading = new Map<string, AbortController>();
   private failures = new Map<string, { attempts: number; retryAt: number }>();
   private queue: string[] = [];
@@ -130,13 +159,19 @@ export class WallImageCache {
         job.abort();
       }
     for (const id of this.images.keys()) if (!allowed.has(id)) this.drop(id);
+    for (const id of this.encoded.keys()) if (!allowed.has(id)) this.forget(id);
     for (const id of this.failures.keys()) if (!allowed.has(id)) this.failures.delete(id);
     const blocked = new Set(
       [...this.failures].filter(([, f]) => f.retryAt > d.now).map(([id]) => id),
     );
+    // For feeds that fit in memory, no ready entry may consume a prefetch
+    // position. On larger feeds retain only predictions still waiting for their
+    // first turn since the draw, never the entire cache of past showings.
+    const skip = new Set(blocked);
+    if (allowed.size <= IMAGE_LIMITS.capacity) for (const id of this.images.keys()) skip.add(id);
     this.queue = [
       ...[...this.pinned].filter((id) => !this.images.has(id) && !blocked.has(id)),
-      ...preloadQueue(d, blocked),
+      ...preloadQueue(d, skip, new Set(this.queue)),
     ];
     // Touch visible and predicted entries. Eviction starts at the oldest unused one.
     for (const id of [...this.pinned, ...this.queue]) {
@@ -152,6 +187,23 @@ export class WallImageCache {
     this.credits = Math.min(IMAGE_LIMITS.ahead, this.credits + refill);
     this.refillAt += refill * IMAGE_LIMITS.refillMs;
     this.pump();
+  }
+
+  private forget(id: string) {
+    this.bytes -= this.encoded.get(id)?.size ?? 0;
+    this.encoded.delete(id);
+  }
+
+  private remember(id: string, blob: Blob) {
+    this.forget(id);
+    if (blob.size > IMAGE_LIMITS.encodedBytes) return;
+    this.encoded.set(id, blob);
+    this.bytes += blob.size;
+    while (
+      this.encoded.size > IMAGE_LIMITS.encodedEntries ||
+      this.bytes > IMAGE_LIMITS.encodedBytes
+    )
+      this.forget(this.encoded.keys().next().value!);
   }
 
   private drop(id: string) {
@@ -194,12 +246,13 @@ export class WallImageCache {
   private async download(id: string, job: AbortController) {
     const timer = setTimeout(() => job.abort(), IMAGE_LIMITS.timeout);
     try {
-      const url = await loadPhoto(id, job.signal);
+      const { url, blob } = await loadPhoto(id, job.signal, this.encoded.get(id));
       if (this.loading.get(id) !== job || job.signal.aborted) {
         URL.revokeObjectURL(url);
         return;
       }
       this.images.set(id, url);
+      this.remember(id, blob);
       this.failures.delete(id);
       while (this.images.size > IMAGE_LIMITS.capacity) {
         const victim = [...this.images.keys()].find(
@@ -210,6 +263,7 @@ export class WallImageCache {
       }
     } catch {
       if (this.loading.get(id) !== job) return;
+      this.forget(id);
       const attempts = (this.failures.get(id)?.attempts ?? 0) + 1;
       const delay = IMAGE_LIMITS.retryDelays[attempts - 1] ?? Infinity;
       this.failures.set(id, { attempts, retryAt: Date.now() + delay });
@@ -229,6 +283,8 @@ export class WallImageCache {
 
   dispose() {
     this.stopped = true;
+    this.encoded.clear();
+    this.bytes = 0;
     for (const job of this.loading.values()) job.abort();
     this.loading.clear();
     for (const id of this.images.keys()) this.drop(id);
