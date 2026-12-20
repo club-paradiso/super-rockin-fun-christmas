@@ -157,6 +157,30 @@ describe("「촬영 인원」 background counting (D150)", () => {
     expect(service.skippedSummary()).toEqual({ error: 1 });
   });
 
+  it("a slow or failed model load is no photo's fault: nobody is skipped, the photos wait", async () => {
+    let fail = true;
+    let loadedAt = -1;
+    let tick = 0;
+    const counter = {
+      ready: async () => {
+        tick++;
+        if (fail) throw new Error("model_load");
+        loadedAt = tick;
+      },
+      countShot: async (d: Uint8Array) => {
+        // The load happens before any shot is looked at.
+        expect(loadedAt).toBe(tick);
+        return Number(new TextDecoder().decode(d));
+      },
+    };
+    const { service, stored, logs } = setup([row("a", 1)], { a: [2] }, { counter });
+    expect(await service.processDue(5)).toEqual({ counted: 0, skipped: 0 });
+    expect(logs).toEqual([{ event: "people_count_model_failed", fields: { code: "model_load" } }]);
+    fail = false;
+    expect(await service.processDue(5)).toEqual({ counted: 1, skipped: 0 });
+    expect(stored.map((r) => [r.photo.id, r.people])).toEqual([["a", 2]]);
+  });
+
   it("logs codes and the photo id only: no count of faces, boxes or pixels", async () => {
     const { service, logs } = setup([row("a", 1)], {});
     await service.processDue(5);

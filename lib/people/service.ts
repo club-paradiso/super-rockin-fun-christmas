@@ -142,7 +142,19 @@ export class PeopleCountService {
   private async run(limit: number) {
     let counted = 0;
     let skipped = 0;
-    for (const photo of await this.due(limit)) {
+    const due = await this.due(limit);
+    if (!due.length) return { counted, skipped };
+    // The model loads outside any photo's time limit: a slow first load (WASM on a busy machine)
+    // must not mark a photo as skipped for an hour. A model that cannot load skips nobody: the
+    // photos wait for the next sweep, and the reason is logged as a code.
+    try {
+      await this.deps.counter.ready?.();
+    } catch (err) {
+      const code = err instanceof Error && /^model_/.test(err.message) ? err.message : "model_load";
+      this.deps.log("people_count_model_failed", { code }, "warn");
+      return { counted, skipped };
+    }
+    for (const photo of due) {
       const r = await this.countOne(photo);
       if (r) counted++;
       else skipped++;

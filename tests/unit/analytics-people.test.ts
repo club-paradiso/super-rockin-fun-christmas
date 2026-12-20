@@ -93,6 +93,28 @@ describe("analytics-people: people (D150)", () => {
     expect(failed.total).toBeNull();
   });
 
+  it("a photo deleted before it was counted is out of the share and reported; a counted one stays", () => {
+    const p = people(
+      facts({
+        photos: [
+          photo("a", "2026-12-05T01:00:00.000Z"),
+          photo("gone", "2026-12-05T02:00:00.000Z", { status: "DELETED" }),
+          photo("kept", "2026-12-05T03:00:00.000Z", { status: "DELETED" }),
+        ],
+        events: [
+          counted("a", "2026-12-05T01:00:00.000Z", 2),
+          counted("kept", "2026-12-05T03:00:00.000Z", 3),
+        ],
+      }),
+    );
+    expect(p.lostPhotos).toBe(1);
+    expect(p.photos).toBe(2);
+    expect(p.coverage.numerator).toBe(2);
+    expect(p.coverage.denominator).toBe(2);
+    expect(p.total).toBe(5);
+    expect(p.days.find((d) => d.day === "2026-12-05")?.photos).toBe(2);
+  });
+
   it("the last bucket takes six and more", () => {
     const p = people(
       facts({

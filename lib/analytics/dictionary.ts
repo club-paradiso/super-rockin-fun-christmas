@@ -5,7 +5,7 @@
  * (tests/unit/analytics-dictionary.test.ts keeps them in step).
  */
 
-export const DICTIONARY_VERSION = "2026-12-20.1";
+export const DICTIONARY_VERSION = "2026-12-20.2";
 
 export type MetricSource = "photos" | "audit" | "events" | "threads" | "kiosks";
 
@@ -505,7 +505,8 @@ export const METRICS: readonly MetricDef[] = [
     description:
       "기간 안에 찍힌 사진 가운데 서버가 인원을 센 비율. 100%가 아니면 촬영 인원은 그만큼 적게 나온다.",
     sources: ["events", "photos"],
-    calculation: "photo_people_counted가 있는 사진 ÷ 기간 안의 사진 행",
+    calculation:
+      "photo_people_counted가 있는 사진 ÷ 기간 안의 사진 행(분석 전에 삭제된 사진은 셀 수 없어 빼고 따로 표시)",
     numerator: "분석한 사진",
     denominator: "기간 안의 사진 행",
     unit: "rate",

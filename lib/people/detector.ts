@@ -14,6 +14,8 @@ import { countFaces, decodeYuNet, type FaceBox, type HeadOutputs } from "./decod
 export interface FaceCounter {
   /** Faces in one shot (a JPEG or PNG the server prepared itself). Throws when it cannot look. */
   countShot(image: Uint8Array): Promise<number>;
+  /** Loads the model before any photo's time starts (a cold load is not a photo's fault). */
+  ready?(): Promise<void>;
 }
 
 export class PeopleModelError extends Error {
@@ -85,6 +87,10 @@ export class YuNetCounter implements FaceCounter {
     // A failed load is tried again next time (a file restored, a transient error).
     this.loading.catch(() => (this.loading = null));
     return this.loading;
+  }
+
+  async ready(): Promise<void> {
+    await this.model();
   }
 
   countShot(image: Uint8Array): Promise<number> {

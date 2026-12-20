@@ -664,9 +664,16 @@ function People({ r }: { r: AnalyticsReport }) {
               label="분석한 사진"
               value={fmtRate(p.coverage)}
               sub={
-                p.coverage.value !== null && p.coverage.value < 1
-                  ? "분석 전·분석 불가 사진만큼 실제 인원보다 적게 나와요. 새 사진은 몇 분 안에 분석돼요."
-                  : undefined
+                [
+                  p.coverage.value !== null && p.coverage.value < 1
+                    ? "분석 전·분석 불가 사진만큼 실제 인원보다 적게 나와요. 새 사진은 몇 분 안에 분석돼요."
+                    : null,
+                  p.lostPhotos
+                    ? `분석 전에 삭제된 사진 ${p.lostPhotos}장은 셀 수 없어 비율에서 뺐어요.`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
               }
               testId="people-coverage"
             />

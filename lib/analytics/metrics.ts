@@ -1138,6 +1138,11 @@ export function people(facts: Facts) {
     if (typeof n === "number" && Number.isInteger(n) && n >= 0) byPhoto.set(e.photoId, n);
   }
   const photoIds = new Set(facts.photos.map((p) => p.id));
+  // A photo deleted before it was counted can never be counted (its image is gone): it is left
+  // out of the share and reported on its own, so the share can reach 100 %.
+  const lost = facts.photos.filter((p) => p.status === "DELETED" && !byPhoto.has(p.id));
+  const lostIds = new Set(lost.map((p) => p.id));
+  const countable = facts.photos.filter((p) => !lostIds.has(p.id));
   const counted = facts.photos.filter((p) => byPhoto.has(p.id));
   const sum = (ps: PhotoFact[]) => ps.reduce((a, p) => a + byPhoto.get(p.id)!, 0);
   const booth = counted.filter((p) => p.source === "booth");
@@ -1155,7 +1160,7 @@ export function people(facts: Facts) {
   }));
   const range: Range = { from: new Date(facts.range.from), to: new Date(facts.range.to) };
   const days: PeopleDay[] = daysIn(range).map((day) => {
-    const ps = facts.photos.filter((p) => kstDay(p.createdAt) === day);
+    const ps = countable.filter((p) => kstDay(p.createdAt) === day);
     const c = ps.filter((p) => byPhoto.has(p.id));
     return { day, photos: ps.length, countedPhotos: c.length, people: c.length ? sum(c) : null };
   });
@@ -1167,8 +1172,11 @@ export function people(facts: Facts) {
     booth: known && booth.length ? sum(booth) : null,
     mobile: known && mobile.length ? sum(mobile) : null,
     countedPhotos: countedN,
-    photos: facts.photos.length,
-    coverage: rate(counted.length, facts.photos.length),
+    /** Photos that are counted or can still be: every photo but `lostPhotos`. */
+    photos: countable.length,
+    /** Deleted before they were counted: never counted, not in `photos` or `coverage`. */
+    lostPhotos: lost.length,
+    coverage: rate(counted.length, countable.length),
     perPhoto: known && countedN ? total / countedN : null,
     zeroPhotos: values.filter((v) => v === 0).length,
     histogram,
