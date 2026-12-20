@@ -1,4 +1,5 @@
 import { ANALYTICS_CONFIG } from "@/config/analytics";
+import { PEOPLE_CONFIG } from "@/config/people";
 import type { AnalyticsEvent } from "./events";
 import { isLate } from "./events";
 import type { Facts, PhotoFact } from "./model";
@@ -1132,10 +1133,12 @@ export interface PeopleDay {
  */
 export function people(facts: Facts) {
   const byPhoto = new Map<string, number>();
+  let lastCountedAt: string | null = null;
   for (const e of facts.events) {
     if (e.type !== "photo_people_counted" || !e.photoId) continue;
     const n = e.meta.people;
     if (typeof n === "number" && Number.isInteger(n) && n >= 0) byPhoto.set(e.photoId, n);
+    if (!lastCountedAt || e.receivedAt > lastCountedAt) lastCountedAt = e.receivedAt;
   }
   const photoIds = new Set(facts.photos.map((p) => p.id));
   // A photo deleted before it was counted can never be counted (its image is gone): it is left
@@ -1164,10 +1167,27 @@ export function people(facts: Facts) {
     const c = ps.filter((p) => byPhoto.has(p.id));
     return { day, photos: ps.length, countedPhotos: c.length, people: c.length ? sum(c) : null };
   });
+  // Waiting for a count: the counter looks back `lookbackDays`; older photos are never looked at.
+  const oldest = Date.parse(facts.generatedAt) - PEOPLE_CONFIG.sweep.lookbackDays * 86_400_000;
+  const uncounted = countable.filter((p) => !byPhoto.has(p.id));
+  const tooOld = uncounted.filter((p) => Date.parse(p.createdAt) < oldest);
+  const pending = uncounted.filter((p) => Date.parse(p.createdAt) >= oldest);
+  const oldestPendingAt = pending.reduce<string | null>(
+    (a, p) => (a === null || p.createdAt < a ? p.createdAt : a),
+    null,
+  );
   const known = facts.sources.events !== "disabled" && facts.sources.events !== "failed";
   return {
     /** False when the events could not be read: every figure below is then unknown. */
     known,
+    /** When the server last stored a count for a photo of this range (its clock). */
+    lastCountedAt,
+    /** Photos the counter will still look at. */
+    pending: pending.length,
+    /** The photo time of the oldest of them. */
+    oldestPendingAt,
+    /** Older than the counter's look-back: never counted. */
+    tooOld: tooOld.length,
     total: known && countedN ? total : null,
     booth: known && booth.length ? sum(booth) : null,
     mobile: known && mobile.length ? sum(mobile) : null,
