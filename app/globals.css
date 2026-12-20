@@ -1899,8 +1899,43 @@ body {
     align-self: center;
     width: auto;
     max-width: 100%;
-    height: clamp(44px, 6.5 * var(--bh), 96px);
+    height: clamp(40px, 5 * var(--bh), 80px);
     aspect-ratio: 4 / 3;
+  }
+  /* 2026-12-20 (guests at the venue, many of them: the photos on the choice screen are too small
+     to see): at 768 × 1024 each photo was still 165 × 124 px, the colour row 188 px tall with
+     its title and "다음" on a line of their own (measured). The row now takes one line less:
+     its title sits alone above the chips (text height, not a button's), "다음" goes at the end
+     of the chips' own line, and each chip's picture is a little smaller (same shot, same 4:3,
+     the same look). The room goes to the photos. The chips stay touch targets and keep their
+     names; nothing about what a chip does changes. */
+  .select .look-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title title" "chips turn";
+    align-items: center;
+    gap: var(--gap-xs) var(--gap-s);
+  }
+  .select .look-head {
+    display: contents;
+  }
+  .select .look-title {
+    grid-area: title;
+  }
+  .select .look-chips {
+    grid-area: chips;
+  }
+  .select .look-turn {
+    grid-area: turn;
+    min-width: 0;
+    padding-inline: 0.8em;
+  }
+  .select .look-chip {
+    gap: 0.2em;
+    padding-bottom: 0.35em;
+  }
+  .select-head {
+    gap: 2px;
   }
   .select.has-looks.select-has-retouch .fit-stage {
     --fit-min: clamp(140px, 15 * var(--bh), 300px);

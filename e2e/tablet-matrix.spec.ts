@@ -400,6 +400,12 @@ async function walkSession(page: Page, { lang = "ko" }: { lang?: "ko" | "zh" } =
   const required = Number(await page.getByTestId("select-required").getAttribute("data-required"));
   for (let i = 0; i < required; i++)
     await expect(page.getByTestId(`select-shot-${i}`)).toHaveAttribute("aria-pressed", "true");
+  // 2026-12-20 (many guests at the venue: the photos were too small to choose from): on every
+  // tablet of 768 px or wider each photo is at least 200 px wide (165 at 768 × 1024 before).
+  if (page.viewportSize()!.width >= 768) {
+    const photo = (await page.getByTestId("select-shot-0").locator("img").boundingBox())!;
+    expect(photo.width, "photo on the choice screen").toBeGreaterThanOrEqual(200);
+  }
   await expect(page.getByTestId("select-change-hint")).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("confirm-selection")).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("confirm-selection")).toBeEnabled();
