@@ -3021,3 +3021,40 @@ laid over a still. The user then asked: "너가 직접 수정하는거는 안되
 
 Not checked: Safari, the church LED and its PC, Millumin, and whether the motion reads as calm sea
 on the real screen. Those are a person's checks there.
+
+## D150 · 촬영 인원: the server counts the people in stored photos (2026-12-20)
+
+The user asked for the statistics to count, besides the number of photos, how many people were
+photographed, "각 사진을 분석해서". That ran into a non-negotiable rule ("No face recognition,
+biometrics, or visitor tracking"; docs/ANALYTICS.md listed 「방문객 수, 한 세션의 인원」 as not
+measurable for that reason). Asked how, the user chose "서버에서 저장된 사진 분석" (over counting on
+the booth or asking the AI review provider) and decided "얼굴 인원 인식 금지 규칙 폐지".
+
+- **What replaces the rule:** face _detection_ for counting is allowed, on our own server only.
+  Still not allowed: recognising or telling one person from another, keeping a face's box,
+  landmarks, crop or features, sending a picture to anyone for it, or using the count for
+  anything but statistics (never for consent, review, the wall or a guest's link).
+- **Model:** YuNet (OpenCV Zoo, 2023-03, MIT, 227 KB, SHA-256 checked) with onnxruntime-web
+  (WebAssembly, one thread). onnxruntime-node was rejected: 300 MB of native binaries, over a
+  Vercel function's size. MediaPipe in Node was rejected: its loader needs a browser.
+- **What is counted:** the photo is cut into its shots with the frame's own slots (the AI
+  review's `prepareStoredPhotoShots`, D97), each shot is letterboxed into the model's 640 × 640
+  input and looked at twice (as is, and at half size, for a face that fills the shot), faces
+  under 3.5 % of the shot's shorter side are left out, and the photo's number is its fullest
+  shot. Measured on the lab's public-domain samples: twelve portraits 1 each, the seven-person
+  crew 7, the three seated men 4 (a fourth stands behind them), a close-up that the first look
+  scores 0.78 is found by the second.
+- **What is kept:** one analytics event per photo, `photo_people_counted` (`people:<photo id>`,
+  at the photo's own time, metadata people/shots/looked/model). No migration: the event table
+  takes it. It goes with the analytics retention (90 days).
+- **When:** in the background, a few photos at a time, on the booth heartbeat and on
+  /admin/analytics (at most every 20 s per instance), and on the hub's own timer; backfill of the
+  last 60 days. A photo whose image is gone, whose frame is unknown or whose bytes are not the
+  row's (D137) is not counted and never becomes a 0.
+- **What it is not:** a visitor count. Someone who took two photos counts twice; backs, masks
+  and covered faces are missed; a face in a picture may count. The page says so and shows how
+  many photos were counted.
+
+Not checked: the onnxruntime-web WebAssembly file inside a Vercel function (traced with
+`outputFileTracingIncludes`, not deployed here), timings on the hub PC, accuracy on real booth
+photos (no guest photo was used).

@@ -16,7 +16,11 @@ as it is. Change each rule in the same PR that changes the behaviour it describe
 - **No personal contact collection.** No phone, email, account, SNS login. A QR token is enough.
 - **Download and wall consent are independent.** Declining the wall must never affect the photo
   link. Consent UI gives both answers equal weight — no dark patterns.
-- **No face recognition, biometrics, or visitor tracking.** Store only what the service needs.
+- **No face recognition, biometrics, or visitor tracking; counting faces is allowed** (D150,
+  2026-12-20, a user decision: "얼굴 인원 인식 금지 규칙 폐지"). The server may count the faces in a
+  stored photo for statistics (「촬영 인원」, `lib/people`, below), and that count is the only thing
+  about faces it keeps. Never tell one person from another, never keep a face's box, landmarks,
+  crop or features, never send a picture anywhere for it. Store only what the service needs.
   Operational analytics is allowed only as PROJECT INSIGHT describes it (below): pseudonymous
   booth sessions, closed metadata lists, never a person.
 - **A person can always decide; the AI may only approve** (D95, a user decision that replaced
@@ -800,6 +804,21 @@ looks:measure`). `/looks` is the comparison
   Any change keeps `tests/unit/inquiry-*.test.ts` and `e2e/help.spec.ts` green, and a new store
   passes `tests/helpers/inquiry-contract.ts`.
 
+- **「촬영 인원」 counts, nothing more** (D150, 2026-12-20, a user decision: "서버에서 저장된 사진
+  분석", `lib/people`, `config/people.ts`). The server reads a stored photo the way the AI review
+  does, checks its SHA-256 (D137), cuts it into its shots with `prepareStoredPhotoShots` and counts
+  faces with YuNet (`models/people`, SHA-256 checked) through onnxruntime-web, on this server only.
+  A photo's number is its fullest shot. It is stored as one analytics event,
+  `photo_people_counted` (`people:<photo id>`, at the photo's time; metadata people/shots/looked/
+  model only), and read on /admin/analytics as 「촬영 인원(추정)」: appearances, never called
+  visitors, shown with how many photos were counted. Runs in the background (heartbeat,
+  /admin/analytics, the hub timer), never awaited by a guest's request, and never changes a
+  photo, its consent, its review or the wall; nothing outside analytics may read the count. A
+  photo that cannot be looked at is not counted, never a 0. `PEOPLE_COUNT=off` or `ANALYTICS=off`
+  stops it. Logs carry the photo id and a reason code only. Keep `tests/unit/people-*.test.ts`
+  and `tests/unit/analytics-people.test.ts` green; their samples are the lab's public-domain
+  pictures, never a guest's photo.
+
 - **BACKDROP LAB is a research page, not a booth feature** (2026-12-06, `docs/BACKDROP_LAB.md`,
   `lib/backdrop-lab`). `/backdrop-lab` compares two matting candidates (MODNet on the local lab
   host, MediaPipe Selfie in the page) on test pictures; both are PROVISIONAL and the Curation
@@ -874,6 +893,9 @@ lib/moderation         AI review (D95): policy + prompt, the copy that may leave
                        adapters, the service (queue → verdict, fail closed), server wiring + sweeps
 app/api/photos/review  the booth asks how its photo's review is going (kiosk cookie; one word)
 app/api/cron/ai-review work through the AI review queue (Bearer CRON_SECRET; optional)
+lib/people             「촬영 인원」 (D150): YuNet decoding + counting (decode.ts, pure), the server
+                       counter (detector.ts), background service (service.ts), wiring (server.ts)
+models/people          the face-count model (YuNet, MIT; NOTICE.md), server-only
 lib/notify             review alerts: Telegram client (telegram.ts), who/when to announce (review-alerts.ts),
                        server wiring + sweeps (server.ts); config/notify.ts
 lib/ops                moderation rules, enrollment codes, kiosk health, staff read models,

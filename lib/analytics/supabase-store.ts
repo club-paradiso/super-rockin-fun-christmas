@@ -4,7 +4,7 @@ import { createInquiryClient } from "@/lib/inquiry/supabase-store";
 import type { AuditEvent } from "@/lib/storage/types";
 import type { AnalyticsEvent } from "./events";
 import type { AnalyticsStore } from "./store";
-import { isEventType } from "./taxonomy";
+import { isEventType, type EventType } from "./taxonomy";
 
 type Row = Record<string, unknown>;
 const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
@@ -94,6 +94,22 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
       .select("id");
     if (error) throw new Error(`analytics: purge: ${error.message}`);
     return data?.length ?? 0;
+  }
+
+  async photoIdsOfType(type: EventType, sinceIso: string) {
+    const out = new Set<string>();
+    for (let offset = 0; ; offset += PAGE) {
+      const { data, error } = await this.db
+        .from("analytics_events")
+        .select("id, photo_id")
+        .eq("type", type)
+        .gte("occurred_at", sinceIso)
+        .order("id", { ascending: true })
+        .range(offset, offset + PAGE - 1);
+      if (error) throw new Error(`analytics: photo ids: ${error.message}`);
+      for (const r of (data ?? []) as Row[]) if (r.photo_id) out.add(String(r.photo_id));
+      if (!data || data.length < PAGE) return out;
+    }
   }
 
   async summary() {

@@ -54,6 +54,9 @@ export async function register() {
       // configured it only hands anything still queued back to people.
       const { startAiReviewWorker } = await import("./lib/moderation/server");
       startAiReviewWorker();
+      // 「촬영 인원」 (D150): stored photos counted in the background from this process.
+      const { startPeopleCountWorker } = await import("./lib/people/server");
+      startPeopleCountWorker();
     }
     if (c.role === "hub") {
       // A fresh hub prints its one-time first-staff code in this console window.

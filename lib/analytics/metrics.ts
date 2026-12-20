@@ -363,6 +363,7 @@ export function overview(facts: Facts, sessions: SessionView[]): Kpi[] {
   );
   const consentRate = rate(boothAnswered.filter((p) => p.wallConsent).length, boothAnswered.length);
   const errorRate = rate(errored, sessions.length);
+  const ppl = people(facts);
   return [
     {
       id: "sessions_started",
@@ -395,6 +396,19 @@ export function overview(facts: Facts, sessions: SessionView[]): Kpi[] {
         facts.sources.photos === "failed"
           ? "사진 기록을 읽지 못함"
           : `부스 ${booth.length} · 휴대폰 ${facts.photos.length - booth.length}`,
+    },
+    {
+      id: "people_total",
+      label: "촬영 인원(추정)",
+      kind: "count",
+      value: ppl.total,
+      note: !ppl.known
+        ? "계측 기록을 읽지 못함"
+        : ppl.total === null
+          ? facts.photos.length
+            ? "아직 분석한 사진 없음(서버가 차례로 분석 중)"
+            : undefined
+          : `사진 ${ppl.countedPhotos}/${ppl.photos}장 분석 · 같은 사람이 두 번 찍으면 2명`,
     },
     {
       id: "qr_success_rate",
@@ -1096,3 +1110,76 @@ export function inFacts(at: string, facts: Facts) {
 }
 
 export type PhotoFactList = PhotoFact[];
+
+// ── 촬영 인원 (D150) ─────────────────────────────────────────────────────────────────────────
+
+/** Buckets of the people-per-photo histogram; the last takes everything above. */
+export const PEOPLE_BUCKETS = [0, 1, 2, 3, 4, 5, 6] as const;
+
+export interface PeopleDay {
+  day: string;
+  photos: number;
+  countedPhotos: number;
+  /** null while no photo of that day has a count. */
+  people: number | null;
+}
+
+/**
+ * The people the server counted in the stored photos (photo_people_counted, one per photo, at
+ * the photo's own time). A total of appearances, not of visitors: someone who took two photos
+ * counts twice, and the count is a face detector's (backs, masks and covered faces are missed).
+ * Photos without a count (not looked at yet, or not readable) are reported as such, never as 0.
+ */
+export function people(facts: Facts) {
+  const byPhoto = new Map<string, number>();
+  for (const e of facts.events) {
+    if (e.type !== "photo_people_counted" || !e.photoId) continue;
+    const n = e.meta.people;
+    if (typeof n === "number" && Number.isInteger(n) && n >= 0) byPhoto.set(e.photoId, n);
+  }
+  const photoIds = new Set(facts.photos.map((p) => p.id));
+  // A photo deleted before it was counted can never be counted (its image is gone): it is left
+  // out of the share and reported on its own, so the share can reach 100 %.
+  const lost = facts.photos.filter((p) => p.status === "DELETED" && !byPhoto.has(p.id));
+  const lostIds = new Set(lost.map((p) => p.id));
+  const countable = facts.photos.filter((p) => !lostIds.has(p.id));
+  const counted = facts.photos.filter((p) => byPhoto.has(p.id));
+  const sum = (ps: PhotoFact[]) => ps.reduce((a, p) => a + byPhoto.get(p.id)!, 0);
+  const booth = counted.filter((p) => p.source === "booth");
+  const mobile = counted.filter((p) => p.source === "mobile");
+  // A count whose photo row is no longer listed (a row from another range never lands here: the
+  // event has the photo's own time) still happened.
+  const orphans = [...byPhoto.entries()].filter(([id]) => !photoIds.has(id));
+  const total = sum(counted) + orphans.reduce((a, [, n]) => a + n, 0);
+  const countedN = counted.length + orphans.length;
+  const values = [...counted.map((p) => byPhoto.get(p.id)!), ...orphans.map(([, n]) => n)];
+  const histogram = PEOPLE_BUCKETS.map((b, i) => ({
+    people: b,
+    orMore: i === PEOPLE_BUCKETS.length - 1,
+    photos: values.filter((v) => (i === PEOPLE_BUCKETS.length - 1 ? v >= b : v === b)).length,
+  }));
+  const range: Range = { from: new Date(facts.range.from), to: new Date(facts.range.to) };
+  const days: PeopleDay[] = daysIn(range).map((day) => {
+    const ps = countable.filter((p) => kstDay(p.createdAt) === day);
+    const c = ps.filter((p) => byPhoto.has(p.id));
+    return { day, photos: ps.length, countedPhotos: c.length, people: c.length ? sum(c) : null };
+  });
+  const known = facts.sources.events !== "disabled" && facts.sources.events !== "failed";
+  return {
+    /** False when the events could not be read: every figure below is then unknown. */
+    known,
+    total: known && countedN ? total : null,
+    booth: known && booth.length ? sum(booth) : null,
+    mobile: known && mobile.length ? sum(mobile) : null,
+    countedPhotos: countedN,
+    /** Photos that are counted or can still be: every photo but `lostPhotos`. */
+    photos: countable.length,
+    /** Deleted before they were counted: never counted, not in `photos` or `coverage`. */
+    lostPhotos: lost.length,
+    coverage: rate(counted.length, countable.length),
+    perPhoto: known && countedN ? total / countedN : null,
+    zeroPhotos: values.filter((v) => v === 0).length,
+    histogram,
+    days,
+  };
+}

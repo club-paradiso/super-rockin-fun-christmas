@@ -8,6 +8,7 @@ import {
   delivery,
   funnel,
   overview,
+  people,
   quality,
   support,
   system,
@@ -57,6 +58,7 @@ export function computeReport(facts: Facts, previous: Facts | null) {
     })),
     funnel: funnel(sessions, facts),
     usage: usage(facts, sessions),
+    people: people(facts),
     creative: creative(
       facts,
       sessions,

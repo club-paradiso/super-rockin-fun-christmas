@@ -5,7 +5,7 @@
  * (tests/unit/analytics-dictionary.test.ts keeps them in step).
  */
 
-export const DICTIONARY_VERSION = "2026-12-06.2";
+export const DICTIONARY_VERSION = "2026-12-20.2";
 
 export type MetricSource = "photos" | "audit" | "events" | "threads" | "kiosks";
 
@@ -465,6 +465,59 @@ export const METRICS: readonly MetricDef[] = [
     limitations: "요일·날씨·행사 일정의 영향을 구분하지 않음.",
     test: "analytics-advanced: dayProfile",
   }),
+  M({
+    id: "people_total",
+    name: "촬영 인원(추정)",
+    description:
+      "서버가 저장된 사진을 컷마다 보고 센 얼굴 수의 합(D150). 사진 한 장의 인원은 가장 많이 나온 컷의 얼굴 수. 같은 사람이 두 번 찍으면 두 번 세므로 방문객 수가 아니라 연인원이다.",
+    sources: ["events", "photos"],
+    calculation:
+      "기간 안에 찍힌 사진의 photo_people_counted.people 합(사진마다 1건, 컷별 얼굴 수의 최댓값)",
+    unit: "count",
+    grain: "사진",
+    population: "분석이 끝난 사진(부스 + 휴대폰)",
+    exclusions: "아직 분석하지 않은 사진, 이미지가 지워졌거나 틀을 알 수 없어 분석하지 못한 사진",
+    missing:
+      "분석한 사진이 없으면 「계산 불가」. 분석 비율(people_coverage)을 함께 봐야 한다. 0명 사진도 그대로 0으로 더한다.",
+    limitations:
+      "얼굴 검출기(YuNet)의 추정이다. 뒤돈 사람·가린 얼굴·아주 작은 얼굴은 빠지고, 얼굴 그림이 사람으로 셀 수 있다. 사람을 구별하지 않으므로 고유 방문객 수는 알 수 없다.",
+    test: "analytics-people: people",
+  }),
+  M({
+    id: "people_per_photo",
+    name: "사진당 인원",
+    description: "분석한 사진 한 장에 평균 몇 명이 찍혔나.",
+    sources: ["events"],
+    calculation: "촬영 인원 합 ÷ 분석한 사진 수",
+    numerator: "촬영 인원 합",
+    denominator: "분석한 사진 수",
+    unit: "count",
+    grain: "사진",
+    population: "분석이 끝난 사진",
+    exclusions: "분석하지 못한 사진",
+    missing: "분석한 사진이 없으면 「계산 불가」",
+    limitations: "촬영 인원(추정)과 같은 검출 한계.",
+    test: "analytics-people: people",
+  }),
+  M({
+    id: "people_coverage",
+    name: "인원 분석 비율",
+    description:
+      "기간 안에 찍힌 사진 가운데 서버가 인원을 센 비율. 100%가 아니면 촬영 인원은 그만큼 적게 나온다.",
+    sources: ["events", "photos"],
+    calculation:
+      "photo_people_counted가 있는 사진 ÷ 기간 안의 사진 행(분석 전에 삭제된 사진은 셀 수 없어 빼고 따로 표시)",
+    numerator: "분석한 사진",
+    denominator: "기간 안의 사진 행",
+    unit: "rate",
+    grain: "사진",
+    population: "전체 사진 행",
+    exclusions: "없음",
+    missing: "사진이 없으면 「계산 불가」",
+    limitations:
+      "분석은 배경에서 몇 장씩 차례로 한다(부스 heartbeat, 이 화면, 허브 타이머). 막 찍은 사진은 잠시 분석 전으로 남는다. 이미지가 이미 지워진 사진은 분석할 수 없다.",
+    test: "analytics-people: people",
+  }),
 ];
 
 /**
@@ -479,6 +532,10 @@ export const READING: Record<string, { plain: string; better: "up" | "down" | nu
   sessions_completed: { plain: "그중 QR 화면까지 간 횟수.", better: null },
   capture_completion_rate: { plain: "촬영을 시작한 뒤 4컷을 끝까지 찍은 비율.", better: "up" },
   photos_stored: { plain: "서버에 실제로 저장된 완성 사진 수.", better: null },
+  people_total: {
+    plain: "저장된 사진에서 서버가 센 사람 수의 합(같은 사람이 두 번 찍으면 2명).",
+    better: null,
+  },
   qr_success_rate: { plain: "사진을 고른 뒤 QR이 정상으로 나온 비율.", better: "up" },
   page_open_rate: { plain: "QR을 받은 사진을 손님이 휴대폰으로 열어 본 비율.", better: "up" },
   image_served_photos: {

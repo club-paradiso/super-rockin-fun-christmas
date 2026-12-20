@@ -1,0 +1,70 @@
+/**
+ * 「촬영 인원」 (D150, 2026-12-20, a user decision: "얼굴 인원 인식 금지 규칙 폐지" and "서버에서
+ * 저장된 사진 분석"). The server counts the faces in each stored photo, shot by shot, and keeps
+ * one number per photo for /admin/analytics. Every number of the feature is here; nothing in
+ * lib/people carries a tuning value. docs/ANALYTICS.md 「촬영 인원」 says what the count is and is not.
+ */
+export const PEOPLE_CONFIG = {
+  /**
+   * The face detector: YuNet (OpenCV Zoo, 2023-03, MIT licence), 227 KB, run on this server
+   * with onnxruntime-web (WebAssembly, no native binary). The file is checked by SHA-256 before
+   * it is loaded (`tests/unit/people-model.test.ts` holds the same hash).
+   */
+  model: {
+    id: "yunet-2023mar",
+    path: "models/people/face_detection_yunet_2023mar.onnx",
+    sha256: "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    /** The model's fixed input (square). A shot is letterboxed into it, never stretched. */
+    inputSize: 640,
+    /** Strides of the three output heads, in input pixels. */
+    strides: [8, 16, 32] as const,
+  },
+  detection: {
+    /** sqrt(class × objectness). Below this a box is not a face. Measured on the lab samples. */
+    minScore: 0.8,
+    /** Two boxes overlapping more than this (intersection over union) are one face. */
+    nmsIou: 0.3,
+    /**
+     * A face narrower than this share of the shot's shorter side is not counted: someone far
+     * behind the booth, a face on a poster. Booth faces are 10 % and more of the shot; the seven
+     * small faces of the lab's group photo are 5 %.
+     */
+    minFaceShare: 0.035,
+    /**
+     * YuNet finds faces of about 10 to 300 px. A face that fills a single-photo frame is larger,
+     * so each shot is also looked at once more at this scale (inside the same 640 input) and the
+     * two answers are merged.
+     */
+    extraScales: [0.5] as const,
+    /** More than this in one shot is not a booth photo any more; the count stops here. */
+    maxPerShot: 30,
+  },
+  /**
+   * The work is done in the background, a few photos at a time, riding on requests that happen
+   * all the time (the booth heartbeat, the analytics page) and on the hub's own timer. Each
+   * photo is counted once: the result is a deterministic analytics event (`people:<photo id>`).
+   */
+  sweep: {
+    everyMs: 20_000,
+    /** Photos per sweep that rides on someone else's request. */
+    batch: 4,
+    /** Photos per tick of the hub's own timer. */
+    hubBatch: 8,
+    hubIntervalMs: 15_000,
+    /** How far back a sweep looks for photos not counted yet (backfill of the whole event). */
+    lookbackDays: 60,
+    /** Between two full scans (every `refreshCountedMs`) a sweep looks only this far back. */
+    recentWindowMs: 3 * 3_600_000,
+    /** A photo that could not be counted (no image, unknown frame) is tried again after this. */
+    retryAfterMs: 60 * 60_000,
+    /** The counted-photo list is read again from the analytics store after this. */
+    refreshCountedMs: 10 * 60_000,
+    /** One photo's whole count may take this long; longer is a failure, tried again later. */
+    photoTimeoutMs: 20_000,
+  },
+  /**
+   * `PEOPLE_COUNT=off` stops the counting (nothing is read, nothing is stored). Read leniently:
+   * anything but "off" is on. `ANALYTICS=off` stops it too.
+   */
+  enabled: () => (process.env.PEOPLE_COUNT ?? "").trim().toLowerCase() !== "off",
+} as const;

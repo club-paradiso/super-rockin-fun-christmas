@@ -10,6 +10,7 @@ import { analyticsHealth } from "@/lib/analytics/server";
 import { EVENT_SPECS, EVENT_TYPES } from "@/lib/analytics/taxonomy";
 import { PRESETS, PRESET_LABEL, formatKst, kstDay } from "@/lib/analytics/time";
 import type { AnalyticsReport } from "@/lib/analytics/report";
+import { sweepPeopleCountSoon } from "@/lib/people/server";
 import { requireStaff } from "@/lib/staff-auth/page";
 import { STATUS_LABEL } from "@/components/admin/labels";
 import {
@@ -73,6 +74,8 @@ function hrefWith(q: Query, view: View, extra: Record<string, string> = {}) {
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireStaff();
+  // 「촬영 인원」 (D150): photos not counted yet get a push while staff look at the numbers.
+  sweepPeopleCountSoon();
   const params = await searchParams;
   const viewParam = one(params, "view");
   const view: View = VIEWS.some(([v]) => v === viewParam) ? (viewParam as View) : "overview";
@@ -499,6 +502,7 @@ function Usage({ r }: { r: AnalyticsReport }) {
     <>
       <Question>언제, 얼마나 많이 찍었나? 평소 하루는 어떤 모양인가?</Question>
       <CoverageLine r={r} />
+      <People r={r} />
       <Section
         title="보통의 하루"
         id="profile"
@@ -621,6 +625,85 @@ function Usage({ r }: { r: AnalyticsReport }) {
         />
       </Section>
     </>
+  );
+}
+
+/** 「촬영 인원」 (D150): what the server counted in the stored photos. */
+function People({ r }: { r: AnalyticsReport }) {
+  const p = r.people;
+  const days = p.days.filter((d) => d.photos > 0);
+  return (
+    <Section
+      title="촬영 인원(추정)"
+      id="people"
+      note="서버가 저장된 사진을 컷마다 보고 얼굴 수를 셌어요. 사진 한 장의 인원은 가장 많이 나온 컷 기준. 같은 사람이 두 번 찍으면 2명으로 세는 연인원이라 방문객 수가 아니에요."
+    >
+      <div data-testid="people">
+        {!p.known ? (
+          <p className="admin-help">계측 기록을 읽지 못해 인원을 보여 줄 수 없어요.</p>
+        ) : (
+          <>
+            <StatRow
+              label="찍힌 사람(합)"
+              value={p.total === null ? "계산 불가" : `${fmtCount(p.total)}명`}
+              sub={`부스 ${p.booth === null ? NA : `${fmtCount(p.booth)}명`} · 휴대폰 ${
+                p.mobile === null ? NA : `${fmtCount(p.mobile)}명`
+              }`}
+              testId="people-total"
+            />
+            <Definition id="people_total" />
+            <StatRow
+              label="사진당 인원"
+              value={p.perPhoto === null ? "계산 불가" : `${p.perPhoto.toFixed(2)}명`}
+              sub={
+                p.zeroPhotos ? `얼굴을 못 찾은 사진 ${p.zeroPhotos}장 포함(0명으로 셈)` : undefined
+              }
+            />
+            <Definition id="people_per_photo" />
+            <StatRow
+              label="분석한 사진"
+              value={fmtRate(p.coverage)}
+              sub={
+                [
+                  p.coverage.value !== null && p.coverage.value < 1
+                    ? "분석 전·분석 불가 사진만큼 실제 인원보다 적게 나와요. 새 사진은 몇 분 안에 분석돼요."
+                    : null,
+                  p.lostPhotos
+                    ? `분석 전에 삭제된 사진 ${p.lostPhotos}장은 셀 수 없어 비율에서 뺐어요.`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+              testId="people-coverage"
+            />
+            <Definition id="people_coverage" />
+            <h3 className="mt-3 text-[15px] font-semibold">사진 한 장에 찍힌 인원</h3>
+            <Bars
+              rows={p.histogram.map((h) => ({
+                label: `${h.people}명${h.orMore ? " 이상" : ""}`,
+                value: p.countedPhotos ? h.photos : null,
+              }))}
+              format={(v) => (v === null ? NA : `${fmtCount(v)}장`)}
+              testId="people-histogram"
+            />
+            {days.length > 1 && (
+              <>
+                <h3 className="mt-3 text-[15px] font-semibold">날짜별 인원</h3>
+                <Bars
+                  rows={days.map((d) => ({
+                    label: d.day.slice(5),
+                    value: d.people,
+                    sub: `사진 ${d.countedPhotos}/${d.photos}장 분석`,
+                  }))}
+                  format={(v) => (v === null ? "분석 전" : `${fmtCount(v)}명`)}
+                />
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </Section>
   );
 }
 
