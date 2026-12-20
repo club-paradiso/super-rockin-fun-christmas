@@ -176,35 +176,57 @@ describe("planWallFit (D110)", () => {
     }
   });
 
-  // 2026-12-13 (a user decision, "혹시나 해서"; it replaces D123's "a 16:9 TV hangs every place"
-  // with bands): a 16:9 screen is covered edge to edge with fewer photos, no smaller than the
-  // banded plan's. /wall?photos=N still hangs every place, with bands.
-  it("a 16:9 screen is edge to edge with fewer photos; ?photos=N still hangs every place", () => {
+  // 2026-12-20: a landscape venue display must not drop guests just to eliminate bands.
+  it("landscape screens reserve at least four places, even with bands", () => {
     for (const theme of WALL_THEMES) {
-      const screen = { width: 1920, height: 1080 };
-      const plan = planWallFit(theme, screen)!;
-      const { free } = fitChoices(theme, screen)!;
-      expect(plan.coverage, theme.id).toBeCloseTo(1, 3);
-      expect(plan.slotIndexes.length, theme.id).toBeGreaterThanOrEqual(WALL_FIT.minSlots);
-      expect(plan.slotIndexes.length, theme.id).toBeLessThan(WALL_FIT.fullBleedMinSlots);
-      expect(plan.scale, theme.id).toBeGreaterThanOrEqual(free.scale - 1e-9);
-      const every = planWallFit(theme, screen, { minSlots: 99 })!;
-      expect(every.slotIndexes.length, theme.id).toBe(
-        Math.max(...themeCuts(theme).map((c) => c.theme.scene.slots.length)),
-      );
+      for (const screen of [
+        { width: 1920, height: 1080 },
+        { width: 3840, height: 2160 },
+        { width: 1920, height: 1200 },
+        { width: 1024, height: 768 },
+        { width: 1920, height: 800 },
+      ]) {
+        for (const options of [{}, { lite: true }, { minSlots: 2 }, { prefer: "-1:1,2" }]) {
+          const plan = planWallFit(theme, screen, options)!;
+          const label = `${theme.id} ${screen.width}x${screen.height}`;
+          expect(plan.slotIndexes.length, label).toBeGreaterThanOrEqual(WALL_FIT.landscapeMinSlots);
+          expect(plan.coverage, label).toBeGreaterThan(0);
+          const { safe, scale, offset } = plan;
+          expect(offset.x + safe.x * scale, label).toBeGreaterThanOrEqual(-EPS);
+          expect(offset.y + safe.y * scale, label).toBeGreaterThanOrEqual(-EPS);
+          expect(offset.x + (safe.x + safe.width) * scale, label).toBeLessThanOrEqual(
+            screen.width + EPS,
+          );
+          expect(offset.y + (safe.y + safe.height) * scale, label).toBeLessThanOrEqual(
+            screen.height + EPS,
+          );
+        }
+      }
     }
-    // The old fit (whole 3840 × 1080 picture in the screen) hung them at half size.
-    const theme = getWallTheme(DEFAULT_WALL_THEME);
-    expect(planWallFit(theme, { width: 1920, height: 1080 })!.scale).toBeGreaterThan(1920 / 3840);
   });
 
-  // 2026-11-28 ("가급적 많은 사진을 한번에"): the most photos, within the two limits.
+  it("caps the landscape minimum at the number of available theme places", () => {
+    const theme = getWallTheme(DEFAULT_WALL_THEME);
+    const small = {
+      ...theme,
+      variants: [],
+      scene: { ...theme.scene, slots: theme.scene.slots.slice(0, 3) },
+      liteSlots: [0, 2],
+    };
+    const screen = { width: 1920, height: 1080 };
+    expect(planWallFit(small, screen)!.slotIndexes).toHaveLength(3);
+    expect(planWallFit(small, screen, { lite: true })!.slotIndexes).toEqual([0, 2]);
+    expect(planWallFit(small, screen, { minSlots: 99 })!.slotIndexes).toHaveLength(3);
+  });
+
+  // 2026-11-28 ("가급적 많은 사진을 한번에"): the most photos, within the two limits,
+  // after reserving the required places.
   it("hangs the most photos whose size and cover stay within the limits", () => {
     for (const theme of WALL_THEMES) {
       for (const [width, height] of SCREENS) {
         const screen = { width, height };
         const plan = planWallFit(theme, screen)!;
-        const { free, bySize, bleed } = fitChoices(theme, screen)!;
+        const { best, free, bySize, bleed } = fitChoices(theme, screen)!;
         // A whole screen of picture with four photos or more comes first (2026-12-05).
         const filled = [...bleed].filter(
           ([n, p]) =>
@@ -218,7 +240,7 @@ describe("planWallFit (D110)", () => {
         }
         // Smaller photos instead of a band (2026-12-13), checked in its own describe below.
         if (plan.shrink < 1) continue;
-        // Then fewer photos that cover the screen (2026-12-13, "혹시나 해서"): the most of them.
+        // Then fewer photos that cover the screen, when permitted (portrait or a small theme).
         const fewer = [...bleed].filter(
           ([n, p]) =>
             n < WALL_FIT.fullBleedMinSlots &&
@@ -232,7 +254,11 @@ describe("planWallFit (D110)", () => {
         const within = (p: { scale: number; coverage: number }) =>
           p.scale >= WALL_FIT.morePhotosMinScale * free.scale - 1e-9 &&
           p.coverage >= Math.min(WALL_FIT.morePhotosMinCoverage, free.coverage) - 1e-9;
-        // The photos shrink at most to the limit, and the picture still covers enough.
+        // A required minimum can put every candidate outside the soft size/coverage limits.
+        if (![...bySize.values()].some(within)) {
+          expect(plan.key).toBe(best.key);
+          continue;
+        }
         expect(within(plan), `${theme.id} ${width}x${height}`).toBe(true);
         expect(plan.slotIndexes.length).toBeGreaterThanOrEqual(free.slotIndexes.length);
         // No larger count was within the limits.
@@ -338,10 +364,10 @@ describe("planWallFit (D110)", () => {
       }
     });
 
-    it("a banded plan with more photos does not beat a full one; a 16:9 TV is planned as before", () => {
+    it("a 16:9 TV may need bands to retain four places", () => {
       for (const theme of WALL_THEMES) {
         const tv = fitChoices(theme, { width: 1920, height: 1080 })!;
-        // No picture fills a 16:9 screen with four photos, so nothing changes there.
+        // No full-size cut fills a 16:9 screen with four photos.
         expect(
           [...tv.bleed.keys()].filter((n) => n >= WALL_FIT.fullBleedMinSlots),
           theme.id,
