@@ -9,17 +9,22 @@ import { WALL_LIGHT, WALL_LOGO, clipReach, type WallTheme, type WallThemeLook } 
  *
  * For every cut of the theme (the theme and its D91 variants) and every run of neighbouring slots,
  * the planner works out how large the photos could hang on this screen and keeps the plan that puts
- * the most photo area on screen. A 16:9 TV therefore hangs fewer, larger photos than a 32:9 LED;
- * a portrait screen hangs two. What the picture cannot cover (only when the photos need more room
- * than a cover crop leaves) is filled by the renderer with a soft, blurred copy of the same picture.
+ * the most photo area on screen. Landscape screens reserve at least four places (where the
+ * theme has them); portrait screens can still hang fewer, larger photos. What the picture cannot
+ * cover (only when the photos need more room than a cover crop leaves) is filled by the renderer
+ * with a soft, blurred copy of the same picture.
  */
 export const WALL_FIT = {
   /** Fewest photos a screen hangs (when the theme has that many slots). */
   minSlots: 2,
+  /** Landscape venue screens prioritize guests over eliminating bands (2026-12-20). */
+  landscapeMinSlots: 4,
+  /** Extra places may not cut an already usable four-place photo height by more than 15%. */
+  landscapeExtraMinHeight: 0.85,
   /** Room kept between the photos and the screen edge, as a share of the screen's short side. */
   margin: 0.03,
-  /** Swing of a photo while it settles (wall-hang keyframes peak at 9°): it must stay on screen. */
-  swingDeg: 9,
+  /** Swing of a photo while it settles (wall-hang keyframes peak at 5°): it must stay on screen. */
+  swingDeg: 5,
   /**
    * The plan on screen keeps winning unless another is this much better, so a window being resized
    * does not flip between two near-equal plans (each flip restarts the photo rotation).
@@ -55,8 +60,8 @@ export const WALL_FIT = {
    * 한번에"): of the plans the score finds best for each number of photos, the one with the most
    * photos wins as long as each of its photos is at least this share of the size the overall best
    * plan would hang them at. A portrait screen, where every photo would shrink to under half,
-   * keeps its few large ones. (A 16:9 TV hung every place with bands until 2026-12-13; it now
-   * covers the screen with fewer photos, see `planWallFit`.)
+   * keeps its few large ones. The landscape minimum comes first, even if it needs smaller photos
+   * or bands; extra places beyond the minimum still use these limits.
    */
   morePhotosMinScale: 0.7,
   /**
@@ -75,10 +80,11 @@ export const WALL_FIT = {
   /**
    * A window whose shape leaves a band at the photos' full size (a browser a little off the LED
    * board's shape, a 3.2:1 or 2.2:1 screen) hangs the same places with photos up to this much
-   * smaller, if that lets the picture cover the screen (2026-12-13, a user request: every theme
+   * smaller (down to 80% for unusually wide screens after the 2026-12-20 enlargement), if that
+   * lets the picture cover the screen (2026-12-13, a user request: every theme
    * as full as 베들레헴). Only then: where the full size already covers, nothing changes.
    */
-  shrinkMin: 0.85,
+  shrinkMin: 0.8,
   /** Step between the photo sizes tried for that, as a share of the full size. */
   shrinkStep: 0.01,
 } as const;
@@ -141,6 +147,8 @@ const union = (rects: Rect[]): Rect => {
  */
 export function slotEnvelope(place: SlotPlace, theme: WallTheme, lite = false): Rect {
   const { strip } = theme.scene;
+  // An enlarged phone card is bounded by the widest frame and strip height; the original card
+  // still sets the minimum envelope on small cuts.
   const width = Math.max(theme.wideMax, PHONE_CARD.width, strip.width);
   const phoneHeight = PHONE_CARD.margin + PHONE_CARD.photoHeight + PHONE_CARD.caption;
   const below = strip.drop + Math.max(strip.height, phoneHeight);
@@ -314,6 +322,7 @@ export interface WallFitOptions {
    * Hang at least this many photos (`/wall?photos=N`, a person's choice for one screen): the
    * planner then picks among the plans with that many or more, so more of the picture shows and
    * the photos hang smaller, with bands where they need the room. Never more than the cut has.
+   * The landscape minimum also applies.
    */
   minSlots?: number;
 }
@@ -328,9 +337,8 @@ export function planWallFit(
   // A band at full size: the same places with smaller photos, when that covers the screen.
   const smaller = fullerPlan(theme, screen, options, chosen.free);
   if (smaller) return smaller;
-  // Still a band: fewer photos that cover the screen (2026-12-13, a user decision "혹시나 해서":
-  // the LED never gets here; a 16:9 TV or projector does). The most of them, at a size within
-  // `morePhotosMinScale` of the best plan's; never fewer than `WALL_FIT.minSlots`.
+  // Still a band: fewer photos may cover a portrait screen. Landscape screens keep at least
+  // four available places, even if the picture needs bands; fitChoices excludes smaller runs.
   return chosen.fewer ?? chosen.plan;
 }
 
@@ -365,6 +373,26 @@ function fullerPlan(
   return found?.plan ?? null;
 }
 
+/**
+ * The current venue favors a large four-place layout over a fifth photo when the fifth
+ * forces significantly smaller photos and more background bands. Explicit higher minimums
+ * are unaffected: they have no four-place candidate. Full-bleed choices are considered first.
+ */
+export function retainsPhotoSize(
+  plan: WallFitPlan,
+  bySize: ReadonlyMap<number, WallFitPlan>,
+  screen: FitScreen,
+): boolean {
+  const four = bySize.get(WALL_FIT.landscapeMinSlots);
+  if (!four || screen.width <= screen.height || plan.slotIndexes.length <= four.slotIndexes.length)
+    return true;
+  const height = (p: WallFitPlan) => p.theme.scene.strip.height * p.scale;
+  return (
+    plan.coverage >= four.coverage ||
+    height(plan) >= WALL_FIT.landscapeExtraMinHeight * height(four)
+  );
+}
+
 /** `planWallFit` at the photos' full size, with the size the photos are measured against. */
 function chooseFit(
   theme: WallTheme,
@@ -396,10 +424,17 @@ function chooseFit(
   for (const size of [...bySize.keys()].sort((a, b) => b - a)) {
     const plan = bySize.get(size)!;
     const leeway = leewayOf(plan);
-    if (plan.scale * leeway >= WALL_FIT.morePhotosMinScale * free.scale && plan.coverage >= covers)
+    if (
+      plan.scale * leeway >= WALL_FIT.morePhotosMinScale * free.scale &&
+      plan.coverage >= covers &&
+      retainsPhotoSize(plan, bySize, screen)
+    )
       return { plan, free, fewer };
   }
-  return { plan: best, free, fewer };
+  const fallback = retainsPhotoSize(best, bySize, screen)
+    ? best
+    : bySize.get(WALL_FIT.landscapeMinSlots)!;
+  return { plan: fallback, free, fewer };
 }
 
 /**
@@ -429,7 +464,7 @@ export function fitChoices(
     lite
       ? look.liteSlots.filter((i) => i < look.scene.slots.length).length
       : look.scene.slots.length;
-  const asked = Math.max(0, Math.floor(minSlots) || 0);
+  const asked = Math.max(W > H ? WALL_FIT.landscapeMinSlots : 0, Math.floor(minSlots) || 0);
   const most = Math.max(...themeCuts(theme).map((c) => slotsOf(c.theme)));
 
   let best: { plan: WallFitPlan; value: number; tie: number[] } | null = null;

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { WALL_CONFIG } from "@/config/wall";
 import { getFrame } from "@/config/frames";
-import { framedPhotoBox, lineYAt, parseCanvas, wallLayout } from "@/lib/wall/layout";
+import {
+  PHONE_CARD,
+  phoneCardBox,
+  framedPhotoBox,
+  lineYAt,
+  parseCanvas,
+  wallLayout,
+} from "@/lib/wall/layout";
 import { msUntilDaily, shouldReload } from "@/lib/wall/watchdog";
 
 describe("wall layout (Figma composite v3)", () => {
@@ -49,6 +56,17 @@ describe("wall layout (Figma composite v3)", () => {
       expect(b.y + b.height).toBeLessThan(layout.height);
     }
     boxes.slice(1).forEach((b, i) => expect(b.x).toBeGreaterThan(boxes[i]!.x + boxes[i]!.width));
+  });
+
+  it("enlarges a phone card proportionally within the cut's allowed width and strip height", () => {
+    const slot = layout.slots[0]!;
+    const original = phoneCardBox(slot);
+    const enlarged = phoneCardBox(slot, 500);
+    expect(enlarged.width).toBeCloseTo(PHONE_CARD.width * 1.18);
+    expect(enlarged.height / enlarged.width).toBeCloseTo(original.height / original.width);
+    expect(enlarged.height).toBeLessThanOrEqual(slot.box.height);
+    expect(enlarged.x + enlarged.width / 2).toBeCloseTo(slot.x);
+    expect(phoneCardBox(slot, 360).width).toBeCloseTo(360);
   });
 
   it("low-spec mode keeps four slots and leaves the middle empty", () => {

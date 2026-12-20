@@ -200,9 +200,15 @@ export function ropePieces(
   return { tiles, left: end(x1, L), right: end(x2, R) };
 }
 
-export function phoneCardBox(place: SlotPlace): Rect {
+/**
+ * Grow the phone card in the same available box as framed photos, preserving its proportions.
+ * Keep the original size when the cut cannot spare more room, and cap the increase at 18%.
+ */
+export function phoneCardBox(place: SlotPlace, wideMax: number = PHONE_CARD.width): Rect {
   const height = PHONE_CARD.margin + PHONE_CARD.photoHeight + PHONE_CARD.caption;
-  return { x: place.x - PHONE_CARD.width / 2, y: place.box.y, width: PHONE_CARD.width, height };
+  const scale = Math.max(1, Math.min(1.18, wideMax / PHONE_CARD.width, place.box.height / height));
+  const width = PHONE_CARD.width * scale;
+  return { x: place.x - width / 2, y: place.box.y, width, height: height * scale };
 }
 
 /**

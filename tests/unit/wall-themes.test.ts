@@ -60,7 +60,7 @@ describe.each(LOOKS)("wall theme %s", (_id, theme, isCut) => {
     const place = layout.slots[i]!;
     return [
       place.box,
-      phoneCardBox(place),
+      phoneCardBox(place, theme.wideMax),
       ...frames.map((f) => framedPhotoBox(place, f, theme.wideMax) ?? place.box),
     ];
   };
@@ -423,13 +423,13 @@ describe("a theme cut for the screen's shape (D91)", () => {
       if (LARGER_ON_BOARD.includes(id)) expect(now.width, id).toBeGreaterThan(was.width);
     }
     expect(LARGER_ON_BOARD.map((id) => board(id)!.scene.strip)).toEqual([
-      { width: 190, height: 570, drop: 16, pairGap: 40 },
-      { width: 174, height: 522, drop: 16 },
-      { width: 225, height: 675, drop: 20 },
-      { width: 212, height: 636, drop: 20 },
+      { width: 210, height: 630, drop: 16, pairGap: 42 },
+      { width: 180, height: 540, drop: 16 },
+      { width: 245, height: 735, drop: 20 },
+      { width: 232, height: 696, drop: 20 },
     ]);
-    // D140: 성탄의 별 pays for the room between its places with the widest photo, not the strip.
-    expect(board("star-of-peace")!.wideMax).toBe(420);
+    // A pair keeps both full-size strips and its gap.
+    expect(board("star-of-peace")!.wideMax).toBe(462);
   });
 
   it("no photo of any format hangs over what the picture is about under the line (D138)", () => {
@@ -452,7 +452,7 @@ describe("a theme cut for the screen's shape (D91)", () => {
         for (const place of layout.slots) {
           const boxes = [
             place.box,
-            phoneCardBox(place),
+            phoneCardBox(place, theme.wideMax),
             ...frames.map((f) => framedPhotoBox(place, f, theme.wideMax) ?? place.box),
             // Two strips sharing the place (D124).
             ...stripPairBoxes(place, theme.scene.strip, theme.wideMax),

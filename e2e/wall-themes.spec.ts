@@ -717,7 +717,8 @@ for (const [id, size] of [
     test.setTimeout(120_000);
     await look(id);
     const plan = planWallFit(getWallTheme(id), size)!;
-    expect(plan.shrink).toBeLessThan(1);
+    if (id === "peace-wall") expect(plan.shrink).toBeLessThan(1);
+    else expect(plan.shrink).toBe(1);
     expect(plan.coverage).toBeCloseTo(1, 3);
     const page = await cleanWall(browser, size);
     const scene = page.getByTestId("wall-scene");
