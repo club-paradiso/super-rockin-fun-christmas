@@ -31,6 +31,10 @@ export function WallCheck(p: {
   answeredSecondsAgo: number | null;
   eligible: number;
   loaded: number;
+  theme: string;
+  lite: boolean;
+  failed: number;
+  pending: number;
   hanging: number;
   now: number;
 }) {
@@ -58,11 +62,18 @@ export function WallCheck(p: {
   const clock = new Date(p.now).toLocaleTimeString("ko-KR", { hour12: false });
   const rows: [string, string, boolean?][] = [
     ["화면 크기", `${shape.size} px · 비율 ${shape.ratio} : 1 · 배율 ${dpr}`],
-    ["맞춤", p.fit ?? "계산 중"],
+    ["테마", p.theme],
+    ["맞춤", (p.lite ? "저사양" : "자동") + " · " + (p.fit ?? "계산 중")],
     [
-      "사진 자리",
-      `한 번에 ${p.places}장${p.minPhotos ? ` (주소의 photos=${p.minPhotos})` : " (자동)"}`,
+      "출력 크기",
+      p.canvas
+        ? p.canvas.width + " × " + p.canvas.height + " px (입력 캔버스)"
+        : Math.round(p.viewport.width * dpr) +
+          " × " +
+          Math.round(p.viewport.height * dpr) +
+          " px (브라우저 추정)",
     ],
+    ["사진 자리", `${p.places}자리${p.minPhotos ? ` (주소의 photos=${p.minPhotos})` : " (자동)"}`],
     [
       "이 화면",
       p.audience === "display"
@@ -73,6 +84,7 @@ export function WallCheck(p: {
       p.audience === "public",
     ],
     ["미디어월", p.mode ? MODE[p.mode] : "-", !!p.mode && p.mode !== "live"],
+    ["이미지", "받는 중 " + p.pending + "장 · 실패 " + p.failed + "장", p.failed > 0],
     ["사진", `받을 수 있는 ${p.eligible}장 · 불러온 ${p.loaded}장 · 걸린 ${p.hanging}장`],
     [
       "서버 응답",

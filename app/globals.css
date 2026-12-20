@@ -460,72 +460,39 @@ body {
   animation: none;
 }
 
-/* Media wall (clothesline scene): a photo is clipped on and swings to rest, then drops away.
-   Transform and opacity only. The slot's tilt sits on a wrapper, so these keyframes may use the
-   whole transform. Low-spec mode (.wall-lite) and reduced motion keep only the fades. */
+/* Keep the old photo readable until the replacement is mounted, even when
+   the scheduler wakes late. Bounds include the swing in lib/wall/readability.ts. */
 .wall-photo-enter {
   transform-origin: 50% 0;
-  animation: wall-hang 3.2s linear both;
+  animation: wall-hang 1.5s ease-in-out both;
 }
 .wall-photo-exit {
   transform-origin: 50% 0;
-  animation: wall-unclip 1.5s ease-in both;
+  animation: wall-unclip 1.5s ease-in-out both;
 }
-/* A damped pendulum: the photo drops from above, the line catches it (and gives a little), then
-   it swings about the clip, each swing two thirds of the last, a steady ~0.35 s per half swing,
-   and comes to rest. Each step eases in and out, the way a pendulum slows at the ends. */
 @keyframes wall-hang {
   0% {
-    opacity: 0;
-    transform: translateY(-38%) rotate(-2deg);
-    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.45);
+    opacity: 0.65;
+    transform: translateY(-1.2%) rotate(-0.6deg);
   }
-  15% {
+  25% {
     opacity: 1;
-    transform: translateY(2.2%) rotate(-5deg);
-    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+    transform: translateY(0.5%) rotate(0.85deg);
   }
-  26% {
-    transform: translateY(-0.6%) rotate(3.3deg);
-    animation-timing-function: ease-in-out;
+  55% {
+    transform: rotate(-0.45deg);
   }
-  37% {
-    transform: translateY(0.3%) rotate(-2.2deg);
-    animation-timing-function: ease-in-out;
-  }
-  48% {
-    transform: translateY(0) rotate(1.5deg);
-    animation-timing-function: ease-in-out;
-  }
-  59% {
-    transform: rotate(-1deg);
-    animation-timing-function: ease-in-out;
-  }
-  70% {
-    transform: rotate(0.7deg);
-    animation-timing-function: ease-in-out;
-  }
-  81% {
-    transform: rotate(-0.4deg);
-    animation-timing-function: ease-in-out;
-  }
-  91% {
-    transform: rotate(0.2deg);
-    animation-timing-function: ease-in-out;
+  80% {
+    transform: rotate(0.25deg);
   }
   100% {
-    opacity: 1;
-    transform: rotate(0deg);
+    transform: none;
   }
 }
 @keyframes wall-unclip {
-  from {
-    opacity: 1;
-    transform: none;
-  }
   to {
-    opacity: 0;
-    transform: translateY(5%) rotate(4deg);
+    opacity: 0.72;
+    transform: translateY(-1%) rotate(0.8deg);
   }
 }
 @keyframes wall-fade-in {
@@ -534,6 +501,11 @@ body {
   }
   to {
     opacity: 1;
+  }
+}
+@keyframes wall-soften {
+  to {
+    opacity: 0.72;
   }
 }
 @keyframes wall-fade-out {
@@ -712,7 +684,7 @@ body {
   display: none;
 }
 .wall-lite .wall-photo-exit {
-  animation: wall-fade-out 1s ease-in both;
+  animation: wall-soften 1s ease-in both;
 }
 @media (prefers-reduced-motion: reduce) {
   .wall-photo-enter,
@@ -727,7 +699,7 @@ body {
     animation: none;
   }
   .wall-photo-exit {
-    animation: wall-fade-out 0.01s both;
+    animation: none;
   }
 }
 

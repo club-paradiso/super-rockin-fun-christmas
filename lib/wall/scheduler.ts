@@ -147,6 +147,10 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
   for (const [id, at] of Object.entries(state.lastShown)) if (allowed.has(id)) lastShown[id] = at;
   const memory = input.ordering === "newest" ? remember(state.memory, input, allowed) : undefined;
 
+  // An exit is provisional. Its replacement may have been withdrawn while the
+  // clip was coming off. Re-check before removing the still-authorised original.
+  const hasReplacement = () =>
+    waitingPhotos({ ...input, slots: state.slots, lastShown }).length > 0;
   const empty = (): WallSlot => ({ photoId: null, phase: null, since: now });
   const slots = state.slots.map((given): WallSlot => {
     if (!given.photoId) return given;
@@ -161,14 +165,25 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
     if (slot.phase === "ENTER" && age >= timings.enterMs)
       return { ...slot, phase: "VISIBLE", since: now };
     if (slot.phase === "EXIT" && age >= timings.exitMs) {
+      // A single-place rotation must finish its cooldown once EXIT begins.
+      if (
+        state.slots.length > 1 &&
+        !slotPhotos(slot).some((id) => input.showNow?.has(id)) &&
+        !hasReplacement()
+      )
+        return { ...slot, phase: "VISIBLE", since: now };
       for (const id of slotPhotos(slot)) lastShown[id] = now;
       return empty();
     }
     return slot;
   });
 
-  takeTurns(slots, input, lastShown);
-  makeRoom(slots, input, lastShown);
+  // The renderer admits one replacement per step. Share that budget between
+  // regular turns and urgent arrivals, including extra ticks after tab resume.
+  if (!slots.some((slot) => slot.phase === "EXIT")) {
+    takeTurns(slots, input, lastShown);
+    if (!slots.some((slot) => slot.phase === "EXIT")) makeRoom(slots, input, lastShown);
+  }
 
   const free = balancedPlace(
     slots.map((s) => !!s.photoId),
@@ -331,9 +346,8 @@ function waitingPhotos(
 /**
  * A photo whose turn is over leaves only when another is waiting for its place: nobody is taken
  * down for nobody. With fewer photos than the wall holds they simply stay; with more, the ones
- * up longest leave first, as many as the waiting photos need places (two strips share one).
- * With plenty of photos every turn ends on time, as before. So `visibleMs` is how long a turn
- * lasts at least, and exactly that whenever somebody is waiting.
+ * up longest leave first, one at a time. A simultaneous deadline is a queue,
+ * not a reason to empty the entire wall.
  */
 function takeTurns(slots: WallSlot[], input: StepInput, lastShown: Record<string, number>) {
   const { now, timings } = input;
@@ -349,16 +363,9 @@ function takeTurns(slots: WallSlot[], input: StepInput, lastShown: Record<string
   const waiting = waitingPhotos({ ...input, slots, lastShown });
   const strips = waiting.filter((id) => input.pairable?.has(id)).length;
   const needed = waiting.length - strips + Math.ceil(strips / 2);
-  let freeing = slots.filter((s) => !s.photoId || s.phase === "EXIT").length;
-  for (const { slot, i } of due) {
-    if (askedAgain(slot)) {
-      slots[i] = { ...slot, phase: "EXIT", since: now };
-      continue;
-    }
-    if (needed <= freeing) continue;
-    slots[i] = { ...slot, phase: "EXIT", since: now };
-    freeing += 1;
-  }
+  const free = slots.filter((s) => !s.photoId).length;
+  const turn = due.find(({ slot }) => askedAgain(slot)) ?? (needed > free ? due[0] : undefined);
+  if (turn) slots[turn.i] = { ...turn.slot, phase: "EXIT", since: now };
 }
 
 /**

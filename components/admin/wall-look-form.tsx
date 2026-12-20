@@ -84,7 +84,17 @@ export function WallLookForm({
   return (
     <section className="admin-card flex flex-col gap-4 p-4" data-testid="wall-look">
       <div>
-        <h2 className="admin-h2">미디어월 배경</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="admin-h2">미디어월 배경</h2>
+          <a
+            className="text-base font-bold underline underline-offset-4"
+            href="/wall?check=1"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            이 기기에서 미디어월 점검 (새 창)
+          </a>
+        </div>
         <p className="mt-1 text-base text-ink/75">
           {rotate
             ? "자동으로 바꿀 배경을 눌러 고르고 아래 「자동 바꾸기 저장」을 누르세요."
