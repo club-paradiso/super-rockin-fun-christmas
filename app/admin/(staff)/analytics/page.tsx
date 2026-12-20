@@ -10,7 +10,8 @@ import { analyticsHealth } from "@/lib/analytics/server";
 import { EVENT_SPECS, EVENT_TYPES } from "@/lib/analytics/taxonomy";
 import { PRESETS, PRESET_LABEL, formatKst, kstDay } from "@/lib/analytics/time";
 import type { AnalyticsReport } from "@/lib/analytics/report";
-import { sweepPeopleCountSoon } from "@/lib/people/server";
+import { getPeopleCount, peopleCountEnabled, sweepPeopleCountSoon } from "@/lib/people/server";
+import { peopleStatus, type PeopleStatus } from "@/lib/people/status";
 import { requireStaff } from "@/lib/staff-auth/page";
 import { STATUS_LABEL } from "@/components/admin/labels";
 import {
@@ -28,6 +29,7 @@ import {
   PHASE_LABEL,
   Section,
   SourceNotice,
+  PeopleStatusCard,
   StatRow,
   TabLink,
   cardLabel,
@@ -154,9 +156,34 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         </p>
       )}
       {data && <SourceNotice sources={data.report.sources} />}
-      {data && <Body view={view} q={q} report={data.report} params={params} data={data} />}
+      {data && (
+        <Body
+          view={view}
+          q={q}
+          report={data.report}
+          params={params}
+          data={data}
+          ps={peopleStatusOf(data.report)}
+        />
+      )}
     </div>
   );
+}
+
+/** 「촬영 인원」 집계 상태 (D150): the report's stored counts plus what this process saw. */
+function peopleStatusOf(r: AnalyticsReport): PeopleStatus {
+  const enabled = peopleCountEnabled();
+  const p = r.people;
+  return peopleStatus({
+    enabled,
+    known: p.known,
+    photos: p.photos,
+    pending: p.pending,
+    oldestPendingAt: p.oldestPendingAt,
+    lastCountedAt: p.lastCountedAt,
+    now: r.generatedAt,
+    process: enabled ? getPeopleCount().processStatus() : null,
+  });
 }
 
 function Body({
@@ -165,18 +192,20 @@ function Body({
   report: r,
   params,
   data,
+  ps,
 }: {
   view: View;
   q: Query;
   report: AnalyticsReport;
   params: Params;
   data: Awaited<ReturnType<typeof readAnalytics>>;
+  ps: PeopleStatus;
 }) {
   switch (view) {
     case "overview":
-      return <Overview r={r} q={q} />;
+      return <Overview r={r} q={q} ps={ps} />;
     case "usage":
-      return <Usage r={r} />;
+      return <Usage r={r} ps={ps} />;
     case "capacity":
       return <Capacity r={r} />;
     case "journey":
@@ -237,13 +266,19 @@ function Anomalies({ r }: { r: AnalyticsReport }) {
   );
 }
 
-function Overview({ r, q }: { r: AnalyticsReport; q: Query }) {
+function Overview({ r, q, ps }: { r: AnalyticsReport; q: Query; ps: PeopleStatus }) {
   const sentences = headline(r);
   const health = healthLines(r);
   const kpi = new Map(r.overview.map((k) => [k.id, k]));
   return (
     <>
       <Anomalies r={r} />
+      <PeopleStatusCard
+        status={ps}
+        counted={r.people.countedPhotos}
+        photos={r.people.photos}
+        href={`${hrefWith(q, "usage")}#people`}
+      />
       <HowToRead />
       <Section
         title="한눈에 보기"
@@ -491,7 +526,7 @@ function Capacity({ r }: { r: AnalyticsReport }) {
   );
 }
 
-function Usage({ r }: { r: AnalyticsReport }) {
+function Usage({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
   const u = r.usage;
   const hours = Array.from({ length: 24 }, (_, h) => h).filter(
     (h) => u.byHour[h]! > 0 || (h >= 17 && h <= 21),
@@ -502,7 +537,7 @@ function Usage({ r }: { r: AnalyticsReport }) {
     <>
       <Question>언제, 얼마나 많이 찍었나? 평소 하루는 어떤 모양인가?</Question>
       <CoverageLine r={r} />
-      <People r={r} />
+      <People r={r} ps={ps} />
       <Section
         title="보통의 하루"
         id="profile"
@@ -629,7 +664,7 @@ function Usage({ r }: { r: AnalyticsReport }) {
 }
 
 /** 「촬영 인원」 (D150): what the server counted in the stored photos. */
-function People({ r }: { r: AnalyticsReport }) {
+function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
   const p = r.people;
   const days = p.days.filter((d) => d.photos > 0);
   return (
@@ -639,6 +674,7 @@ function People({ r }: { r: AnalyticsReport }) {
       note="서버가 저장된 사진을 컷마다 보고 얼굴 수를 셌어요. 사진 한 장의 인원은 가장 많이 나온 컷 기준. 같은 사람이 두 번 찍으면 2명으로 세는 연인원이라 방문객 수가 아니에요."
     >
       <div data-testid="people">
+        <PeopleStatusCard status={ps} counted={p.countedPhotos} photos={p.photos} />
         {!p.known ? (
           <p className="admin-help">계측 기록을 읽지 못해 인원을 보여 줄 수 없어요.</p>
         ) : (
@@ -670,6 +706,9 @@ function People({ r }: { r: AnalyticsReport }) {
                     : null,
                   p.lostPhotos
                     ? `분석 전에 삭제된 사진 ${p.lostPhotos}장은 셀 수 없어 비율에서 뺐어요.`
+                    : null,
+                  p.tooOld
+                    ? `분석 범위(최근 60일)보다 오래된 사진 ${p.tooOld}장은 세지 않아요.`
                     : null,
                 ]
                   .filter(Boolean)

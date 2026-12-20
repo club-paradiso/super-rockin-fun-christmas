@@ -48,6 +48,15 @@ export interface PeopleDeps {
   ): void;
 }
 
+export interface PeopleProcessStatus {
+  /** When this process last looked for photos to count (ISO), null when it never has. */
+  lastRunAt: string | null;
+  /** The model could not be loaded on the last try: its code (model_missing, …). */
+  modelError: string | null;
+  /** Photos this process could not count, by reason (tried again after `retryAfterMs`). */
+  skipped: Partial<Record<SkipReason, number>>;
+}
+
 export type SkipReason = "no_image" | "integrity" | "frame" | "no_shot" | "error" | "timeout";
 
 const PAGE = 500;
@@ -75,6 +84,8 @@ export class PeopleCountService {
   private readonly skipped = new Map<string, { at: number; reason: SkipReason }>();
   private running: Promise<{ counted: number; skipped: number }> | null = null;
   private fullScanAt = 0;
+  private modelError: string | null = null;
+  private lastRunAt: number | null = null;
 
   constructor(private readonly deps: PeopleDeps) {}
 
@@ -83,6 +94,15 @@ export class PeopleCountService {
     const out: Partial<Record<SkipReason, number>> = {};
     for (const { reason } of this.skipped.values()) out[reason] = (out[reason] ?? 0) + 1;
     return out;
+  }
+
+  /** What this process saw: for /admin/analytics (another instance may have seen other things). */
+  processStatus(): PeopleProcessStatus {
+    return {
+      lastRunAt: this.lastRunAt === null ? null : new Date(this.lastRunAt).toISOString(),
+      modelError: this.modelError,
+      skipped: this.skippedSummary(),
+    };
   }
 
   /** One run at a time per process; a second caller shares the run in progress. */
@@ -142,6 +162,7 @@ export class PeopleCountService {
   private async run(limit: number) {
     let counted = 0;
     let skipped = 0;
+    this.lastRunAt = this.deps.now();
     const due = await this.due(limit);
     if (!due.length) return { counted, skipped };
     // The model loads outside any photo's time limit: a slow first load (WASM on a busy machine)
@@ -151,9 +172,11 @@ export class PeopleCountService {
       await this.deps.counter.ready?.();
     } catch (err) {
       const code = err instanceof Error && /^model_/.test(err.message) ? err.message : "model_load";
+      this.modelError = code;
       this.deps.log("people_count_model_failed", { code }, "warn");
       return { counted, skipped };
     }
+    this.modelError = null;
     for (const photo of due) {
       const r = await this.countOne(photo);
       if (r) counted++;

@@ -115,6 +115,24 @@ describe("analytics-people: people (D150)", () => {
     expect(p.days.find((d) => d.day === "2026-12-05")?.photos).toBe(2);
   });
 
+  it("says what is still waiting, since when, and when the last count was stored", () => {
+    const p = people(
+      facts({
+        photos: [
+          photo("a", "2026-12-05T01:00:00.000Z"),
+          photo("b", "2026-12-05T02:00:00.000Z"),
+          photo("c", "2026-12-05T03:00:00.000Z"),
+          photo("old", "2026-09-01T03:00:00.000Z"),
+        ],
+        events: [counted("a", "2026-12-05T01:00:00.000Z", 1)],
+      }),
+    );
+    expect(p.pending).toBe(2);
+    expect(p.oldestPendingAt).toBe("2026-12-05T02:00:00.000Z");
+    expect(p.tooOld).toBe(1);
+    expect(p.lastCountedAt).not.toBeNull();
+  });
+
   it("the last bucket takes six and more", () => {
     const p = people(
       facts({

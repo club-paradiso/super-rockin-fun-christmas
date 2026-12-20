@@ -33,9 +33,23 @@ test("a stored photo is counted in the background and shown on /admin/analytics"
     expect(Number(m![2])).toBeGreaterThan(0);
     expect(m![1]).toBe(m![2]);
   }).toPass({ timeout: 90_000, intervals: [3_000] });
+  // The status card says it in words: everything counted.
+  const status = staff.getByTestId("people").getByTestId("people-status");
+  await expect(status).toHaveAttribute("data-level", "ok");
+  await expect(status).toContainText("모든 사진 분석 완료");
+  if (process.env.SCREENSHOTS)
+    await staff
+      .locator("section", { has: staff.getByTestId("people") })
+      .screenshot({ path: "test-results/people-usage.png" });
   await expect(staff.getByTestId("people-total")).toContainText("명");
   await expect(staff.getByTestId("people-histogram")).toBeVisible();
   // The overview has the figure too, with how much was counted.
   await staff.goto("/admin/analytics?range=today");
   await expect(staff.getByText("촬영 인원(추정)").first()).toBeVisible();
+  // …and the same status card at the top, with a link to the full section.
+  const card = staff.getByTestId("people-status");
+  await expect(card).toHaveAttribute("data-level", "ok");
+  if (process.env.SCREENSHOTS) await card.screenshot({ path: "test-results/people-overview.png" });
+  await card.getByRole("link", { name: /자세히 보기/ }).click();
+  await expect(staff).toHaveURL(/view=usage.*#people/);
 });

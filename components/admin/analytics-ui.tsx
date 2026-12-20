@@ -496,3 +496,59 @@ export function HowToRead() {
     </details>
   );
 }
+
+const PEOPLE_LEVEL_CLASS: Record<string, string> = {
+  ok: "text-approve",
+  working: "text-alert",
+  stuck: "text-danger",
+  off: "text-ink",
+  empty: "text-ink",
+  unknown: "text-danger",
+};
+
+/**
+ * 「촬영 인원」 집계 상태 (D150): one line staff can read at a glance (is it counting?), with what
+ * to do under it. `compact` is the overview's version, with a link to the full section.
+ */
+export function PeopleStatusCard({
+  status,
+  counted,
+  photos,
+  href,
+}: {
+  status: { level: string; headline: string; lines: string[] };
+  counted: number;
+  photos: number;
+  href?: string;
+}) {
+  return (
+    <div
+      className="admin-card flex flex-col gap-1 p-3"
+      data-testid="people-status"
+      data-level={status.level}
+      role="status"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-[15px]">
+          촬영 인원 집계 ·{" "}
+          <strong className={PEOPLE_LEVEL_CLASS[status.level] ?? "text-ink"}>
+            {status.headline}
+          </strong>
+        </span>
+        <span className="text-[15px] font-semibold tabular-nums">
+          분석 {counted}/{photos}장
+        </span>
+      </div>
+      {status.lines.map((l) => (
+        <span key={l} className="admin-help block">
+          {l}
+        </span>
+      ))}
+      {href && (
+        <a className="admin-help block underline" href={href}>
+          자세히 보기 (이용 · 촬영 인원)
+        </a>
+      )}
+    </div>
+  );
+}
