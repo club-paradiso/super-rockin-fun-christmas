@@ -344,8 +344,8 @@ export function headline(r: AnalyticsReport): Sentence[] {
 export const KPI_GROUPS: { title: string; question: string; ids: string[] }[] = [
   {
     title: "얼마나 이용했나",
-    question: "몇 번 쓰였고, 사진이 몇 장 나왔나",
-    ids: ["sessions_started", "photos_stored", "session_duration", "kiosks_active"],
+    question: "몇 번 쓰였고, 사진이 몇 장 나왔고, 몇 명이 찍혔나",
+    ids: ["sessions_started", "photos_stored", "people_total", "session_duration", "kiosks_active"],
   },
   {
     title: "끝까지 잘 갔나",

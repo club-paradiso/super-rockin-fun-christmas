@@ -4,6 +4,13 @@ import { parseWallHosts, wallHostRedirects, wallHostRewrites } from "./lib/wall/
 /** Dedicated media-wall address(es) (D68), read at build time. Unset = no change at all. */
 const wallHosts = parseWallHosts(process.env.WALL_HOSTS);
 
+const PEOPLE_TRACE = [
+  "./models/people/face_detection_yunet_2023mar.onnx",
+  "./node_modules/onnxruntime-web/dist/ort.node.min.mjs",
+  "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+  "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+];
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   // "same-origin", not "no-referrer": with no-referrer, Chrome sends `Origin: null` on form
@@ -20,6 +27,13 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // 「촬영 인원」 (D150): the face counter runs on the server with onnxruntime-web (WebAssembly).
+  // Loaded from node_modules as is (its .wasm sits next to its module), with the model file.
+  serverExternalPackages: ["onnxruntime-web"],
+  outputFileTracingIncludes: {
+    "/api/kiosk/heartbeat": PEOPLE_TRACE,
+    "/admin/analytics": PEOPLE_TRACE,
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

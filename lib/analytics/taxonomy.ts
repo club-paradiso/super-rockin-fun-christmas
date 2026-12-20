@@ -7,7 +7,8 @@
  *
  * Every event's metadata is a closed list of keys, each with its own check. Anything else in a
  * payload is dropped before it is stored: never raw requests, never free text, never an id that
- * opens something (token, link, object path), never anything about a face.
+ * opens something (token, link, object path), never a face's position, size or look. The one
+ * thing about faces kept anywhere is how many a photo shows (`photo_people_counted`, D150).
  *
  * `source` says who saw it happen:
  *   booth   observed by the booth's browser (client-observed: clock may drift, may arrive late)
@@ -212,6 +213,19 @@ export const EVENT_SPECS = {
     label: "사진 무결성 오류",
     when: "저장소가 돌려준 바이트가 행의 SHA-256과 다름(손님에게는 404)",
     meta: { kind: oneOf("guest_image_mismatch") },
+    session: false,
+    photo: true,
+  },
+  photo_people_counted: {
+    source: "server",
+    label: "촬영 인원 분석",
+    when: "서버가 저장된 사진을 컷별로 보고 얼굴 수를 셈(D150). 사진마다 1건, 시각은 사진의 촬영 시각",
+    meta: {
+      people: int(0, 99),
+      shots: int(1, 12),
+      looked: int(0, 12),
+      model: code,
+    },
     session: false,
     photo: true,
   },

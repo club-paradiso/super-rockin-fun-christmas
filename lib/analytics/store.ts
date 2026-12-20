@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AnalyticsEvent } from "./events";
+import type { EventType } from "./taxonomy";
 
 /**
  * Where analytics events are kept. Append-only, keyed by event id: inserting an id that is
@@ -18,6 +19,8 @@ export interface AnalyticsStore {
   list(fromIso: string, toIso: string, limit: number): Promise<AnalyticsEvent[]>;
   /** Removes events that occurred before `beforeIso` (raw-event retention). Returns how many. */
   purgeBefore(beforeIso: string): Promise<number>;
+  /** Photo ids of the events of one type that occurred from `sinceIso` on (「촬영 인원」, D150). */
+  photoIdsOfType(type: EventType, sinceIso: string): Promise<Set<string>>;
   /** For Data Quality: rows kept, the newest `receivedAt`, the oldest `occurredAt`. */
   summary(): Promise<{
     rows: number;
@@ -67,6 +70,14 @@ export class MemoryAnalyticsStore implements AnalyticsStore {
     }
     if (n) this.changed();
     return n;
+  }
+
+  async photoIdsOfType(type: EventType, sinceIso: string) {
+    const since = Date.parse(sinceIso);
+    const out = new Set<string>();
+    for (const e of this.rows.values())
+      if (e.type === type && e.photoId && Date.parse(e.occurredAt) >= since) out.add(e.photoId);
+    return out;
   }
 
   async summary() {
@@ -132,6 +143,10 @@ export class FileAnalyticsStore extends MemoryAnalyticsStore {
   override async summary() {
     await this.load();
     return super.summary();
+  }
+  override async photoIdsOfType(type: EventType, sinceIso: string) {
+    await this.load();
+    return super.photoIdsOfType(type, sinceIso);
   }
 
   protected override changed() {

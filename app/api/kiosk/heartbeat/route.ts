@@ -1,5 +1,6 @@
 import { analyticsEnabled, ingestBoothBatch, recordHeartbeat } from "@/lib/analytics/server";
 import { sweepReviewAlertsSoon } from "@/lib/notify/server";
+import { sweepPeopleCountSoon } from "@/lib/people/server";
 import { NextResponse } from "next/server";
 import { parseCameraEngineStatus } from "@/lib/camera-engine/status";
 import { authenticateKioskRequest, kioskCookieHeader } from "@/lib/kiosk-auth/server";
@@ -166,6 +167,8 @@ export const POST = route("kiosk_heartbeat", async (request: Request) => {
   sweepAiReviewSoon();
   // Review alerts (lib/notify): missed first alerts and due reminders, from the server.
   sweepReviewAlertsSoon();
+  // 「촬영 인원」 (D150): a few stored photos counted in the background.
+  sweepPeopleCountSoon();
   const headers: Record<string, string> = { ...NO_STORE };
   if (auth.renewCookie) headers["set-cookie"] = kioskCookieHeader(request, auth.renewCookie);
   return NextResponse.json(
