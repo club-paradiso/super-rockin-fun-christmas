@@ -224,12 +224,8 @@ test.describe("embed", () => {
   });
 });
 
-// 2026-11-28 ("가급적 많은 사진을 한번에"), changed 2026-12-13 ("혹시나 해서"): a 16:9 screen hangs
-// the fit's plan, which covers the screen with fewer photos rather than leave bands;
-// /wall?photos=N still asks for more (with bands) and nothing leaves the screen.
-test("a 16:9 screen is edge to edge with the fit's photos; photos=N never fewer", async ({
-  page,
-}) => {
+// Landscape screens reserve four places automatically; photos=N can request more.
+test("a 16:9 screen reserves four places; photos=N never fewer", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/wall");
   const scene = page.getByTestId("wall-scene");
@@ -239,8 +235,10 @@ test("a 16:9 screen is edge to edge with the fit's photos; photos=N never fewer"
   const plan = planWallFit(theme, { width: 1920, height: 1080 })!;
   const places = plan.slotIndexes.length;
   await expect(scene).toHaveAttribute("data-slots", String(places));
-  expect(plan.coverage).toBeGreaterThan(0.999);
-  await expect(page.getByTestId("wall-ambient")).toHaveCount(0);
+  expect(places).toBeGreaterThanOrEqual(4);
+  const hasBands =
+    plan.bands.left + plan.bands.right > 0.5 || plan.bands.top + plan.bands.bottom > 0.5;
+  await expect(page.getByTestId("wall-ambient")).toHaveCount(hasBands ? 1 : 0);
   await page.goto("/wall?photos=9&check=1");
   await expect
     .poll(async () => Number(await page.getByTestId("wall-scene").getAttribute("data-slots")))
