@@ -75,7 +75,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     scene: {
       ...CANVAS,
       line: { midX: 1840, y0: 302, curve: 4.32e-5 },
-      strip: { width: 200, height: 600, drop: 20 },
+      strip: { width: 210, height: 630, drop: 20 },
       slots: [
         { x: 760, tilt: -0.9 },
         { x: 1320, tilt: 0.6 },
@@ -87,7 +87,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     liteSlots: [0, 1, 3, 4],
     hang: TAPE,
     rope: null,
-    wideMax: 440,
+    wideMax: 450,
     // The logo (basic form, D117) is painted on the plaster above the rope, in the sunlight through
     // the leaves.
     wordmark: { x: 1920, y: 24, size: 166, tone: "ink", form: "stack" },
@@ -112,7 +112,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     scene: {
       ...CANVAS,
       line: { midX: 1910, y0: 262, curve: 3.4e-5 },
-      strip: { width: 200, height: 600, drop: 20 },
+      strip: { width: 220, height: 660, drop: 20 },
       slots: [
         { x: 690, tilt: -0.8 },
         { x: 1160, tilt: 0.7 },
@@ -124,7 +124,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     liteSlots: [0, 1, 3, 4],
     hang: TAPE,
     rope: null,
-    wideMax: 380,
+    wideMax: 430,
     // The logo (basic form) is in the sky above the chapel, under the rope, clear of the chapel's
     // cross and the wooden cross.
     wordmark: { x: 3120, y: 20, size: 136, tone: "ink", form: "stack" },
@@ -148,7 +148,7 @@ const BASE_THEMES: readonly WallTheme[] = [
       line: { midX: 1864, y0: 330.3, curve: 3.5e-5 },
       // Two strips sharing a place hang a fifth of a strip apart here (D141): the places are far
       // apart in this picture, and 17 px made a pair look like one photo.
-      strip: { width: 170, height: 510, drop: 16, pairGap: 36 },
+      strip: { width: 207, height: 621, drop: 16, pairGap: 40 },
       slots: [
         { x: 706, tilt: -0.5 },
         { x: 1402, tilt: 0.4 },
@@ -161,7 +161,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     // rope itself (fitted to the rope's centre, 272 of 300 columns, s.d. 1.7 px).
     hang: TAPE,
     rope: null,
-    wideMax: 440,
+    wideMax: 455,
     // The logo (basic form) is in the clear sky just right of the star, left of the garland. Right
     // under the star there is no room for it above the photos on the 2.4:1 board cut.
     wordmark: { x: 2340, y: 80, size: 166, tone: "ink", form: "stack" },
@@ -183,7 +183,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     scene: {
       ...CANVAS,
       line: { midX: 1904, y0: 295.7, curve: 2.91e-5 },
-      strip: { width: 150, height: 450, drop: 16 },
+      strip: { width: 170, height: 510, drop: 16 },
       slots: [
         { x: 758, tilt: -0.5 },
         { x: 1418, tilt: 0.4 },
@@ -196,7 +196,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     // rope itself (fitted to the rope's centre, 272 of 300 columns, s.d. 1.4 px).
     hang: TAPE,
     rope: null,
-    wideMax: 400,
+    wideMax: 414,
     // The logo (one-line form) is under the star of Bethlehem (measured at x 2575, y 50), like
     // starlight: the basic form is too tall for the sky between the star and the photos.
     wordmark: { x: 2575, y: 160, size: 42, tone: "cream", form: "line", color: "#f6dac1" },
@@ -216,8 +216,8 @@ const BASE_THEMES: readonly WallTheme[] = [
     tone: "dark",
     scene: {
       ...CANVAS,
-      line: { midX: 2070, y0: 290, curve: 1.58e-5 },
-      strip: { width: 180, height: 540, drop: 20 },
+      line: { midX: 2070, y0: 210, curve: 1.58e-5 },
+      strip: { width: 203, height: 609, drop: 20 },
       slots: [
         { x: 1140, tilt: -0.7 },
         { x: 1760, tilt: 0.5 },
@@ -228,7 +228,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     liteSlots: [0, 1, 2, 3],
     hang: TAPE,
     rope: { x1: 722, x2: 3426, width: 11 },
-    wideMax: 400,
+    wideMax: 430,
     // The logo (one-line form) is burned into the front of the wooden window sill, under the photos.
     wordmark: { x: 1920, y: 914, size: 44, tone: "carved", form: "line", color: "#3a1e0e" },
     emptyTextY: 620,
@@ -261,8 +261,8 @@ const BASE_THEMES: readonly WallTheme[] = [
     tone: "light",
     scene: {
       ...CANVAS,
-      line: { midX: 2015, y0: 258, curve: 1.4e-5 },
-      strip: { width: 180, height: 540, drop: 20 },
+      line: { midX: 2015, y0: 178, curve: 1.4e-5 },
+      strip: { width: 205, height: 615, drop: 20 },
       slots: [
         { x: 1040, tilt: -0.7 },
         { x: 1660, tilt: 0.5 },
@@ -273,7 +273,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     liteSlots: [0, 1, 2, 3],
     hang: TAPE,
     rope: { x1: 582, x2: 3430, width: 11 },
-    wideMax: 400,
+    wideMax: 434,
     // The logo (one-line form) is painted on the plaster under the window.
     wordmark: { x: 1920, y: 910, size: 44, tone: "ink", form: "line", color: "#4b2f1b" },
     emptyTextY: 600,
@@ -293,7 +293,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     scene: {
       ...CANVAS,
       line: { midX: 1820, y0: 309, curve: 2.46e-5 },
-      strip: { width: 160, height: 480, drop: 12 },
+      strip: { width: 190, height: 570, drop: 12 },
       slots: [
         { x: 980, tilt: -0.7 },
         { x: 1540, tilt: 0.5 },
@@ -304,7 +304,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     liteSlots: [0, 1, 2, 3],
     hang: TAPE,
     rope: null,
-    wideMax: 400,
+    wideMax: 425,
     // The logo (one-line form) is a long paper tag hung from the garland under its right-hand
     // poinsettia.
     wordmark: { x: 2940, y: 128, size: 40, tone: "label", form: "line" },
@@ -325,7 +325,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     scene: {
       ...CANVAS,
       line: { midX: 1850, y0: 250, curve: 1.7e-5 },
-      strip: { width: 185, height: 554, drop: 20 },
+      strip: { width: 205, height: 615, drop: 20 },
       slots: [
         { x: 950, tilt: -0.7 },
         { x: 1550, tilt: 0.5 },
@@ -336,7 +336,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     liteSlots: [0, 1, 2, 3],
     hang: TAPE,
     rope: { x1: 518, x2: 3190, width: 11 },
-    wideMax: 400,
+    wideMax: 430,
     // The logo (one-line form) is a long paper tag hung from the garland near the left end of the
     // window.
     wordmark: { x: 1000, y: 92, size: 40, tone: "label", form: "line" },
@@ -366,7 +366,7 @@ const BASE_THEMES: readonly WallTheme[] = [
       // The app's rope, nailed to the outer frames of the two side windows, runs above the cross
       // (its top at 184; the rope's lowest point 34 px above it).
       line: { midX: 1920, y0: 150, curve: 1.5e-5 },
-      strip: { width: 200, height: 600, drop: 20 },
+      strip: { width: 220, height: 660, drop: 20 },
       slots: [
         { x: 700, tilt: -0.7 },
         { x: 1320, tilt: 0.5 },
@@ -377,7 +377,7 @@ const BASE_THEMES: readonly WallTheme[] = [
     liteSlots: [0, 1, 2, 3],
     hang: TAPE,
     rope: { x1: 418, x2: 3422, width: 11 },
-    wideMax: 400,
+    wideMax: 440,
     // The logo (one-line form) on the glass above the rope, over the pale trees in the top panes,
     // like lettering on a sanctuary window; ink taken from the dark stone of the waterfall wall.
     wordmark: { x: 1920, y: 26, size: 40, tone: "label", form: "line" },
@@ -457,11 +457,10 @@ const BOARD_CUTS: Record<
     // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
     // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
     crossSpan: { y: 150, height: 920 },
-    // Four places and larger photos (D146, 2026-12-12, D145 again on top of `crossSpan`): a strip
-    // of 225 × 675 (190 × 570 with five places) and a polaroid up to 472 wide. The places run from
-    // 482 to 2163 board px, 560 apart; the last one's full swing stays 5 px short of the cross.
-    wideMax: 472,
-    strip: { width: 225, height: 675, drop: 20 },
+    // Four places and larger photos (D146, 2026-12-12, D145 again on top of `crossSpan`): four places.
+    // 2026-12-20: larger strips and other formats, retaining clearance from the wooden cross.
+    wideMax: 515,
+    strip: { width: 245, height: 735, drop: 20 },
     // The middle of the board (2026-12-05, a user request: the logo in the middle where it sits
     // well, confirmed 2026-12-12 over D142's place above the photos): the same sunlit plaster
     // above the rope.
@@ -479,26 +478,25 @@ const BOARD_CUTS: Record<
     // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
     // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
     crossSpan: { y: 160, height: 970 },
-    // Four places and larger photos (D146): a strip of 212 × 636 (160 × 480 with five places) and a
-    // polaroid up to 445 wide, down to just above the lanterns.
-    wideMax: 445,
-    strip: { width: 212, height: 636, drop: 20 },
+    // Four places and larger photos (D146, enlarged again 2026-12-20).
+    wideMax: 465,
+    strip: { width: 232, height: 696, drop: 20 },
     // The board shows 100 px more of the garland above: the theme's own point (the sky over the
     // chapel) is behind its branches there. The clear sky between the two garlands instead, in the
     // middle of the board (2026-12-12, a user decision over D142).
     wordmarkX: 1548,
     wordmarkY: 160,
     // The photos hang in the middle of the board (D143, 2026-12-12, a user decision: "예배당을
-    // 가려도 되니까"): the four places (806 to 2246 board px, 480 apart, D146) have their middle 22 px
-    // left of the board's, which keeps the last one's full swing 5 px short of the cross, so the
+    // 가려도 되니까"): the four places have their middle near the board's,
+    // while keeping the wooden cross clear, so the
     // chapel and its small cross may be behind the photos (`uncover`: the theme's second protected
     // region). The wooden cross (the first) stays clear at full swing.
     uncover: [1],
     slots: [
-      { x: 1570, tilt: -0.8 },
-      { x: 2046, tilt: 0.7 },
-      { x: 2522, tilt: -0.5 },
-      { x: 2998, tilt: 0.6 },
+      { x: 1540, tilt: -0.8 },
+      { x: 2036, tilt: 0.7 },
+      { x: 2532, tilt: -0.5 },
+      { x: 3027, tilt: 0.6 },
     ],
   },
   "star-of-peace": {
@@ -507,17 +505,10 @@ const BOARD_CUTS: Record<
     // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
     // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
     crossSpan: { y: 300, height: 830 },
-    // Larger on the board (D138): 190 × 570 is 44 % of its height (170 × 510 was 40 %).
-    // More room between the photos (D140, a user request). The four places already ran from the
-    // board's left edge to the cross, so the room comes from the widest photo: 420 (440 before,
-    // still wider than the theme's own 419), and the 20 px that frees at each end go to the
-    // places. 208 px between two wide photos (180 before), 229 between two pairs of strips (221).
-    // The strip keeps its size: a narrower one would give D138 back.
-    // Two strips sharing a place are 40 px apart (D141; 19 before): a pair is then exactly as wide
-    // as the widest photo (190 + 40 + 190 = 420), so it reaches no further than before and pairs
-    // and wide photos keep the same 208 px between places.
-    strip: { width: 190, height: 570, drop: 16, pairGap: 40 },
-    wideMax: 420,
+    // Four large strips with a separate gap for pairs; preserve the setting sun and cross.
+    // The narrower swing (2026-12-20) allows larger pictures without touching neighbours.
+    strip: { width: 210, height: 630, drop: 16, pairGap: 42 },
+    wideMax: 462,
     // The setting sun (centre 1899, 922), seen between the third and the fourth place.
     keepClear: [{ x: 1840, y: 880, width: 115, height: 90 }],
     slots: [
@@ -533,15 +524,10 @@ const BOARD_CUTS: Record<
     // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
     // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
     crossSpan: { y: 210, height: 930 },
-    // Larger on the board (D138): 174 × 522 is 40 % of its height (150 × 450 was 35 %). The four
-    // places moved right, off the high end of the village (first place 324 → 790 board px), so the
-    // photos sit in the middle of the board between village and cross.
-    // Spread as far as those two allow (D139, a user request: more room between the photos): the
-    // widest photo of the first place ends at the village's high end (board x 588), the fourth
-    // place's swing ends 5 px short of the cross. A strip 6 px shorter and a widest photo of 400
-    // (410 before) pay for it: 86 px between two wide photos (45 before).
-    strip: { width: 174, height: 522, drop: 16 },
-    wideMax: 400,
+    // Four enlarged places between the village and the cross, with the manger and skyline
+    // kept clear. The small slot adjustments retain that clearance for the larger sizes.
+    strip: { width: 180, height: 540, drop: 16 },
+    wideMax: 420,
     // The village's skyline in steps (its highest point under each run of columns, cypress tops
     // included) and the manger's roof, read off the board picture column by column.
     keepClear: [
@@ -552,10 +538,10 @@ const BOARD_CUTS: Record<
       { x: 2020, y: 943, width: 300, height: 110 },
     ],
     slots: [
-      { x: 1554, tilt: -0.5 },
-      { x: 2036, tilt: 0.4 },
-      { x: 2518, tilt: -0.3 },
-      { x: 3000, tilt: 0.5 },
+      { x: 1648, tilt: -0.5 },
+      { x: 2100, tilt: 0.4 },
+      { x: 2551, tilt: -0.3 },
+      { x: 3002, tilt: 0.5 },
     ],
   },
 };
@@ -578,25 +564,27 @@ const LED_LOOKS: Record<
   // Carved in the sill under the middle of the photos.
   "sunset-window": {
     wordmarkX: 2096,
-    // Only to 564 here: the logo is carved in the sill right under the two middle photos.
-    strip: { width: 188, height: 564, drop: 20 },
+    // The drawn rope is higher so the enlarged photos stay clear of the sill logo.
+    strip: { width: 215, height: 645, drop: 20 },
+    wideMax: 452,
   },
   // Painted on the plaster under the middle of the photos.
   "pastel-coast": {
     wordmarkX: 1996,
-    strip: { width: 196, height: 588, drop: 20 },
-    wideMax: 412,
+    strip: { width: 218, height: 654, drop: 20 },
+    wideMax: 458,
   },
   // The paper tag, from under the right-hand poinsettia to under the middle one.
   "festive-lights": {
     wordmarkX: 1836,
-    strip: { width: 172, height: 516, drop: 12 },
+    strip: { width: 207, height: 621, drop: 12 },
+    wideMax: 440,
   },
   // Along the same garland, from its left end to its middle.
   "winter-sea": {
     wordmarkX: 1866,
-    strip: { width: 218, height: 654, drop: 20 },
-    wideMax: 458,
+    strip: { width: 240, height: 720, drop: 20 },
+    wideMax: 504,
   },
 };
 
@@ -616,9 +604,9 @@ const PHOTO_BOARD_CUTS: Record<
   "waterfall-sanctuary": {
     top: 413,
     boardTop: 74,
-    // Larger on the board, as on the other board cuts (D138): 180 × 540 is 42 % of its height.
-    strip: { width: 180, height: 540, drop: 16 },
-    wideMax: 360,
+    // Larger on the board, as on the other board cuts (D138): 205 × 615 is about 48 % of its height.
+    strip: { width: 205, height: 615, drop: 16 },
+    wideMax: 432,
     // Two on each side of the cross, the outer ones in the middle of the side windows (board px
     // 560, 1030, 2066, 2536).
     slots: [

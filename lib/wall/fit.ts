@@ -19,10 +19,12 @@ export const WALL_FIT = {
   minSlots: 2,
   /** Landscape venue screens prioritize guests over eliminating bands (2026-12-20). */
   landscapeMinSlots: 4,
+  /** Extra places may not cut an already usable four-place photo height by more than 15%. */
+  landscapeExtraMinHeight: 0.85,
   /** Room kept between the photos and the screen edge, as a share of the screen's short side. */
   margin: 0.03,
-  /** Swing of a photo while it settles (wall-hang keyframes peak at 9°): it must stay on screen. */
-  swingDeg: 9,
+  /** Swing of a photo while it settles (wall-hang keyframes peak at 5°): it must stay on screen. */
+  swingDeg: 5,
   /**
    * The plan on screen keeps winning unless another is this much better, so a window being resized
    * does not flip between two near-equal plans (each flip restarts the photo rotation).
@@ -78,10 +80,11 @@ export const WALL_FIT = {
   /**
    * A window whose shape leaves a band at the photos' full size (a browser a little off the LED
    * board's shape, a 3.2:1 or 2.2:1 screen) hangs the same places with photos up to this much
-   * smaller, if that lets the picture cover the screen (2026-12-13, a user request: every theme
+   * smaller (down to 80% for unusually wide screens after the 2026-12-20 enlargement), if that
+   * lets the picture cover the screen (2026-12-13, a user request: every theme
    * as full as 베들레헴). Only then: where the full size already covers, nothing changes.
    */
-  shrinkMin: 0.85,
+  shrinkMin: 0.8,
   /** Step between the photo sizes tried for that, as a share of the full size. */
   shrinkStep: 0.01,
 } as const;
@@ -144,6 +147,8 @@ const union = (rects: Rect[]): Rect => {
  */
 export function slotEnvelope(place: SlotPlace, theme: WallTheme, lite = false): Rect {
   const { strip } = theme.scene;
+  // An enlarged phone card is bounded by the widest frame and strip height; the original card
+  // still sets the minimum envelope on small cuts.
   const width = Math.max(theme.wideMax, PHONE_CARD.width, strip.width);
   const phoneHeight = PHONE_CARD.margin + PHONE_CARD.photoHeight + PHONE_CARD.caption;
   const below = strip.drop + Math.max(strip.height, phoneHeight);
@@ -368,6 +373,26 @@ function fullerPlan(
   return found?.plan ?? null;
 }
 
+/**
+ * The current venue favors a large four-place layout over a fifth photo when the fifth
+ * forces significantly smaller photos and more background bands. Explicit higher minimums
+ * are unaffected: they have no four-place candidate. Full-bleed choices are considered first.
+ */
+export function retainsPhotoSize(
+  plan: WallFitPlan,
+  bySize: ReadonlyMap<number, WallFitPlan>,
+  screen: FitScreen,
+): boolean {
+  const four = bySize.get(WALL_FIT.landscapeMinSlots);
+  if (!four || screen.width <= screen.height || plan.slotIndexes.length <= four.slotIndexes.length)
+    return true;
+  const height = (p: WallFitPlan) => p.theme.scene.strip.height * p.scale;
+  return (
+    plan.coverage >= four.coverage ||
+    height(plan) >= WALL_FIT.landscapeExtraMinHeight * height(four)
+  );
+}
+
 /** `planWallFit` at the photos' full size, with the size the photos are measured against. */
 function chooseFit(
   theme: WallTheme,
@@ -399,10 +424,17 @@ function chooseFit(
   for (const size of [...bySize.keys()].sort((a, b) => b - a)) {
     const plan = bySize.get(size)!;
     const leeway = leewayOf(plan);
-    if (plan.scale * leeway >= WALL_FIT.morePhotosMinScale * free.scale && plan.coverage >= covers)
+    if (
+      plan.scale * leeway >= WALL_FIT.morePhotosMinScale * free.scale &&
+      plan.coverage >= covers &&
+      retainsPhotoSize(plan, bySize, screen)
+    )
       return { plan, free, fewer };
   }
-  return { plan: best, free, fewer };
+  const fallback = retainsPhotoSize(best, bySize, screen)
+    ? best
+    : bySize.get(WALL_FIT.landscapeMinSlots)!;
+  return { plan: fallback, free, fewer };
 }
 
 /**

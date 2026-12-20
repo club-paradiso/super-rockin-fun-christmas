@@ -4,6 +4,8 @@ import {
   WALL_FIT,
   fitChoices,
   planWallFit,
+  retainsPhotoSize,
+  type WallFitPlan,
   slotEnvelope,
   themeCuts,
   wordmarkBox,
@@ -251,16 +253,20 @@ describe("planWallFit (D110)", () => {
           expect(plan.slotIndexes.length).toBe(Math.max(...fewer.map(([n]) => n)));
           continue;
         }
-        const within = (p: { scale: number; coverage: number }) =>
+        const within = (p: WallFitPlan) =>
           p.scale >= WALL_FIT.morePhotosMinScale * free.scale - 1e-9 &&
-          p.coverage >= Math.min(WALL_FIT.morePhotosMinCoverage, free.coverage) - 1e-9;
+          p.coverage >= Math.min(WALL_FIT.morePhotosMinCoverage, free.coverage) - 1e-9 &&
+          retainsPhotoSize(p, bySize, { width, height });
         // A required minimum can put every candidate outside the soft size/coverage limits.
         if (![...bySize.values()].some(within)) {
-          expect(plan.key).toBe(best.key);
+          expect(plan.key).toBe(
+            (retainsPhotoSize(best, bySize, { width, height }) ? best : bySize.get(4)!).key,
+          );
           continue;
         }
         expect(within(plan), `${theme.id} ${width}x${height}`).toBe(true);
-        expect(plan.slotIndexes.length).toBeGreaterThanOrEqual(free.slotIndexes.length);
+        if (retainsPhotoSize(free, bySize, { width, height }))
+          expect(plan.slotIndexes.length).toBeGreaterThanOrEqual(free.slotIndexes.length);
         // No larger count was within the limits.
         for (const [n, p] of bySize)
           if (n > plan.slotIndexes.length)
@@ -491,7 +497,7 @@ describe("planWallFit (D110)", () => {
       for (const [id, aspect] of closed) {
         const plan = planWallFit(getWallTheme(id), shape(aspect))!;
         expect(plan.coverage, `${id} ${aspect}`).toBeCloseTo(1, 3);
-        expect(plan.shrink, `${id} ${aspect}`).toBeLessThan(1);
+        // Larger full-size cuts can now cover some of these shapes without shrinking.
       }
       for (const theme of WALL_THEMES)
         for (const aspect of [2.4, 2.6, 2.8, 3.0])
@@ -500,6 +506,42 @@ describe("planWallFit (D110)", () => {
             3,
           );
     });
+  });
+
+  it("makes the actual on-screen strip larger on TV, the church LED and 32:9", () => {
+    // Measured on the four-place fix before the enlargement (pixels, rounded).
+    const before: Record<string, number[]> = {
+      "peace-wall": [327, 675, 600],
+      "snowy-chapel": [450, 636, 600],
+      "star-of-peace": [353, 570, 510],
+      bethlehem: [374, 522, 450],
+      "sunset-window": [402, 674, 540],
+      "pastel-coast": [402, 702, 540],
+      "festive-lights": [419, 616, 516],
+      "winter-sea": [483, 781, 654],
+      "waterfall-sanctuary": [393, 540, 600],
+    };
+    const screens = [
+      { width: 1920, height: 1080 },
+      { width: 3096, height: 1290 },
+      { width: 3840, height: 1080 },
+    ];
+    for (const theme of WALL_THEMES) {
+      for (const [i, screen] of screens.entries()) {
+        const plan = planWallFit(theme, screen)!;
+        expect(plan.slotIndexes.length, theme.id).toBeGreaterThanOrEqual(4);
+        expect(plan.theme.scene.strip.height * plan.scale, theme.id).toBeGreaterThan(
+          before[theme.id]![i]!,
+        );
+      }
+    }
+  });
+
+  it("keeps four large photos automatically but respects an explicit five-place request", () => {
+    const theme = getWallTheme("peace-wall");
+    const screen = { width: 1920, height: 1080 };
+    expect(planWallFit(theme, screen)!.slotIndexes).toHaveLength(4);
+    expect(planWallFit(theme, screen, { minSlots: 5 })!.slotIndexes).toHaveLength(5);
   });
 
   it("a portrait screen keeps its few large photos rather than a screen of bands", () => {

@@ -482,35 +482,35 @@ body {
   }
   15% {
     opacity: 1;
-    transform: translateY(2.2%) rotate(-9deg);
+    transform: translateY(2.2%) rotate(-5deg);
     animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
   }
   26% {
-    transform: translateY(-0.6%) rotate(6deg);
+    transform: translateY(-0.6%) rotate(3.3deg);
     animation-timing-function: ease-in-out;
   }
   37% {
-    transform: translateY(0.3%) rotate(-4deg);
+    transform: translateY(0.3%) rotate(-2.2deg);
     animation-timing-function: ease-in-out;
   }
   48% {
-    transform: translateY(0) rotate(2.7deg);
+    transform: translateY(0) rotate(1.5deg);
     animation-timing-function: ease-in-out;
   }
   59% {
-    transform: rotate(-1.8deg);
+    transform: rotate(-1deg);
     animation-timing-function: ease-in-out;
   }
   70% {
-    transform: rotate(1.2deg);
+    transform: rotate(0.7deg);
     animation-timing-function: ease-in-out;
   }
   81% {
-    transform: rotate(-0.7deg);
+    transform: rotate(-0.4deg);
     animation-timing-function: ease-in-out;
   }
   91% {
-    transform: rotate(0.3deg);
+    transform: rotate(0.2deg);
     animation-timing-function: ease-in-out;
   }
   100% {

@@ -781,7 +781,8 @@ export function WallApp({
                   slot.photoId && allowed.has(slot.photoId) ? images.get(slot.photoId) : null;
                 if (!place || !slot.photoId || !slot.phase || !url) return null;
                 if (phonePhotos.has(slot.photoId)) {
-                  const card = phoneCardBox(place);
+                  const card = phoneCardBox(place, theme.wideMax);
+                  const cardScale = card.width / PHONE_CARD.width;
                   return (
                     <figure
                       key={`${i}-${slot.photoId}`}
@@ -807,7 +808,7 @@ export function WallApp({
                           className="absolute inset-x-0 bottom-0 flex flex-col bg-(--wall-card)"
                           style={{
                             top: card.y - place.y,
-                            padding: `${PHONE_CARD.margin}px ${PHONE_CARD.margin}px 0`,
+                            padding: `${PHONE_CARD.margin * cardScale}px ${PHONE_CARD.margin * cardScale}px 0`,
                             boxShadow: wallPhotoShadow("box"),
                           }}
                         >
@@ -817,14 +818,17 @@ export function WallApp({
                             alt=""
                             data-testid="wall-photo-image"
                             className="w-full bg-(--wall-card-mat) object-contain"
-                            style={{ height: PHONE_CARD.photoHeight }}
+                            style={{ height: PHONE_CARD.photoHeight * cardScale }}
                           />
                           <p
                             className="flex flex-1 items-center justify-center text-(--wall-card-ink)"
                             role="img"
                             aria-label="STUDIO SHALOM"
                           >
-                            <span className="wall-logo-mark" style={{ width: 102, height: 24 }} />
+                            <span
+                              className="wall-logo-mark"
+                              style={{ width: 102 * cardScale, height: 24 * cardScale }}
+                            />
                           </p>
                         </div>
                       </div>
