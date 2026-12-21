@@ -57,6 +57,10 @@ export function UniquePeople({ range, saved, selected }: Props) {
   const scope = all
     ? "전체 기간"
     : kst(Date.parse(range.from)).slice(0, 10) + " ~ " + kst(Date.parse(range.to) - 1).slice(0, 10);
+  const done = counts ? counts.checked + counts.failed : 0;
+  let progressLabel = "분석 모델 준비 중";
+  if (done === counts?.total) progressLabel = "사진 간 중복 확인 중";
+  else if (done) progressLabel = "사진 분석 중";
   const pending = busy ? "집계 중" : finished ? "집계 불가" : "집계 전";
 
   useEffect(() => {
@@ -78,7 +82,7 @@ export function UniquePeople({ range, saved, selected }: Props) {
     if (worker.current) return;
     setStatus({ phase: "preparing" });
     try {
-      const w = new Worker("/people-scan/worker.js?census=2");
+      const w = new Worker("/people-scan/worker.js?census=3");
       worker.current = w;
       const update = (next: ScanUpdate) => {
         if (worker.current !== w) return;
@@ -175,13 +179,12 @@ export function UniquePeople({ range, saved, selected }: Props) {
             ) : (
               <>
                 <p>
-                  {counts.checked + counts.failed === 0 ? "분석 모델 준비 중" : "사진 분석 중"} ·{" "}
-                  {counts.checked + counts.failed} / {counts.total}장
+                  {progressLabel} · {done} / {counts.total}장
                 </p>
                 <progress
                   className="w-full accent-current"
                   max={Math.max(1, counts.total)}
-                  value={counts.checked + counts.failed}
+                  value={done}
                 />
                 <p className="admin-help">완료할 때까지 이 화면을 열어 두세요.</p>
               </>

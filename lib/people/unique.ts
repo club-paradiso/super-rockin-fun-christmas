@@ -22,97 +22,146 @@ export type ScanUpdate =
   | { phase: "running" | "complete"; census: Census }
   | { phase: "error"; reason: "access" | "load" | "scan" };
 
-const distance = (a: Float32Array, b: Float32Array) => {
+// A photo contributes one sample per participant, regardless of its number
+// of cuts. Neither samples nor associations leave this worker.
+type Group = { mean: Float32Array; samples: Float32Array[] };
+
+function distance(a: Float32Array, b: Float32Array, limit: number) {
   let sum = 0;
-  for (let i = 0; i < a.length; i++) sum += (a[i]! - b[i]!) ** 2;
+  const max = limit * limit;
+  for (let i = 0; i < a.length; i++) {
+    sum += (a[i]! - b[i]!) ** 2;
+    if (sum > max) return Infinity;
+  }
   return Math.sqrt(sum);
-};
+}
 
-/** Match against both a fixed anchor and the running mean to resist chains of weak matches.
- * One-to-one within a shot. Two people in the same shot can never swallow one another.
- */
+function compareFaces(a: Float32Array, b: Float32Array) {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return a[i]! - b[i]!;
+  }
+  return 0;
+}
+
+// Start with the strongest co-occurrence constraints. Break ties by
+// contents, never by photo UUID, download order or detector confidence.
+function compareSets(a: Float32Array[], b: Float32Array[]) {
+  if (a.length !== b.length) return b.length - a.length;
+  for (let i = 0; i < a.length; i++) {
+    const delta = compareFaces(a[i]!, b[i]!);
+    if (delta) return delta;
+  }
+  return 0;
+}
+
+function assign(groups: Group[], faces: Float32Array[], across: boolean) {
+  const { meanDistance, anchorDistance, soloDistance, separationRatio } = PEOPLE_CONFIG.matching;
+  const limit = across && faces.length === 1 ? soloDistance : meanDistance;
+  const candidates = faces.map(() => [] as { j: number; d: number }[]);
+  faces.forEach((face, i) => {
+    groups.forEach(({ mean, samples }, j) => {
+      const d = distance(mean, face, limit);
+      if (d > limit) return;
+      // A single intermediate observation cannot bridge two distant faces.
+      if (samples.every((s) => distance(s, face, anchorDistance) <= anchorDistance))
+        candidates[i]!.push({ j, d });
+    });
+  });
+  // Greedy nearest-first can create a phantom person when one face has two
+  // possible groups and another has only one. Allow reassignment along a
+  // path of valid matches only. No group is reused within the same shot.
+  for (const list of candidates) {
+    list.sort((a, b) => a.d - b.d);
+    const [first, second] = list;
+    if (across && first && second && first.d > separationRatio * second.d) {
+      // No clear best candidate. Do not force a match to increase coverage.
+      list.length = 0;
+    }
+  }
+  const owners = new Map<number, number>();
+  const place = (i: number, tried: Set<number>): boolean => {
+    for (const { j } of candidates[i]!) {
+      if (tried.has(j) || owners.has(j)) continue;
+      owners.set(j, i);
+      return true;
+    }
+    for (const { j } of candidates[i]!) {
+      if (tried.has(j)) continue;
+      tried.add(j);
+      if (place(owners.get(j)!, tried)) {
+        owners.set(j, i);
+        return true;
+      }
+    }
+    return false;
+  };
+  const order = candidates.map((list, i) => ({ i, distance: list[0]?.d ?? Infinity }));
+  for (const { i } of order.sort((a, b) => a.distance - b.distance)) place(i, new Set());
+  const matched = new Set(owners.values());
+  for (const [j, i] of owners) {
+    const { mean, samples } = groups[j]!;
+    const face = faces[i]!;
+    samples.push(face);
+    for (let k = 0; k < mean.length; k++) {
+      mean[k] = mean[k]! + (face[k]! - mean[k]!) / samples.length;
+    }
+  }
+  faces.forEach((face, i) => {
+    if (!matched.has(i)) groups.push({ mean: face.slice(), samples: [face] });
+  });
+}
+
+function representatives(sets: Float32Array[][], across = false) {
+  const groups: Group[] = [];
+  for (const faces of sets) faces.sort(compareFaces);
+  for (const faces of sets.sort(compareSets)) assign(groups, faces, across);
+  return groups.map((g) => g.mean);
+}
+
+function erase(sets: Float32Array[][]) {
+  for (const faces of sets) for (const face of faces) face.fill(0);
+  sets.length = 0;
+}
+
 export class UniqueCounter {
-  private readonly groups: { anchor: Float32Array; mean: Float32Array; n: number }[] = [];
-
-  private readonly inPhoto = new Set<number>();
+  private readonly shots: Float32Array[][] = [];
+  private readonly photos: Float32Array[][] = [];
   private visits = 0;
+
+  addShot(faces: readonly Float32Array[]) {
+    for (const face of faces) {
+      if (face.length !== 128 || !face.every(Number.isFinite) || !face.some(Boolean))
+        throw new Error("bad_descriptor");
+    }
+    if (faces.length) this.shots.push(faces.map((face) => face.slice()));
+  }
+
+  // No earlier photo can change how many people attended this capture.
+  finishPhoto() {
+    const people = representatives(this.shots);
+    erase(this.shots);
+    if (people.length) this.photos.push(people);
+    this.visits += people.length;
+    return people.length;
+  }
 
   get attendances() {
     return this.visits;
   }
 
-  /** Forget the current photo's membership while retaining the scan-wide comparison. */
-  finishPhoto() {
-    const people = this.inPhoto.size;
-    this.inPhoto.clear();
-    return people;
-  }
-
+  // Resolve the whole period once, after the scan. Every photo contributes
+  // at most one match per group, just as every cut did in the first pass.
   get count() {
-    return this.groups.length;
-  }
-
-  addShot(faces: readonly Float32Array[]) {
-    const candidates = faces.map(() => [] as { j: number; d: number }[]);
-    faces.forEach((face, i) => {
-      if (face.length !== 128 || !face.every(Number.isFinite) || !face.some(Boolean))
-        throw new Error("bad_descriptor");
-      this.groups.forEach(({ anchor, mean }, j) => {
-        const d = distance(mean, face);
-        if (
-          d <= PEOPLE_CONFIG.matching.meanDistance &&
-          distance(anchor, face) <= PEOPLE_CONFIG.matching.anchorDistance
-        )
-          candidates[i]!.push({ j, d });
-      });
-    });
-    // Greedy nearest-first can create a phantom person when one face has two
-    // possible groups and another has only one. Allow reassignment along a
-    // path of valid matches only. No group is reused within the same shot.
-    for (const list of candidates) list.sort((a, b) => a.d - b.d);
-    const owners = new Map<number, number>();
-    const place = (i: number, tried: Set<number>): boolean => {
-      for (const { j } of candidates[i]!) {
-        if (tried.has(j) || owners.has(j)) continue;
-        owners.set(j, i);
-        return true;
-      }
-      for (const { j } of candidates[i]!) {
-        if (tried.has(j)) continue;
-        tried.add(j);
-        if (place(owners.get(j)!, tried)) {
-          owners.set(j, i);
-          return true;
-        }
-      }
-      return false;
-    };
-    const order = candidates.map((list, i) => ({ i, distance: list[0]?.d ?? Infinity }));
-    for (const { i } of order.sort((a, b) => a.distance - b.distance)) place(i, new Set());
-    const matched = new Set(owners.values());
-    const before = this.inPhoto.size;
-    for (const [j, i] of owners) {
-      this.inPhoto.add(j);
-      const g = this.groups[j]!;
-      g.n++;
-      for (let k = 0; k < g.mean.length; k++)
-        g.mean[k] = g.mean[k]! + (faces[i]![k]! - g.mean[k]!) / g.n;
-    }
-    faces.forEach((face, i) => {
-      if (matched.has(i)) return;
-      this.inPhoto.add(this.groups.length);
-      this.groups.push({ anchor: face.slice(), mean: face.slice(), n: 1 });
-    });
-    this.visits += this.inPhoto.size - before;
+    const pending = representatives(this.shots);
+    const groups = representatives([...this.photos, pending], true);
+    const count = groups.length;
+    erase([pending, groups]);
+    return count;
   }
 
   clear() {
-    for (const { anchor, mean } of this.groups) {
-      anchor.fill(0);
-      mean.fill(0);
-    }
-    this.groups.length = 0;
-    this.inPhoto.clear();
+    erase(this.shots);
+    erase(this.photos);
     this.visits = 0;
   }
 }
