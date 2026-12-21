@@ -5,7 +5,7 @@
  * (tests/unit/analytics-dictionary.test.ts keeps them in step).
  */
 
-export const DICTIONARY_VERSION = "2026-12-20.2";
+export const DICTIONARY_VERSION = "2026-12-21.1";
 
 export type MetricSource = "photos" | "audit" | "events" | "threads" | "kiosks";
 
@@ -464,6 +464,35 @@ export const METRICS: readonly MetricDef[] = [
     missing: "사진이 있던 날이 3일 미만이면 「계산 불가」",
     limitations: "요일·날씨·행사 일정의 영향을 구분하지 않음.",
     test: "analytics-advanced: dayProfile",
+  }),
+  M({
+    id: "census_attendances",
+    name: "누적 인원(추정)",
+    description: "관리자가 집계할 때 완성 사진마다 모든 컷에 나온 사람을 중복 없이 세어 더한다.",
+    sources: ["photos"],
+    calculation: "각 완성 사진에 등장한 서로 다른 얼굴 그룹 수의 합",
+    unit: "count",
+    grain: "사진",
+    population: "집계 시작 기준 전체 또는 선택 기간의 부스·휴대폰 사진",
+    exclusions: "삭제·만료, 읽지 못한 컷, 검출하지 못한 얼굴",
+    missing: "촬영 0건이면 0명. 기록이 있지만 확인한 얼굴이 없으면 집계 불가.",
+    limitations: "가림이나 닮은 얼굴에 따라 오차가 있다. 다른 사진에 다시 등장하면 다시 센다.",
+    test: "people-census: same-scope capture census",
+  }),
+  M({
+    id: "census_unique",
+    name: "중복 제외 인원(추정)",
+    description: "관리자가 한 번에 집계한 사진 전체에서 같은 사람은 한 번만 센다.",
+    sources: ["photos"],
+    calculation: "한 집계에서 확인한 서로 다른 얼굴 그룹 수",
+    unit: "count",
+    grain: "집계 범위",
+    population: "누적 인원과 같은 집계에 포함한 부스·휴대폰 사진",
+    exclusions: "삭제·만료, 읽지 못한 컷, 검출하지 못한 얼굴",
+    missing: "촬영 0건이면 0명. 기록이 있지만 확인한 얼굴이 없으면 집계 불가.",
+    limitations:
+      "닮은 얼굴을 합치거나 같은 얼굴을 나눌 수 있다. 날짜별 고유 인원을 합산하지 않는다.",
+    test: "people-census: same-scope capture census",
   }),
   M({
     id: "people_total",

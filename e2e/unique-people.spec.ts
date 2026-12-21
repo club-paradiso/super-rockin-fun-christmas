@@ -51,6 +51,9 @@ test("the staff census keeps seven people across two copies of a group photo", a
   expect(calls).toEqual([]);
   await panel.getByRole("button").click();
   await expect(panel.getByTestId("unique-result")).toHaveText("7명", { timeout: 60_000 });
+  await expect(panel.getByTestId("census-records")).toHaveText("5건");
+  await expect(panel.getByTestId("census-attendances")).toHaveText("14명");
+  await expect(panel.getByTestId("census-summary")).toContainText("일부 집계");
   expect(calls).toEqual(["list", "list", "a", "b", "c"]);
   await expect(panel).toContainText("얼굴 검출 14회");
   await expect(panel).toContainText("삭제·만료 2장");
@@ -58,4 +61,5 @@ test("the staff census keeps seven people across two copies of a group photo", a
   await expect(panel.getByRole("button")).toBeEnabled();
   await panel.getByRole("radio", { name: "선택 기간" }).check();
   await expect(panel.getByTestId("unique-result")).toHaveCount(0);
+  await expect(panel.getByTestId("census-attendances")).toHaveText("—");
 });
