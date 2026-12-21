@@ -8,6 +8,7 @@ import type { AuditEvent, KioskRow, PhotoRow, StorageBackend } from "@/lib/stora
 import type { AnalyticsEvent } from "./events";
 import { analyticsEnabled, getAnalyticsStore, hashSession } from "./server";
 import type { Range } from "./time";
+import { photoRecords } from "./photo-records";
 import type { PhotoFact, ModerationFact, ThreadFact, Facts } from "./model";
 
 /**
@@ -17,33 +18,6 @@ import type { PhotoFact, ModerationFact, ThreadFact, Facts } from "./model";
  * marked `truncated` and the pages say 「일부만 집계」 rather than show a smaller number as whole.
  * A source that fails is marked `failed`: its figures are shown as unavailable, never as 0.
  */
-
-const PAGE = 1000;
-
-/** Photo rows created in [from, to), oldest first, paged on created_at (Supabase caps a page). */
-async function photosIn(backend: StorageBackend, range: Range, cap: number) {
-  const out: PhotoRow[] = [];
-  const seen = new Set<string>();
-  let since = range.from.toISOString();
-  for (;;) {
-    const page = await backend.photos.list({
-      since,
-      before: range.to.toISOString(),
-      oldestFirst: true,
-      limit: PAGE,
-    });
-    let added = 0;
-    for (const p of page) {
-      if (seen.has(p.id)) continue;
-      seen.add(p.id);
-      out.push(p);
-      added++;
-    }
-    if (out.length >= cap) return { rows: out.slice(0, cap), truncated: true };
-    if (page.length < PAGE || added === 0) return { rows: out, truncated: false };
-    since = page[page.length - 1]!.createdAt;
-  }
-}
 
 export function toPhotoFact(p: PhotoRow): PhotoFact {
   return {
@@ -149,7 +123,7 @@ export async function loadFacts(range: Range, now = new Date()): Promise<Facts> 
   const caps = ANALYTICS_CONFIG.maxRows;
   const store = getAnalyticsStore();
   const [photos, events, threads, kiosks, exposures, summary] = await Promise.all([
-    settle(() => photosIn(backend, range, caps.photos)),
+    settle(() => photoRecords(backend.photos, range, caps.photos)),
     settle(() => store.list(range.from.toISOString(), range.to.toISOString(), caps.events + 1)),
     settle(() => getInquiry().threadsForAnalytics(caps.threads)),
     settle(() => backend.kiosks.list()),

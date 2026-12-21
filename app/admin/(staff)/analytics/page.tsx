@@ -15,6 +15,7 @@ import { PRESETS, PRESET_LABEL, formatKst, kstDay } from "@/lib/analytics/time";
 import type { AnalyticsReport } from "@/lib/analytics/report";
 import { getPeopleCount, peopleCountEnabled, sweepPeopleCountSoon } from "@/lib/people/server";
 import { peopleStatus, type PeopleStatus } from "@/lib/people/status";
+import { getBackend } from "@/lib/storage/server";
 import { requireStaff } from "@/lib/staff-auth/page";
 import { STATUS_LABEL } from "@/components/admin/labels";
 import {
@@ -667,20 +668,37 @@ function Usage({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
 }
 
 /** 「촬영 인원」 (D150): what the server counted in the stored photos. */
-function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
+async function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
+  // A saved photo is unique per session. Ask for a count only, never scan
+  // all image data on page load. A failed source must not read as zero.
+  const saved =
+    ps.level === "off"
+      ? null
+      : await getBackend()
+          .photos.countCreatedBetween(new Date(0).toISOString(), new Date().toISOString())
+          .catch(() => null);
+  const selected =
+    r.sources.photos === "ok"
+      ? (r.overview.find((k) => k.id === "photos_stored")?.value ?? null)
+      : null;
   const p = r.people;
   const days = p.days.filter((d) => d.photos > 0);
   return (
     <Section
       title="촬영 인원(추정)"
       id="people"
-      note="중복을 뺀 인원과 사진별 연인원을 구분해 볼 수 있어요."
+      note="저장된 부스 사진과 휴대폰 업로드를 함께 집계해요."
     >
       <div data-testid="people">
         {ps.level !== "off" && (
-          <UniquePeople key={r.range.from + "|" + r.range.to} range={r.range} />
+          <UniquePeople
+            key={r.range.from + "|" + r.range.to}
+            range={r.range}
+            saved={saved}
+            selected={selected}
+          />
         )}
-        <h3 className="admin-h2">촬영 연인원</h3>
+        <h3 className="admin-h2">선택 기간 · 자동 분석 참고값</h3>
         <p className="admin-help mb-3">
           사진마다 얼굴이 가장 많이 나온 컷의 인원을 더해요. 같은 사람이 두 장에 나오면 두 번 세요.
         </p>

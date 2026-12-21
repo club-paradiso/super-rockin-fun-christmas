@@ -123,13 +123,27 @@ async function descriptor(image: ImageBitmap, points: number[]) {
 class AccessError extends Error {}
 async function request(range: ScanRange, page: { id: string } | { afterId: string }) {
   for (let i = 0; ; i++) {
-    const res = await fetch("/api/admin/analytics/unique", {
-      method: "POST",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...range, ...page }),
-    });
+    // A brief network fault in a long scan must not discard every earlier
+    // photo. Retries happen before any match state for this photo is changed.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30_000);
+    let res: Response;
+    try {
+      res = await fetch("/api/admin/analytics/unique", {
+        signal: controller.signal,
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...range, ...page }),
+      });
+    } catch (err) {
+      if (i >= 2) throw err;
+      await new Promise((r) => setTimeout(r, 1200 * (i + 1)));
+      continue;
+    } finally {
+      clearTimeout(timeout);
+    }
     if (res.status === 401 || res.status === 403) throw new AccessError();
     if (res.status === 429 && i < 2) {
       await new Promise((r) => setTimeout(r, 30000));
@@ -151,27 +165,38 @@ async function photo(
   stats: Census,
 ) {
   const res = await request(range, { id });
-  if (res.status === 404 || res.status === 422 || res.status >= 500) {
+  if (res.status === 404) {
+    // Deleted or expired between listing and reading. Still a capture.
+    stats.total--;
+    stats.unavailable++;
+    return;
+  }
+  if (res.status === 422 || res.status >= 500) {
     stats.failed++;
     return;
   }
   if (!res.ok) throw new Error("failed");
   const shots = (await res.formData()).getAll("shot");
   if (!shots.length) throw new Error("no_shots");
-  let missed = false,
-    found = 0;
+  let missed = false;
+
   for (const shot of shots) {
     if (typeof shot === "string") throw new Error("format");
     const vectors: Float32Array[] = [];
     let image: ImageBitmap | undefined;
     try {
       image = await createImageBitmap(shot);
-      for (const box of await detect(model, image))
-        vectors.push(await descriptor(image, box.points!));
+      for (const box of await detect(model, image)) {
+        try {
+          vectors.push(await descriptor(image, box.points!));
+        } catch {
+          // Keep readable people from this same shot. Mark the photo incomplete.
+          missed = true;
+        }
+      }
       counter.addShot(vectors);
       stats.shots++;
       stats.appearances += vectors.length;
-      found += vectors.length;
     } catch {
       missed = true;
     } finally {
@@ -179,8 +204,11 @@ async function photo(
       for (const v of vectors) v.fill(0);
     }
   }
-  if (missed) stats.failed++;
-  else {
+  const found = counter.finishPhoto();
+  if (missed) {
+    stats.failed++;
+    if (found > 0) stats.partial++;
+  } else {
     stats.checked++;
     if (!found) stats.empty++;
   }
@@ -188,7 +216,10 @@ async function photo(
 
 async function scan(range: ScanRange & { snapshot?: number }) {
   const stats: Census = {
+    snapshot: 0,
     total: 0,
+    attendances: 0,
+    partial: 0,
     unavailable: 0,
     checked: 0,
     failed: 0,
@@ -198,7 +229,7 @@ async function scan(range: ScanRange & { snapshot?: number }) {
     unique: 0,
   };
   const counter = new UniqueCounter();
-  const ids: string[] = [];
+  const ids = new Set<string>();
   let step: "load" | "scan" = "scan";
   try {
     let afterId = "";
@@ -210,14 +241,18 @@ async function scan(range: ScanRange & { snapshot?: number }) {
       if (range.snapshot !== undefined && range.snapshot !== page.snapshot)
         throw new Error("snapshot");
       range.snapshot = page.snapshot;
-      ids.push(...page.ids);
+      stats.snapshot = page.snapshot;
+      for (const id of page.ids) {
+        if (ids.has(id)) throw new Error("duplicate_record");
+        ids.add(id);
+      }
       stats.unavailable += page.unavailable;
       if (!page.next) break;
       if (page.next <= afterId) throw new Error("cursor");
       afterId = page.next;
     }
-    stats.total = ids.length;
-    if (ids.length) {
+    stats.total = ids.size;
+    if (ids.size) {
       send({ phase: "running", census: stats });
       step = "load";
       const model = await load();
@@ -225,6 +260,7 @@ async function scan(range: ScanRange & { snapshot?: number }) {
       for (const id of ids) {
         await photo(model, range, id, counter, stats);
         stats.unique = counter.count;
+        stats.attendances = counter.attendances;
         send({ phase: "running", census: stats });
       }
     }
