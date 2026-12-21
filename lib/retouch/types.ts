@@ -120,6 +120,10 @@ export interface FaceJob {
   rednessMargin: number;
   /** The lift fades out between these luma values. */
   liftRollOff: [number, number];
+  /** Additional lift limit on the brightest local channel. */
+  liftPeakRollOff: [number, number];
+  /** Full-resolution detail protection, scaled for this face's tone. */
+  detailRollOff: [number, number];
   /** The contour highlight fades out between these values of the brightest channel. */
   contourRollOff: [number, number];
   /** 트러블: the Cr excess of a spot over its surroundings at which it starts, and is full. */

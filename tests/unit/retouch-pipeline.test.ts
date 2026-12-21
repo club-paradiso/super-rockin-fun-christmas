@@ -213,6 +213,59 @@ describe("what the retouch does to a face (CPU engine)", () => {
     expect(bright.stats.lumaShift).toBeLessThan(2);
   });
 
+  it("limits the lift on warm highlights even when the overall luma is modest", async () => {
+    const level = { ...RETOUCH_LEVELS.glow, ...NOTHING, lift: RETOUCH_LEVELS.glow.lift };
+    const liftAtCheek = async (skin: [number, number, number]) => {
+      const { before, after } = await retouchOne(
+        "glow",
+        { skin, grain: 0, blotch: 0 },
+        meshFace(FACE),
+        level,
+      );
+      const p = (186 * 320 + 128) * 4;
+      return after.data[p]! - before.data[p]!;
+    };
+    expect(await liftAtCheek([205, 160, 135])).toBeGreaterThan(2);
+    expect(await liftAtCheek([249, 160, 120])).toBeLessThanOrEqual(1);
+  });
+
+  it("preserves a one-pixel dark strand across a cheek while treating nearby skin", async () => {
+    const big = { cx: 320, cy: 260, iod: 140 };
+    const before = drawSyntheticFaces(640, 640, [big], { grain: 0, blotch: 0 });
+    for (let y = 340; y < 390; y++) {
+      before.data.set([105, 77, 58, 255], (y * 640 + 254) * 4);
+    }
+    const { retoucher, errors, spy } = setup([meshFace(big)]);
+    const result = await retoucher.retouchPhoto(asImage(before), "glow", {
+      level: smoothingOnly("glow"),
+    });
+    spy.mockRestore();
+    expect(errors).toEqual([]);
+    const after = result.image.source as PixelCanvas;
+    const p = (362 * 640 + 254) * 4;
+    expect(after.data.slice(p, p + 3)).toEqual(before.data.slice(p, p + 3));
+    expect(after.data[p + 14 * 4]).toBeGreaterThan(before.data[p + 14 * 4]!);
+  });
+
+  it("lifts a cool under-eye shadow without tinting it with the warmer cheek", async () => {
+    const before = drawSyntheticFaces(320, 320, [FACE], { grain: 0, blotch: 0 });
+    // The surrounding cheek has the same blue value. Copying its colour would lift only R and G.
+    for (let y = 142; y <= 148; y++) {
+      for (let x = 114; x <= 136; x++) before.data.set([191, 143, 135, 255], (y * 320 + x) * 4);
+    }
+    const { retoucher, errors, spy } = setup([meshFace(FACE)]);
+    const { underEye } = RETOUCH_LEVELS.glow;
+    const result = await retoucher.retouchPhoto(asImage(before), "glow", {
+      level: { ...RETOUCH_LEVELS.glow, ...NOTHING, underEye },
+    });
+    spy.mockRestore();
+    expect(errors).toEqual([]);
+    const after = result.image.source as PixelCanvas;
+    const p = (145 * 320 + 125) * 4;
+    expect(after.data[p + 2]).toBeGreaterThan(before.data[p + 2]!);
+    expect(after.data[p]! / after.data[p + 2]!).toBeCloseTo(191 / 135, 2);
+  });
+
   it("keeps more of a strongly textured face (the texture guard: wrinkles, a noisy photo)", async () => {
     // The same fine pattern (lines about 3 % of the face apart), faint on one face, strong on
     // the other: the share of it that is taken out must be clearly smaller on the strong one.
@@ -984,6 +1037,7 @@ describe("failures never block the guest (lib/retouch/pipeline.ts)", () => {
     // Darker face: tighter edge stop and lower keep thresholds.
     expect(dark!.edgeInvSigma2).toBeGreaterThan(light!.edgeInvSigma2);
     expect(dark!.keepAbove[0]).toBeLessThan(light!.keepAbove[0]);
+    expect(dark!.detailRollOff[0]).toBeLessThan(light!.detailRollOff[0]);
     expect(dark!.textureGuard).toBeLessThan(light!.textureGuard);
     expect(light!.mask).toHaveLength(light!.lowWidth * light!.lowHeight * 4);
     expect(light!.view).toBe("result");

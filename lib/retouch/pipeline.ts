@@ -279,6 +279,11 @@ export class SkinRetoucher {
             this.config.filter.rednessSigmas * skin.sigmaCr,
           ),
           liftRollOff: [this.config.filter.liftRollOff[0], this.config.filter.liftRollOff[1]],
+          liftPeakRollOff: [...this.config.filter.liftPeakRollOff],
+          detailRollOff: [
+            this.config.filter.detailRollOff[0] * tone,
+            this.config.filter.detailRollOff[1] * tone,
+          ],
           contourRollOff: [
             this.config.contour.lightRollOff[0],
             this.config.contour.lightRollOff[1],

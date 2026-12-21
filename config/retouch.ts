@@ -273,6 +273,13 @@ export const RETOUCH_CONFIG = {
     rednessMinMargin: 0.012,
     /** Brightening fades out between these luma values. */
     liftRollOff: [0.6, 0.95] as const,
+    /** A warm light can saturate red before luma is high. Ease off lift on all channels together. */
+    liftPeakRollOff: [0.925, 0.98] as const,
+    /**
+     * A fine, high-contrast detail lost in the work image (hair, glasses, a bright reflection):
+     * reduce the skin correction as its luma departs from the local average. Scaled per face.
+     */
+    detailRollOff: [0.065, 0.17] as const,
   },
 
   /**
