@@ -50,6 +50,8 @@ export const PEOPLE_CONFIG = {
     everyMs: 20_000,
     /** Photos per sweep that rides on someone else's request. */
     batch: 4,
+    /** More room after an admin report than on a kiosk heartbeat. */
+    adminBatch: 16,
     /** Photos per tick of the hub's own timer. */
     hubBatch: 8,
     hubIntervalMs: 15_000,

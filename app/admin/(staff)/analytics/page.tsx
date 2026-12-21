@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { PeopleRefresh } from "@/components/admin/people-refresh";
+import { PEOPLE_CONFIG } from "@/config/people";
 import { UniquePeople } from "@/components/admin/unique-people";
 import { ANALYTICS_CONFIG } from "@/config/analytics";
 import { DICTIONARY_VERSION, METRICS } from "@/lib/analytics/dictionary";
@@ -78,7 +80,7 @@ function hrefWith(q: Query, view: View, extra: Record<string, string> = {}) {
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireStaff();
   // 「촬영 인원」 (D150): photos not counted yet get a push while staff look at the numbers.
-  sweepPeopleCountSoon();
+  sweepPeopleCountSoon(PEOPLE_CONFIG.sweep.adminBatch);
   const params = await searchParams;
   const viewParam = one(params, "view");
   const view: View = VIEWS.some(([v]) => v === viewParam) ? (viewParam as View) : "overview";
@@ -683,6 +685,9 @@ function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
           사진마다 얼굴이 가장 많이 나온 컷의 인원을 더해요. 같은 사람이 두 장에 나오면 두 번 세요.
         </p>
         <PeopleStatusCard status={ps} counted={p.countedPhotos} photos={p.photos} />
+        {(ps.level === "working" || ps.level === "stuck") && (
+          <PeopleRefresh counted={p.countedPhotos} />
+        )}
         {!p.known ? (
           <p className="admin-help">계측 기록을 읽지 못해 인원을 보여 줄 수 없어요.</p>
         ) : (

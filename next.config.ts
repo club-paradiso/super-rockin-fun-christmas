@@ -32,7 +32,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["onnxruntime-web"],
   outputFileTracingIncludes: {
     "/api/kiosk/heartbeat": PEOPLE_TRACE,
-    "/admin/analytics": PEOPLE_TRACE,
+    // The app entry includes the (staff) route group even though the public URL omits it.
+    "/admin/**/analytics": PEOPLE_TRACE,
   },
   async headers() {
     return [

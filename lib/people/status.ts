@@ -101,7 +101,7 @@ export function peopleStatus(i: PeopleStatusInput): PeopleStatus {
       headline: `분석 중 · ${i.pending}장 대기`,
       lines: [
         last,
-        "서버가 몇 장씩 차례로 분석해요. 이 페이지를 몇 분 뒤 새로고침하면 숫자가 줄어들어요.",
+        "이용 현황 화면을 열어 두면 서버가 대기 사진을 분석하고 진행 상황을 자동으로 갱신해요.",
         ...proc,
       ].filter((l): l is string => !!l),
     };
@@ -112,7 +112,7 @@ export function peopleStatus(i: PeopleStatusInput): PeopleStatus {
       last ?? "아직 분석된 사진이 없어요.",
       `가장 오래 기다린 사진: ${ago(i.oldestPendingAt!, i.now)} 촬영`,
       ...proc,
-      "부스가 켜져 있거나 이 페이지를 열 때만 분석이 돌아요. 새로고침 후 몇 분 뒤에도 그대로면 서버 로그에서 people_count를 찾아 주세요.",
+      "이용 현황 화면에서 대기 사진 분석을 다시 시도해요. 2분간 진행이 없으면 자동 갱신이 멈춰요. 서버 로그에서 people_count를 확인해 주세요.",
     ],
   };
 }

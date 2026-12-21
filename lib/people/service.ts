@@ -131,7 +131,6 @@ export class PeopleCountService {
     // The whole lookback (backfill, retries) now and then; in between only the last hours, so a
     // sweep that rides on every heartbeat does not read the whole photo table each time.
     const full = now - this.fullScanAt >= PEOPLE_CONFIG.sweep.refreshCountedMs;
-    if (full) this.fullScanAt = now;
     const since = new Date(
       full ? lookback : Math.max(lookback, now - PEOPLE_CONFIG.sweep.recentWindowMs),
     ).toISOString();
@@ -151,6 +150,9 @@ export class PeopleCountService {
       if (last >= before) break;
       before = last;
     }
+    // A full batch may leave older photos waiting. Keep draining those on the next
+    // request instead of switching to the three-hour window for ten minutes.
+    if (full && out.length < limit) this.fullScanAt = now;
     return out;
   }
 
@@ -173,6 +175,7 @@ export class PeopleCountService {
     } catch (err) {
       const code = err instanceof Error && /^model_/.test(err.message) ? err.message : "model_load";
       this.modelError = code;
+      this.fullScanAt = 0;
       this.deps.log("people_count_model_failed", { code }, "warn");
       return { counted, skipped };
     }
