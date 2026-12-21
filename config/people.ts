@@ -52,7 +52,10 @@ export const PEOPLE_CONFIG = {
     hours: [12, 22],
     utcOffsetHours: 9,
   },
-  /** One call of the cron or the button: batches of `batch` until `budgetMs` has passed. */
+  /**
+   * One call of the cron or the button: batches of `batch` while a photo's whole time limit
+   * (`sweep.photoTimeoutMs`) still fits in `budgetMs`, so the request ends well inside 60 s.
+   */
   run: {
     budgetMs: 35_000,
     batch: 4,

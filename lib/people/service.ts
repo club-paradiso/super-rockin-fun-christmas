@@ -104,9 +104,13 @@ export class PeopleCountService {
     };
   }
 
-  /** One run at a time per process; a second caller shares the run in progress. */
-  processDue(limit: number = PEOPLE_CONFIG.sweep.batch) {
-    this.running ??= this.run(limit).finally(() => (this.running = null));
+  /**
+   * One run at a time per process; a second caller shares the run in progress. With a
+   * `deadline` (ms since the epoch) a photo after the first starts only if its whole time limit
+   * fits before it, so a run never outlasts the request that asked for it.
+   */
+  processDue(limit: number = PEOPLE_CONFIG.sweep.batch, deadline?: number) {
+    this.running ??= this.run(limit, deadline).finally(() => (this.running = null));
     return this.running;
   }
 
@@ -155,7 +159,7 @@ export class PeopleCountService {
     this.deps.log("people_count_skipped", { photoId: photo.id, reason }, "warn");
   }
 
-  private async run(limit: number) {
+  private async run(limit: number, deadline?: number) {
     let counted = 0;
     let skipped = 0;
     this.lastRunAt = this.deps.now();
@@ -173,7 +177,13 @@ export class PeopleCountService {
       return { counted, skipped };
     }
     this.modelError = null;
-    for (const photo of due) {
+    for (const [i, photo] of due.entries()) {
+      if (
+        i > 0 &&
+        deadline !== undefined &&
+        this.deps.now() + PEOPLE_CONFIG.sweep.photoTimeoutMs > deadline
+      )
+        break;
       const r = await this.countOne(photo);
       if (r) counted++;
       else skipped++;

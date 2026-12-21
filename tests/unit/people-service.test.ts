@@ -181,6 +181,23 @@ describe("「촬영 인원」 background counting (D150)", () => {
     expect(stored.map((r) => [r.photo.id, r.people])).toEqual([["a", 2]]);
   });
 
+  it("with a deadline, starts a photo after the first only if its whole time limit fits", async () => {
+    const photos = ["a", "b", "c", "d"].map((id, i) => row(id, i + 1));
+    const faces = Object.fromEntries(photos.map((p) => [p.id, [1]]));
+    let now = NOW;
+    const { service, stored } = setup(photos, faces, {
+      now: () => now,
+      record: async (r) => {
+        stored.push(r);
+        now += 10_000; // each photo takes 10 s
+      },
+    });
+    // 35 s left: the first photo always starts; after it (25 s left) a second fits (20 s limit),
+    // after that (15 s left) none does.
+    expect(await service.processDue(4, NOW + 35_000)).toEqual({ counted: 2, skipped: 0 });
+    expect(await service.processDue(4)).toEqual({ counted: 2, skipped: 0 });
+  });
+
   it("logs codes and the photo id only: no count of faces, boxes or pixels", async () => {
     const { service, logs } = setup([row("a", 1)], {});
     await service.processDue(5);

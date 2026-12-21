@@ -73,23 +73,22 @@ export async function runPeopleCount(
   budgetMs: number = PEOPLE_CONFIG.run.budgetMs,
 ): Promise<PeopleRunResult> {
   const service = getPeopleCount();
-  const started = Date.now();
+  // No photo starts unless its whole time limit fits before this, so the request (maxDuration
+  // 60 s) ends in time to answer, and the cron in time to chain the next hop.
+  const deadline = Date.now() + budgetMs;
   let counted = 0;
   let skipped = 0;
   let more = false;
   for (;;) {
-    const r = await service.processDue(PEOPLE_CONFIG.run.batch);
-    counted += r.counted;
-    skipped += r.skipped;
-    // Nothing left, or the model could not load (another batch now would change nothing).
-    if (r.counted + r.skipped === 0) {
-      more = false;
-      break;
-    }
-    if (Date.now() - started >= budgetMs) {
+    if (Date.now() + PEOPLE_CONFIG.sweep.photoTimeoutMs > deadline) {
       more = true;
       break;
     }
+    const r = await service.processDue(PEOPLE_CONFIG.run.batch, deadline);
+    counted += r.counted;
+    skipped += r.skipped;
+    // Nothing left, or the model could not load (another batch now would change nothing).
+    if (r.counted + r.skipped === 0) break;
   }
   return { counted, skipped, modelError: service.processStatus().modelError, more };
 }
