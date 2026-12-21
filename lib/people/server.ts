@@ -46,6 +46,8 @@ export function getPeopleCount(): PeopleCountService {
         appBuild: getServerConfig().appBuild,
         meta: { people, shots, looked, model: PEOPLE_CONFIG.model.id },
       });
+      // Attribute the photo to its capture day, but measure progress at write time.
+      event.receivedAt = new Date().toISOString();
       await getAnalyticsStore().insert([event]);
     },
     now: () => Date.now(),

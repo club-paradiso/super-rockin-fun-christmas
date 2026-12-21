@@ -364,9 +364,12 @@ class SupabasePhotoRepository implements PhotoRepository {
     if (f.frameIdPrefix) q = q.like("frame_id", `${f.frameIdPrefix}%`);
     if (f.sessionShort) q = q.like("session_short", `${f.sessionShort.toLowerCase()}%`);
     if (f.aiStatuses) q = q.in("ai_status", f.aiStatuses);
-    const { data, error } = await q
-      .order("created_at", { ascending: !!f.oldestFirst })
-      .limit(f.limit);
+    if (f.afterId) q = q.gt("id", f.afterId);
+    const { data, error } = await (
+      f.afterId !== undefined
+        ? q.order("id", { ascending: true })
+        : q.order("created_at", { ascending: !!f.oldestFirst })
+    ).limit(f.limit);
     if (error) throw new SupabaseError("list photos", error);
     return (data as Row[]).map(toPhoto);
   }

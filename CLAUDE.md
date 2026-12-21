@@ -16,11 +16,13 @@ as it is. Change each rule in the same PR that changes the behaviour it describe
 - **No personal contact collection.** No phone, email, account, SNS login. A QR token is enough.
 - **Download and wall consent are independent.** Declining the wall must never affect the photo
   link. Consent UI gives both answers equal weight — no dark patterns.
-- **No face recognition, biometrics, or visitor tracking; counting faces is allowed** (D150,
+- **No visitor tracking, identification or retained biometrics** (D150,
   2026-12-20, a user decision: "얼굴 인원 인식 금지 규칙 폐지"). The server may count the faces in a
   stored photo for statistics (「촬영 인원」, `lib/people`, below), and that count is the only thing
-  about faces it keeps. Never tell one person from another, never keep a face's box, landmarks,
-  crop or features, never send a picture anywhere for it. Store only what the service needs.
+  about faces it keeps. The only cross-photo comparison is the requested on-demand duplicate
+  count (2026-12-21, docs/ANALYTICS.md). After staff confirm consent for the whole scope, a
+  dedicated browser worker may compare faces within one run. Never persist or transmit features,
+  produce per-person output, connect runs or send images to any outside service.
   Operational analytics is allowed only as PROJECT INSIGHT describes it (below): pseudonymous
   booth sessions, closed metadata lists, never a person.
 - **A person can always decide; the AI may only approve** (D95, a user decision that replaced
@@ -805,7 +807,7 @@ looks:measure`). `/looks` is the comparison
   Any change keeps `tests/unit/inquiry-*.test.ts` and `e2e/help.spec.ts` green, and a new store
   passes `tests/helpers/inquiry-contract.ts`.
 
-- **「촬영 인원」 counts, nothing more** (D150, 2026-12-20, a user decision: "서버에서 저장된 사진
+- **Automatic 「촬영 연인원」 counts** (D150, 2026-12-20, a user decision: "서버에서 저장된 사진
   분석", `lib/people`, `config/people.ts`). The server reads a stored photo the way the AI review
   does, checks its SHA-256 (D137), cuts it into its shots with `prepareStoredPhotoShots` and counts
   faces with YuNet (`models/people`, SHA-256 checked) through onnxruntime-web, on this server only.

@@ -108,7 +108,7 @@ export function peopleStatus(i: PeopleStatusInput): PeopleStatus {
     return {
       level: "working",
       headline: `분석 중 · ${i.pending}장 대기`,
-      lines: [last, "몇 분 뒤 새로고침하면 숫자가 줄어들어요.", ...proc].filter(
+      lines: [last, "이 화면은 1분마다 진행 상황을 다시 읽어요.", ...proc].filter(
         (l): l is string => !!l,
       ),
     };

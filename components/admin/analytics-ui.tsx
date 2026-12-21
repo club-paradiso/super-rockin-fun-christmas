@@ -548,7 +548,7 @@ export function PeopleStatusCard({
       ))}
       {href && (
         <a className="admin-help block underline" href={href}>
-          자세히 보기 (이용 · 촬영 인원)
+          중복 제외 인원 집계 · 자세히 보기
         </a>
       )}
       {/* 「지금 분석」: only where the full section is (no second button on the overview card). */}

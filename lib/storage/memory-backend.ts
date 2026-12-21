@@ -222,6 +222,7 @@ export class MemoryPhotoRepository implements PhotoRepository {
     return [...this.rows.values()]
       .filter(
         (r) =>
+          (!f.afterId || r.id > f.afterId) &&
           (!f.statuses || f.statuses.includes(r.moderationStatus)) &&
           (f.wallConsent === undefined || r.wallConsent === f.wallConsent) &&
           (!f.since || r.createdAt >= f.since) &&
@@ -233,7 +234,15 @@ export class MemoryPhotoRepository implements PhotoRepository {
           (!f.aiStatuses || f.aiStatuses.includes(r.ai?.status ?? "NONE")) &&
           (!f.sessionShort || r.sessionId.startsWith(f.sessionShort.toLowerCase())),
       )
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1) * (f.oldestFirst ? -1 : 1))
+      .sort((a, b) =>
+        f.afterId !== undefined
+          ? a.id < b.id
+            ? -1
+            : a.id > b.id
+              ? 1
+              : 0
+          : (a.createdAt < b.createdAt ? 1 : -1) * (f.oldestFirst ? -1 : 1),
+      )
       .slice(0, f.limit)
       .map((r) => ({ ...r }));
   }

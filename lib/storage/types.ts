@@ -173,6 +173,8 @@ export interface PhotoTransition {
 }
 
 export interface PhotoListFilter {
+  /** Stable UUID order for complete scans, including rows with identical timestamps. Empty starts the scan. */
+  afterId?: string;
   statuses?: ModerationStatus[];
   wallConsent?: boolean;
   since?: string;

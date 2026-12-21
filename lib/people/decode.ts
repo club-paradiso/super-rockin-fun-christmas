@@ -9,6 +9,8 @@
  */
 
 export interface FaceBox {
+  /** Optional eye and mouth positions used only for local alignment in the one-shot worker. */
+  points?: number[];
   score: number;
   x: number;
   y: number;
@@ -20,6 +22,7 @@ export interface HeadOutputs {
   cls: ArrayLike<number>;
   obj: ArrayLike<number>;
   bbox: ArrayLike<number>;
+  kps?: ArrayLike<number>;
 }
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -44,7 +47,15 @@ export function decodeYuNet(
         const w = Math.exp(head.bbox[i * 4 + 2]!) * stride;
         const h = Math.exp(head.bbox[i * 4 + 3]!) * stride;
         if (!Number.isFinite(cx + cy + w + h) || w <= 0 || h <= 0) continue;
-        out.push({ score, x: cx - w / 2, y: cy - h / 2, w, h });
+        const box: FaceBox = { score, x: cx - w / 2, y: cy - h / 2, w, h };
+        if (head.kps) {
+          const points = head.kps;
+          box.points = Array.from(
+            { length: 10 },
+            (_, j) => ((j % 2 ? r : c) + points[i * 10 + j]!) * stride,
+          );
+        }
+        out.push(box);
       }
     }
   }
@@ -73,19 +84,23 @@ export function nms(boxes: readonly FaceBox[], maxIou: number): FaceBox[] {
  * The faces of one shot, from boxes already mapped to the shot's own pixels (every scale
  * merged). A face counts when it is inside the shot (its centre) and not too small.
  */
-export function countFaces(
+export function shotFaces(
   boxes: readonly FaceBox[],
   shotWidth: number,
   shotHeight: number,
   opts: { nmsIou: number; minFaceShare: number; max: number },
-): number {
+): FaceBox[] {
   const minSide = Math.min(shotWidth, shotHeight) * opts.minFaceShare;
   const inside = boxes.filter((b) => {
     const cx = b.x + b.w / 2;
     const cy = b.y + b.h / 2;
     return cx >= 0 && cy >= 0 && cx < shotWidth && cy < shotHeight && b.w >= minSide;
   });
-  return Math.min(opts.max, nms(inside, opts.nmsIou).length);
+  return nms(inside, opts.nmsIou).slice(0, opts.max);
+}
+
+export function countFaces(...args: Parameters<typeof shotFaces>): number {
+  return shotFaces(...args).length;
 }
 
 /**

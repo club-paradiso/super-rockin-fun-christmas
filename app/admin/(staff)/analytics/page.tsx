@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { PeopleRefresh } from "@/components/admin/people-refresh";
+import { UniquePeople } from "@/components/admin/unique-people";
 import { ANALYTICS_CONFIG } from "@/config/analytics";
 import { DICTIONARY_VERSION, METRICS } from "@/lib/analytics/dictionary";
 import { DATASETS, parseQuery, runQuery, type DatasetId } from "@/lib/analytics/explorer";
@@ -669,16 +671,24 @@ function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
     <Section
       title="촬영 인원(추정)"
       id="people"
-      note="서버가 저장된 사진을 컷마다 보고 얼굴 수를 셌어요. 사진 한 장의 인원은 가장 많이 나온 컷 기준. 같은 사람이 두 번 찍으면 2명으로 세는 연인원이라 방문객 수가 아니에요."
+      note="중복을 뺀 인원과 사진별 연인원을 구분해 볼 수 있어요."
     >
       <div data-testid="people">
+        {ps.level !== "off" && (
+          <UniquePeople key={r.range.from + "|" + r.range.to} range={r.range} />
+        )}
+        <h3 className="admin-h2">촬영 연인원</h3>
+        <p className="admin-help mb-3">
+          사진마다 얼굴이 가장 많이 나온 컷의 인원을 더해요. 같은 사람이 두 장에 나오면 두 번 세요.
+        </p>
         <PeopleStatusCard status={ps} counted={p.countedPhotos} photos={p.photos} />
+        {ps.level === "working" && <PeopleRefresh counted={p.countedPhotos} />}
         {!p.known ? (
           <p className="admin-help">계측 기록을 읽지 못해 인원을 보여 줄 수 없어요.</p>
         ) : (
           <>
             <StatRow
-              label="찍힌 사람(합)"
+              label="사진별 인원 합계"
               value={p.total === null ? "계산 불가" : `${fmtCount(p.total)}명`}
               sub={`부스 ${p.booth === null ? NA : `${fmtCount(p.booth)}명`} · 휴대폰 ${
                 p.mobile === null ? NA : `${fmtCount(p.mobile)}명`
