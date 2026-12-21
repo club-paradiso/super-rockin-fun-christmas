@@ -99,7 +99,7 @@ export async function runPeopleCount(
  * there for the rest).
  */
 export function startPeopleCountWorker() {
-  if (g.__ftlPeopleWorker || !peopleCountEnabled()) return;
+  if (g.__ftlPeopleWorker || !peopleCountEnabled() || !PEOPLE_CONFIG.timerEnabled()) return;
   let done = lastSlot(Date.now());
   let busy = false;
   g.__ftlPeopleWorker = setInterval(() => {

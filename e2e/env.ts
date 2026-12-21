@@ -51,6 +51,9 @@ export const E2E_ENV: Record<string, string> = {
   // The skin-retouch lab page (e2e/retouch.spec.ts). Skin retouch itself stays off: the specs
   // that want it ask for it on the booth URL (?retouch=).
   RETOUCH_LAB: "1",
+  // Test only: the hub's 12:00 · 22:00 people-count timer stays off, so a run that crosses a slot
+  // (CI at 12:02 KST, 2026-12-21) cannot count photos under e2e/people-count.spec.ts.
+  PEOPLE_COUNT_TIMER: "off",
   // The camera engine check page (e2e/camera-engine.spec.ts). The engine itself stays off: the
   // specs that want it ask for it on the booth URL (?engine=) or through the staff setting.
   CAMERA_LAB: "1",

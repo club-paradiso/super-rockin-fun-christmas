@@ -81,4 +81,10 @@ export const PEOPLE_CONFIG = {
    * anything but "off" is on. `ANALYTICS=off` stops it too.
    */
   enabled: () => (process.env.PEOPLE_COUNT ?? "").trim().toLowerCase() !== "off",
+  /**
+   * Test only (e2e/env.ts): `PEOPLE_COUNT_TIMER=off` keeps the hub's 12:00 · 22:00 timer from
+   * starting, so a run of the suite that crosses a slot cannot count photos under a spec.
+   * 「지금 분석」 and the cron route still work.
+   */
+  timerEnabled: () => (process.env.PEOPLE_COUNT_TIMER ?? "").trim().toLowerCase() !== "off",
 } as const;
