@@ -1,12 +1,42 @@
 import { RETOUCH_CONFIG, type RetouchConfig } from "@/config/retouch";
 import { faceGeometry } from "./geometry";
-import type { DetectedFace, FacePlan, SkipReason } from "./types";
+import type { DetectedFace, FaceGeometry, FacePlan, SkipReason } from "./types";
 
 const smoothstep = (a: number, b: number, x: number) => {
   if (b <= a) return x >= b ? 1 : 0;
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+/**
+ * Use the same gain on both sides of the jaw. A cropped or crowded outline must not pull
+ * the other cheek in alone or move a neighbour. Include faces too small for skin work.
+ */
+function outlineStrength(
+  face: FaceGeometry,
+  faces: readonly FaceGeometry[],
+  width: number,
+  height: number,
+  { turnFade, clearance }: RetouchConfig["warp"],
+): number {
+  const a = face.box;
+  const right = a.x + a.width;
+  const bottom = a.y + a.height;
+  let gap = Math.min(a.x, a.y, width - right, height - bottom);
+  for (const other of faces) {
+    if (other === face) continue;
+    const b = other.box;
+    // A non-positive separation on both axes means the two face boxes overlap.
+    const separation = Math.max(
+      b.x - right,
+      a.x - b.x - b.width,
+      b.y - bottom,
+      a.y - b.y - b.height,
+    );
+    gap = Math.min(gap, separation);
+  }
+  return smoothstep(0, clearance, gap / face.width) * (1 - smoothstep(...turnFade, face.turn));
+}
 
 /**
  * Which faces of a photo are retouched, and at what size each is worked on. Pure.
@@ -77,6 +107,7 @@ export function planFaces(
       lowHeight: Math.ceil((y1 - y0) / k),
       steps,
       sizeStrength,
+      outlineStrength: outlineStrength(geometry, geometries, photoWidth, photoHeight, config.warp),
     });
   }
   return { plans, skipped };

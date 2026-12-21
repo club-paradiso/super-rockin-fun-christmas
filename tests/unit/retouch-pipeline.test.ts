@@ -7,6 +7,7 @@ import {
   type RetouchLevel,
 } from "@/config/retouch";
 import type { FaceFinder } from "@/lib/retouch/detector";
+import { MESH } from "@/lib/retouch/geometry";
 import { SkinRetoucher, type RetouchDeps } from "@/lib/retouch/pipeline";
 import { planFaces } from "@/lib/retouch/plan";
 import { compareRetouch } from "@/lib/retouch/stats";
@@ -604,6 +605,51 @@ describe("윤곽 다듬기: the cheek and jaw line comes in a little, and it is 
     return Number.NaN;
   };
   const JAW = cy + iod * 1.2;
+
+  it("automatically eases the outline on turns in either direction, independently of skin work", async () => {
+    const turn = (offset: number): DetectedFace => {
+      const landmarks = [...meshFace(FACE).landmarks!];
+      landmarks[MESH.noseTip] = { x: cx + offset * iod, y: cy + 0.6 * iod };
+      return { landmarks };
+    };
+    const movement = async (offset: number) => {
+      const { before, after } = await retouchOne("glow", flat, turn(offset), outlineOnly("glow"));
+      return edge(after, JAW, true) - edge(before, JAW, true);
+    };
+    const front = await movement(0);
+    const turned = await movement(0.22);
+    expect(turned).toBeGreaterThan(0);
+    expect(turned).toBeLessThan(front);
+    expect(await movement(-0.22)).toBeCloseTo(turned);
+    expect(await movement(0.45)).toBe(0);
+    const profile = await retouchOne("glow", {}, turn(0.45));
+    expect(profile.stats.affected).toBeGreaterThan(0);
+  });
+
+  it("distinguishes a tilted camera from a turned head on the six-point model", () => {
+    const points = keypointFace(FACE).keypoints!;
+    const rotated = points.map(({ x, y }) => ({ x: 320 - y, y: x }));
+    const gain = () => planFaces([{ keypoints: rotated }], 320, 320).plans[0]!.outlineStrength;
+    expect(gain()).toBe(1);
+    rotated[2]!.y += iod * 0.45;
+    expect(gain()).toBe(0);
+  });
+
+  it("leaves cropped and overlapping outlines in place and keeps a separate face independent", () => {
+    const at = (x: number) => meshFace({ ...FACE, cx: x });
+    const gains = (...xs: number[]) =>
+      planFaces(xs.map(at), 800, 320).plans.map((p) => p.outlineStrength);
+    expect(gains(60)).toEqual([0]);
+    expect(gains(85)[0]).toBeGreaterThan(0);
+    expect(gains(85)[0]).toBeLessThan(1);
+    expect(gains(160, 300, 600)).toEqual([0, 0, 1]);
+    expect(gains(160, 400)).toEqual([1, 1]);
+    // Even a face too small to retouch is a neighbour to protect.
+    const small = meshFace({ ...FACE, cx: 242, iod: 18 });
+    const group = planFaces([at(160), small], 800, 320);
+    expect(group.skipped).toEqual(["too-small"]);
+    expect(group.plans[0]!.outlineStrength).toBe(0);
+  });
 
   it("moves the jaw line in by the level's share of the face width, the same on both sides", async () => {
     for (const id of ["natural", "glow"] as const) {

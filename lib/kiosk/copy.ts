@@ -209,8 +209,8 @@ const ko = {
   // 피부 보정 (skin retouch on): on the photo-selection screen. Written by Claude (2026-11-24),
   // not yet the user's wording (D76). The level names are the user's (끄기 / 자연스럽게 / 뽀샤시).
   retouch: {
-    label: "피부 보정",
-    note: "얼굴 모양은 그대로 두고 피부만 살짝 다듬어요.",
+    label: "피부 보정 · 윤곽",
+    note: "얼굴에 맞춰 볼과 턱선을 살짝 다듬어요.",
     level: { off: "끄기", natural: "자연스럽게", glow: "뽀샤시" },
   },
   consent: {
@@ -481,8 +481,8 @@ const en: KioskCopy = {
     },
   },
   retouch: {
-    label: "Skin retouch",
-    note: "Faces keep their shape. Only the skin is evened a little.",
+    label: "Skin retouch & contour",
+    note: "Gently adjusts the cheeks and jawline for each face.",
     level: { off: "Off", natural: "Natural", glow: "Glow" },
   },
   consent: {
@@ -738,8 +738,8 @@ const zh: KioskCopy = {
     },
   },
   retouch: {
-    label: "皮肤修饰",
-    note: "不改变脸型，只让皮肤更均匀一点。",
+    label: "皮肤与轮廓修饰",
+    note: "根据每张脸的角度轻微调整脸颊和下颌线。",
     level: { off: "关闭", natural: "自然", glow: "柔光" },
   },
   consent: {

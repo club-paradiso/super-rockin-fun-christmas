@@ -54,6 +54,8 @@ export interface FaceGeometry {
   underEyes: Point[][];
   /** 윤곽 조명: the face's own axes, and where its highlights sit. */
   frame: FaceFrame;
+  /** Absolute nose offset along the eye axis, in eye distances. */
+  turn: number;
   highlights: LightSpot[];
   /** Cheek to cheek, in photo pixels. */
   width: number;
@@ -74,6 +76,8 @@ export interface FacePlan {
   steps: [number, number, number, number];
   /** 0–1: smaller faces get less (config `face.minWidthPx` … `fullWidthPx`). */
   sizeStrength: number;
+  /** Additional gain for the outline only. Skin work stays independent of pose and clearance. */
+  outlineStrength: number;
 }
 
 export type SkipReason = "too-small" | "over-limit" | "no-skin" | "outside";
