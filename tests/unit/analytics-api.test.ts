@@ -152,3 +152,60 @@ describe("analytics routes", () => {
     expect(ids).not.toContain("old");
   });
 });
+
+describe("on-demand unique people", () => {
+  const url = "/api/admin/analytics/unique";
+  const page = { all: true, afterId: "", permissionConfirmed: true };
+  it("requires staff, confirmation, a valid scope and enabled counting", async () => {
+    const { POST } = await import("@/app/api/admin/analytics/unique/route");
+    const call = async (body: unknown, cookie = staff) =>
+      (await POST(req(url, cookie, "POST", body), noParams)).status;
+    expect(await call(page, "")).toBe(401);
+    expect(await call({ ...page, permissionConfirmed: false })).toBe(403);
+    expect(await call({ ...page, afterId: "bad" })).toBe(400);
+    expect(
+      await call({
+        ...page,
+        all: false,
+        from: "2025-01-01T00:00:00.000Z",
+        to: "2026-01-01T00:00:00.000Z",
+      }),
+    ).toBe(400);
+    for (const key of ["PEOPLE_COUNT", "ANALYTICS"]) {
+      vi.stubEnv(key, "off");
+      try {
+        expect(await call(page)).toBe(403);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  });
+  it("lists only ids and coverage with a stable cutoff and rechecks the range on reads", async () => {
+    const { POST } = await import("@/app/api/admin/analytics/unique/route");
+    const call = (body: unknown) => POST(req(url, staff, "POST", body), noParams);
+    const res = await call(page);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const data = await res.json();
+    expect(data).toEqual({
+      ids: [photoId],
+      unavailable: 0,
+      next: photoId,
+      snapshot: expect.any(Number),
+    });
+    const end = await call({ ...page, afterId: data.next, snapshot: data.snapshot });
+    expect(await end.json()).toEqual({
+      ids: [],
+      unavailable: 0,
+      next: null,
+      snapshot: data.snapshot,
+    });
+    const earlier = {
+      from: "2000-01-01T00:00:00.000Z",
+      to: "2000-01-02T00:00:00.000Z",
+      permissionConfirmed: true,
+    };
+    expect((await (await call({ ...earlier, afterId: "" })).json()).ids).toEqual([]);
+    expect((await call({ ...earlier, id: photoId })).status).toBe(404);
+    expect((await call({ ...page, id: photoId, snapshot: 0 })).status).toBe(404);
+  });
+});

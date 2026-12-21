@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "npm run build:kiosk-legacy && npm run build:retouch-lab && npm run build:looks-sheet && npm run build:camera-lab && npm run build:backdrop-lab && next build",
+    "build": "node scripts/unique-people-build.mjs && npm run build:kiosk-legacy && npm run build:retouch-lab && npm run build:looks-sheet && npm run build:camera-lab && npm run build:backdrop-lab && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -35,7 +35,7 @@
     "build:backdrop-lab": "node scripts/backdrop-lab-build.mjs",
     "backdrop-lab:host": "node scripts/backdrop-lab-host.mjs",
     "test:backdrop-lab": "playwright test --config playwright.backdrop-lab.config.ts --trace off",
-    "predev": "npm run build:kiosk-legacy && npm run build:retouch-lab && npm run build:looks-sheet && npm run build:camera-lab && node scripts/backdrop-lab-build.mjs --dev"
+    "predev": "node scripts/unique-people-build.mjs && npm run build:kiosk-legacy && npm run build:retouch-lab && npm run build:looks-sheet && npm run build:camera-lab && node scripts/backdrop-lab-build.mjs --dev"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "^5.3.1",
@@ -56,6 +56,8 @@
     "@mediapipe/tasks-vision": "0.10.21",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
+    "@tensorflow/tfjs-backend-wasm": "4.22.0",
+    "@vladmandic/face-api": "1.7.15",
     "next": "^16.4.5",
     "onnxruntime-web": "1.31.1",
     "qrcode": "^1.5.4",
