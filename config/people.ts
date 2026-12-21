@@ -20,7 +20,14 @@ export const PEOPLE_CONFIG = {
     strides: [8, 16, 32] as const,
   },
   /** Euclidean limits for the temporary browser-side descriptor clusters. */
-  matching: { meanDistance: 0.49, anchorDistance: 0.55 },
+  matching: {
+    meanDistance: 0.49,
+    anchorDistance: 0.55,
+    // A solo portrait has no co-occurring faces to constrain the assignment.
+    soloDistance: 0.42,
+    // Keep an ambiguous cross-photo observation apart from both candidates.
+    separationRatio: 0.9,
+  },
   detection: {
     /** sqrt(class × objectness). Below this a box is not a face. Measured on the lab samples. */
     minScore: 0.8,

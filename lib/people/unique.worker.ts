@@ -259,11 +259,11 @@ async function scan(range: ScanRange & { snapshot?: number }) {
       step = "scan";
       for (const id of ids) {
         await photo(model, range, id, counter, stats);
-        stats.unique = counter.count;
         stats.attendances = counter.attendances;
         send({ phase: "running", census: stats });
       }
     }
+    stats.unique = counter.count;
     send({ phase: "complete", census: stats });
   } catch (err) {
     send({ phase: "error", reason: err instanceof AccessError ? "access" : step });

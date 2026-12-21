@@ -48,6 +48,71 @@ describe("on-demand headcount", () => {
     }
   });
 
+  it("keeps attendance independent of other photos with similar faces", () => {
+    const counter = new UniqueCounter();
+    counter.addShot([vector(0), vector(0.35)]);
+    expect(counter.finishPhoto()).toBe(2);
+    counter.addShot([vector(0.15)]);
+    counter.addShot([vector(0.22)]);
+    expect(counter.finishPhoto()).toBe(1);
+    expect(counter.attendances).toBe(3);
+    expect(counter.count).toBe(2);
+  });
+
+  it("does not force a solo portrait onto a weak or ambiguous previous match", () => {
+    for (const initial of [[0], [0, 0.6]]) {
+      const counter = new UniqueCounter();
+      counter.addShot(initial.map(vector));
+      counter.finishPhoto();
+      counter.addShot([vector(initial.length === 1 ? 0.46 : 0.3)]);
+      counter.finishPhoto();
+      expect(counter.count).toBe(initial.length + 1);
+    }
+  });
+
+  it("is invariant to the order of photos and cuts, including a bridging sample", () => {
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    for (const order of orders) {
+      for (const separate of [false, true]) {
+        for (const step of [0.26, 0.3]) {
+          const counter = new UniqueCounter();
+          for (const index of order) {
+            counter.addShot([vector(index * step)]);
+            if (separate) expect(counter.finishPhoto()).toBe(1);
+          }
+          const expected = step === 0.26 ? 1 : 2;
+          expect(counter.count).toBe(expected);
+          if (!separate) expect(counter.finishPhoto()).toBe(expected);
+          expect(counter.attendances).toBe(separate ? 3 : expected);
+          expect(counter.count).toBe(expected);
+          counter.clear();
+          expect(counter.count).toBe(0);
+        }
+      }
+    }
+  });
+
+  it("gives a repeated four-cut pose only one vote across photos", () => {
+    for (const copies of [1, 4]) {
+      const counter = new UniqueCounter();
+      for (let i = 0; i < copies; i++) counter.addShot([vector(0)]);
+      counter.finishPhoto();
+      counter.addShot([vector(0.27)]);
+      counter.finishPhoto();
+      counter.addShot([vector(0.54)]);
+      counter.finishPhoto();
+      expect(counter.count).toBe(1);
+      expect(counter.attendances).toBe(3);
+    }
+  });
+
   it("paginates every row once, including ties across full pages", async () => {
     const { photos } = createMemoryBackend();
     const createdAt = "2026-12-20T12:00:00.000Z";
