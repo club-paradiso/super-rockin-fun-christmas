@@ -155,13 +155,12 @@ describe("analytics routes", () => {
 
 describe("on-demand unique people", () => {
   const url = "/api/admin/analytics/unique";
-  const page = { all: true, afterId: "", permissionConfirmed: true };
-  it("requires staff, confirmation, a valid scope and enabled counting", async () => {
+  const page = { all: true, afterId: "" };
+  it("requires staff, a valid scope and enabled counting", async () => {
     const { POST } = await import("@/app/api/admin/analytics/unique/route");
     const call = async (body: unknown, cookie = staff) =>
       (await POST(req(url, cookie, "POST", body), noParams)).status;
     expect(await call(page, "")).toBe(401);
-    expect(await call({ ...page, permissionConfirmed: false })).toBe(403);
     expect(await call({ ...page, afterId: "bad" })).toBe(400);
     expect(
       await call({
@@ -202,7 +201,6 @@ describe("on-demand unique people", () => {
     const earlier = {
       from: "2000-01-01T00:00:00.000Z",
       to: "2000-01-02T00:00:00.000Z",
-      permissionConfirmed: true,
     };
     expect((await (await call({ ...earlier, afterId: "" })).json()).ids).toEqual([]);
     expect((await call({ ...earlier, id: photoId })).status).toBe(404);

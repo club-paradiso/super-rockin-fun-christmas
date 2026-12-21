@@ -25,7 +25,7 @@ const unavailable = (p: PhotoRow) =>
 export const POST = staffRoute("admin_unique_people", async (request) => {
   if (!peopleCountEnabled()) return jsonError(403, "disabled");
   const body = await readJson<Record<string, unknown>>(request);
-  if (body?.permissionConfirmed !== true) return jsonError(403, "confirmation_required");
+  if (!body) return jsonError(400, "invalid_body");
   const { afterId, id } = body;
   const now = Date.now();
   const all = body.all === true;

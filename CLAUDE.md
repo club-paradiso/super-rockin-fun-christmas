@@ -20,8 +20,7 @@ as it is. Change each rule in the same PR that changes the behaviour it describe
   2026-12-20, a user decision: "얼굴 인원 인식 금지 규칙 폐지"). The server may count the faces in a
   stored photo for statistics (「촬영 인원」, `lib/people`, below), and that count is the only thing
   about faces it keeps. The only cross-photo comparison is the requested on-demand duplicate
-  count (2026-12-21, docs/ANALYTICS.md). After staff confirm consent for the whole scope, a
-  dedicated browser worker may compare faces within one run. Never persist or transmit features,
+  count (2026-12-21, docs/ANALYTICS.md). A dedicated browser worker may compare faces within one run. Never persist or transmit features,
   produce per-person output, connect runs or send images to any outside service.
   Operational analytics is allowed only as PROJECT INSIGHT describes it (below): pseudonymous
   booth sessions, closed metadata lists, never a person.

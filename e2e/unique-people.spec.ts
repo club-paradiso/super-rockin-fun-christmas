@@ -11,12 +11,9 @@ test("the staff census keeps seven people across two copies of a group photo", a
     const body = request.postDataJSON();
     expect(request.method()).toBe("POST");
     expect(body.all).toBe(true);
-    expect(body.permissionConfirmed).toBe(true);
-    expect(
-      Object.keys(body).every((k) =>
-        ["all", "afterId", "snapshot", "id", "permissionConfirmed"].includes(k),
-      ),
-    ).toBe(true);
+    expect(Object.keys(body).every((k) => ["all", "afterId", "snapshot", "id"].includes(k))).toBe(
+      true,
+    );
     if (body.id === undefined) {
       calls.push("list");
       await route.fulfill({
@@ -48,19 +45,17 @@ test("the staff census keeps seven people across two copies of a group photo", a
   await expect(page).toHaveURL(/\/admin(\/|$)/);
   await page.goto("/admin/analytics?view=usage&range=today");
   const panel = page.getByTestId("unique-people");
-  await expect(panel.getByRole("button")).toBeDisabled();
-  await panel.getByRole("checkbox").check();
+  await expect(panel.getByRole("button")).toBeEnabled();
   await panel.getByRole("radio", { name: "보관 사진 전체" }).check();
-  await expect(panel.getByRole("button")).toBeDisabled();
+  await expect(panel.getByRole("button")).toBeEnabled();
   expect(calls).toEqual([]);
-  await panel.getByRole("checkbox").check();
   await panel.getByRole("button").click();
   await expect(panel.getByTestId("unique-result")).toHaveText("7명", { timeout: 60_000 });
   expect(calls).toEqual(["list", "list", "a", "b", "c"]);
   await expect(panel).toContainText("얼굴 검출 14회");
   await expect(panel).toContainText("삭제·만료 2장");
   await expect(panel).toContainText("분석 실패 1장");
-  await expect(panel.getByRole("button")).toBeDisabled();
+  await expect(panel.getByRole("button")).toBeEnabled();
   await panel.getByRole("radio", { name: "선택 기간" }).check();
   await expect(panel.getByTestId("unique-result")).toHaveCount(0);
 });

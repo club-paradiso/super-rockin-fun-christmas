@@ -12,7 +12,6 @@ const errors = {
 export function UniquePeople({ range }: { range: Exclude<ScanRange, { all: true }> }) {
   const worker = useRef<Worker | null>(null);
   const [all, setAll] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
   const [status, setStatus] = useState<ScanUpdate | { phase: "preparing" | "cancelled" } | null>(
     null,
   );
@@ -36,8 +35,7 @@ export function UniquePeople({ range }: { range: Exclude<ScanRange, { all: true 
   }, []);
 
   function run() {
-    if (!confirmed || worker.current) return;
-    setConfirmed(false);
+    if (worker.current) return;
     setStatus({ phase: "preparing" });
     try {
       const w = new Worker("/people-scan/worker.js");
@@ -82,7 +80,6 @@ export function UniquePeople({ range }: { range: Exclude<ScanRange, { all: true 
               checked={all === value}
               onChange={() => {
                 setAll(value);
-                setConfirmed(false);
                 setStatus(null);
               }}
             />
@@ -134,18 +131,6 @@ export function UniquePeople({ range }: { range: Exclude<ScanRange, { all: true 
           </>
         )}
       </div>
-      {!busy && (
-        <label className="flex items-start gap-2 text-sm leading-relaxed print:hidden">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-5 shrink-0"
-            checked={confirmed}
-            onChange={(e) => setConfirmed(e.target.checked)}
-          />
-          {all ? "보관 사진 전체" : "선택 기간의 모든 사진"}에 나온 분들이 중복 집계를 위한 얼굴
-          비교에 동의했음을 확인했어요.
-        </label>
-      )}
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         {busy ? (
           <button
@@ -160,12 +145,7 @@ export function UniquePeople({ range }: { range: Exclude<ScanRange, { all: true 
             집계 중단
           </button>
         ) : (
-          <button
-            type="button"
-            className="admin-btn admin-btn-primary"
-            disabled={!confirmed}
-            onClick={run}
-          >
+          <button type="button" className="admin-btn admin-btn-primary" onClick={run}>
             {finished ? "다시 집계하기" : "중복 제외 집계 시작"}
           </button>
         )}

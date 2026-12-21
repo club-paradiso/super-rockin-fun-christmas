@@ -128,7 +128,7 @@ async function request(range: ScanRange, page: { id: string } | { afterId: strin
       cache: "no-store",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...range, ...page, permissionConfirmed: true }),
+      body: JSON.stringify({ ...range, ...page }),
     });
     if (res.status === 401 || res.status === 403) throw new AccessError();
     if (res.status === 429 && i < 2) {
