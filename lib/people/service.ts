@@ -83,7 +83,6 @@ export class PeopleCountService {
   private countedAt = 0;
   private readonly skipped = new Map<string, { at: number; reason: SkipReason }>();
   private running: Promise<{ counted: number; skipped: number }> | null = null;
-  private fullScanAt = 0;
   private modelError: string | null = null;
   private lastRunAt: number | null = null;
 
@@ -105,9 +104,13 @@ export class PeopleCountService {
     };
   }
 
-  /** One run at a time per process; a second caller shares the run in progress. */
-  processDue(limit: number = PEOPLE_CONFIG.sweep.batch) {
-    this.running ??= this.run(limit).finally(() => (this.running = null));
+  /**
+   * One run at a time per process; a second caller shares the run in progress. With a
+   * `deadline` (ms since the epoch) a photo after the first starts only if its whole time limit
+   * fits before it, so a run never outlasts the request that asked for it.
+   */
+  processDue(limit: number = PEOPLE_CONFIG.sweep.batch, deadline?: number) {
+    this.running ??= this.run(limit, deadline).finally(() => (this.running = null));
     return this.running;
   }
 
@@ -128,12 +131,10 @@ export class PeopleCountService {
     const now = this.deps.now();
     const lookback = now - PEOPLE_CONFIG.sweep.lookbackDays * 86_400_000;
     const done = await this.countedIds(new Date(lookback).toISOString());
-    // The whole lookback (backfill, retries) now and then; in between only the last hours, so a
-    // sweep that rides on every heartbeat does not read the whole photo table each time.
-    const full = now - this.fullScanAt >= PEOPLE_CONFIG.sweep.refreshCountedMs;
-    const since = new Date(
-      full ? lookback : Math.max(lookback, now - PEOPLE_CONFIG.sweep.recentWindowMs),
-    ).toISOString();
+    // The whole lookback every time (2026-12-21): runs are scheduled or asked for, and each one
+    // drains everything waiting, old photos included (a recent-hours window here left a backlog
+    // older than that untouched between two full scans).
+    const since = new Date(lookback).toISOString();
     const out: PhotoRow[] = [];
     let before = new Date(now + 60_000).toISOString();
     for (let pages = 0; pages < 200 && out.length < limit; pages++) {
@@ -150,9 +151,6 @@ export class PeopleCountService {
       if (last >= before) break;
       before = last;
     }
-    // A full batch may leave older photos waiting. Keep draining those on the next
-    // request instead of switching to the three-hour window for ten minutes.
-    if (full && out.length < limit) this.fullScanAt = now;
     return out;
   }
 
@@ -161,7 +159,7 @@ export class PeopleCountService {
     this.deps.log("people_count_skipped", { photoId: photo.id, reason }, "warn");
   }
 
-  private async run(limit: number) {
+  private async run(limit: number, deadline?: number) {
     let counted = 0;
     let skipped = 0;
     this.lastRunAt = this.deps.now();
@@ -175,12 +173,17 @@ export class PeopleCountService {
     } catch (err) {
       const code = err instanceof Error && /^model_/.test(err.message) ? err.message : "model_load";
       this.modelError = code;
-      this.fullScanAt = 0;
       this.deps.log("people_count_model_failed", { code }, "warn");
       return { counted, skipped };
     }
     this.modelError = null;
-    for (const photo of due) {
+    for (const [i, photo] of due.entries()) {
+      if (
+        i > 0 &&
+        deadline !== undefined &&
+        this.deps.now() + PEOPLE_CONFIG.sweep.photoTimeoutMs > deadline
+      )
+        break;
       const r = await this.countOne(photo);
       if (r) counted++;
       else skipped++;

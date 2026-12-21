@@ -9,7 +9,7 @@ const required = [
   "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
 ];
 
-for (const entry of ["admin/(staff)/analytics/page", "api/kiosk/heartbeat/route"]) {
+for (const entry of ["api/cron/people-count/route", "api/admin/people-count/route"]) {
   const trace = resolve(".next/server/app", entry + ".js.nft.json");
   const { files } = JSON.parse(await readFile(trace, "utf8"));
   const included = new Set(files.map((file) => resolve(dirname(trace), file)));

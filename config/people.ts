@@ -50,23 +50,38 @@ export const PEOPLE_CONFIG = {
     maxPerShot: 30,
   },
   /**
-   * The work is done in the background, a few photos at a time, riding on requests that happen
-   * all the time (the booth heartbeat, the analytics page) and on the hub's own timer. Each
-   * photo is counted once: the result is a deterministic analytics event (`people:<photo id>`).
+   * When the count runs (2026-12-21, a user decision: "분석은 매일 12시랑 22시에. 그리고 내가 버튼
+   * 누르면 분석 가능하게"): at these hours, Korean time, and whenever staff press 「지금 분석」 on
+   * /admin/analytics. Nothing else starts it (no booth heartbeat, no page view). Cloud: two
+   * daily Vercel crons in `vercel.json` (03:00 and 13:00 UTC; Hobby starts each one somewhere in
+   * that hour). Hub: its own timer, from the clock. Korea has no daylight saving: +9 h always.
+   */
+  schedule: {
+    hours: [12, 22],
+    utcOffsetHours: 9,
+  },
+  /**
+   * One call of the cron or the button: batches of `batch` while a photo's whole time limit
+   * (`sweep.photoTimeoutMs`) still fits in `budgetMs`, so the request ends well inside 60 s.
+   */
+  run: {
+    budgetMs: 35_000,
+    batch: 4,
+    /** The cron calls itself again while photos are left, at most this many times a slot. */
+    maxHops: 150,
+  },
+  /**
+   * The work itself, a few photos at a time. Each photo is counted once: the result is a
+   * deterministic analytics event (`people:<photo id>`).
    */
   sweep: {
-    everyMs: 20_000,
-    /** Photos per sweep that rides on someone else's request. */
+    /** Photos per batch when no number is given. */
     batch: 4,
-    /** More room after an admin report than on a kiosk heartbeat. */
-    adminBatch: 16,
     /** Photos per tick of the hub's own timer. */
     hubBatch: 8,
     hubIntervalMs: 15_000,
     /** How far back a sweep looks for photos not counted yet (backfill of the whole event). */
     lookbackDays: 60,
-    /** Between two full scans (every `refreshCountedMs`) a sweep looks only this far back. */
-    recentWindowMs: 3 * 3_600_000,
     /** A photo that could not be counted (no image, unknown frame) is tried again after this. */
     retryAfterMs: 60 * 60_000,
     /** The counted-photo list is read again from the analytics store after this. */
@@ -79,4 +94,10 @@ export const PEOPLE_CONFIG = {
    * anything but "off" is on. `ANALYTICS=off` stops it too.
    */
   enabled: () => (process.env.PEOPLE_COUNT ?? "").trim().toLowerCase() !== "off",
+  /**
+   * Test only (e2e/env.ts): `PEOPLE_COUNT_TIMER=off` keeps the hub's 12:00 · 22:00 timer from
+   * starting, so a run of the suite that crosses a slot cannot count photos under a spec.
+   * 「지금 분석」 and the cron route still work.
+   */
+  timerEnabled: () => (process.env.PEOPLE_COUNT_TIMER ?? "").trim().toLowerCase() !== "off",
 } as const;

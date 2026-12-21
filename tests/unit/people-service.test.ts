@@ -181,6 +181,23 @@ describe("「촬영 인원」 background counting (D150)", () => {
     expect(stored.map((r) => [r.photo.id, r.people])).toEqual([["a", 2]]);
   });
 
+  it("with a deadline, starts a photo after the first only if its whole time limit fits", async () => {
+    const photos = ["a", "b", "c", "d"].map((id, i) => row(id, i + 1));
+    const faces = Object.fromEntries(photos.map((p) => [p.id, [1]]));
+    let now = NOW;
+    const { service, stored } = setup(photos, faces, {
+      now: () => now,
+      record: async (r) => {
+        stored.push(r);
+        now += 10_000; // each photo takes 10 s
+      },
+    });
+    // 35 s left: the first photo always starts; after it (25 s left) a second fits (20 s limit),
+    // after that (15 s left) none does.
+    expect(await service.processDue(4, NOW + 35_000)).toEqual({ counted: 2, skipped: 0 });
+    expect(await service.processDue(4)).toEqual({ counted: 2, skipped: 0 });
+  });
+
   it("logs codes and the photo id only: no count of faces, boxes or pixels", async () => {
     const { service, logs } = setup([row("a", 1)], {});
     await service.processDue(5);
@@ -218,16 +235,15 @@ describe("「촬영 인원」 background counting (D150)", () => {
     expect(service.processStatus().modelError).toBeNull();
   });
 
-  it("between full scans looks only at the last hours; the full scan picks up the rest", async () => {
+  it("every run looks at the whole lookback: an old photo is counted on the very next run", async () => {
+    // 2026-12-21: runs are scheduled (12:00, 22:00) or asked for, and each drains everything; a
+    // recent-hours window between full scans once left an old backlog untouched.
     const photos: PhotoRow[] = [];
     let now = NOW;
     const { service, stored } = setup(photos, { old: [2] }, { now: () => now });
-    await service.processDue(5); // full scan, nothing yet
+    await service.processDue(5);
     photos.push(row("old", 6 * 60)); // e.g. a photo that arrived late from a hub
     now += 60_000;
-    await service.processDue(5);
-    expect(stored).toEqual([]); // only the last 3 hours were looked at
-    now += 10 * 60_000;
     await service.processDue(5);
     expect(stored.map((r) => [r.photo.id, r.people])).toEqual([["old", 2]]);
   });

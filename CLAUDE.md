@@ -813,8 +813,12 @@ looks:measure`). `/looks` is the comparison
   A photo's number is its fullest shot. It is stored as one analytics event,
   `photo_people_counted` (`people:<photo id>`, at the photo's time; metadata people/shots/looked/
   model only), and read on /admin/analytics as 「촬영 인원(추정)」: appearances, never called
-  visitors, shown with how many photos were counted. Runs in the background (heartbeat,
-  /admin/analytics, the hub timer), never awaited by a guest's request, and never changes a
+  visitors, shown with how many photos were counted. Runs only at 12:00 and 22:00 KST
+  (2026-12-21, a user decision: "분석은 매일 12시랑 22시에", `PEOPLE_CONFIG.schedule`,
+  `lib/people/schedule.ts`: Vercel cron `/api/cron/people-count`, which chains itself until the
+  backlog is done, and the hub timer) and when staff press 「지금 분석」 on /admin/analytics
+  (`/api/admin/people-count`); never on a heartbeat or a page view, never awaited by a guest's
+  request, and never changes a
   photo, its consent, its review or the wall; nothing outside analytics may read the count. A
   photo that cannot be looked at is not counted, never a 0. `PEOPLE_COUNT=off` or `ANALYTICS=off`
   stops it. Logs carry the photo id and a reason code only. Keep `tests/unit/people-*.test.ts`

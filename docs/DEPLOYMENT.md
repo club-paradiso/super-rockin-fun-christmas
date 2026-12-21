@@ -57,7 +57,7 @@ Next.js server is the only thing that talks to Supabase.
 Preview deployments get a different URL per deploy. Set `PUBLIC_BASE_URL` (Preview scope) to
 the preview URL you are testing, or use a stable preview alias. Production refuses to start
 serving uploads with a missing, `http://` or private-network `PUBLIC_BASE_URL`. 3. Deploy. In the runtime logs, the first request shows `{"event":"config_ok",…}`, or
-`config_invalid` with the exact problem. 4. Retention: `vercel.json` schedules `GET /api/cron/retention` daily at 18:17 UTC (03:17 KST).
+`config_invalid` with the exact problem. 4. Retention: `vercel.json` schedules `GET /api/cron/retention` daily at 18:17 UTC (03:17 KST). It also schedules `/api/cron/people-count` at 03:00 and 13:00 UTC (12:00 and 22:00 KST, 촬영 인원 D150); on Hobby a cron starts somewhere within that hour, and the route calls itself again until no photo is left.
 Check Settings → Cron Jobs. To run it manually:
 
 ```bash
