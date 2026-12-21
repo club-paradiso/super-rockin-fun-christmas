@@ -70,6 +70,52 @@ describe("on-demand headcount", () => {
     }
   });
 
+  it("does not merge a weak match when the other people in the photo repeat", () => {
+    for (const reverse of [false, true]) {
+      const photos = [
+        [0, 1, 2],
+        [0.47, 1, 2],
+      ];
+      const counter = new UniqueCounter();
+      for (const photo of reverse ? photos.reverse() : photos) {
+        counter.addShot(photo.map(vector));
+        expect(counter.finishPhoto()).toBe(3);
+      }
+      expect(counter.attendances).toBe(6);
+      expect(counter.count).toBe(4);
+    }
+  });
+
+  it("keeps different people who alternate cuts in one strip separate", () => {
+    for (const others of [[], [1]]) {
+      const counter = new UniqueCounter();
+      for (const n of [0, 0.47, 0, 0.47]) counter.addShot([n, ...others].map(vector));
+      expect(counter.finishPhoto()).toBe(2 + others.length);
+      expect(counter.count).toBe(2 + others.length);
+    }
+  });
+
+  it("preserves an exact repeat when a different participant changes", () => {
+    for (const gap of [0.3, 0.47]) {
+      const counter = new UniqueCounter();
+      counter.addShot([vector(0), vector(gap)]);
+      counter.finishPhoto();
+      counter.addShot([vector(gap), vector(gap + 0.47)]);
+      counter.finishPhoto();
+      expect(counter.count).toBe(3);
+      expect(counter.attendances).toBe(4);
+    }
+  });
+
+  it("does not chain two weak links to replace one strong match", () => {
+    const counter = new UniqueCounter();
+    counter.addShot([vector(0), vector(0.56)]);
+    counter.finishPhoto();
+    counter.addShot([vector(0.47), vector(1.03)]);
+    counter.finishPhoto();
+    expect(counter.count).toBe(3);
+  });
+
   it("is invariant to the order of photos and cuts, including a bridging sample", () => {
     const orders = [
       [0, 1, 2],

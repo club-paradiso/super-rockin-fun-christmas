@@ -21,10 +21,11 @@ export const PEOPLE_CONFIG = {
   },
   /** Euclidean limits for the temporary browser-side descriptor clusters. */
   matching: {
-    meanDistance: 0.49,
+    // Require the same evidence for the closest match in every cut and photo.
+    primaryDistance: 0.42,
+    // Only for a second choice when another face needs the first group.
+    fallbackDistance: 0.49,
     anchorDistance: 0.55,
-    // A solo portrait has no co-occurring faces to constrain the assignment.
-    soloDistance: 0.42,
     // Keep an ambiguous cross-photo observation apart from both candidates.
     separationRatio: 0.9,
   },

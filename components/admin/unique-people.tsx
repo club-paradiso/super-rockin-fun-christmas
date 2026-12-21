@@ -82,7 +82,7 @@ export function UniquePeople({ range, saved, selected }: Props) {
     if (worker.current) return;
     setStatus({ phase: "preparing" });
     try {
-      const w = new Worker("/people-scan/worker.js?census=3");
+      const w = new Worker("/people-scan/worker.js?census=4");
       worker.current = w;
       const update = (next: ScanUpdate) => {
         if (worker.current !== w) return;
