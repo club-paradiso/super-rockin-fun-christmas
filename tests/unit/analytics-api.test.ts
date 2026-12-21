@@ -209,3 +209,35 @@ describe("on-demand unique people", () => {
     expect((await call({ ...page, id: photoId, snapshot: 0 })).status).toBe(404);
   });
 });
+
+it("attributes backfilled counts to capture day but timestamps progress at write time", async () => {
+  const { getBackend } = await import("@/lib/storage/server");
+  const { getPeopleCount } = await import("@/lib/people/server");
+  const { getAnalyticsStore } = await import("@/lib/analytics/server");
+  const { isLate } = await import("@/lib/analytics/events");
+  const { MOBILE_FRAME_ID } = await import("@/config/mobile");
+  const { readFile } = await import("node:fs/promises");
+  const { createHash } = await import("node:crypto");
+  const backend = getBackend();
+  const photo = await backend.photos.getById(photoId);
+  const data = await readFile("public/retouch/samples/glasses-man.jpg");
+  const image = vi.spyOn(backend.objects, "get").mockResolvedValue(data);
+  const start = Date.now();
+  const createdAt = new Date(start - 22 * 86400000).toISOString();
+  try {
+    const counted = await getPeopleCount().countOne({
+      ...photo!,
+      createdAt,
+      frameId: MOBILE_FRAME_ID,
+      contentSha256: createHash("sha256").update(data).digest("hex"),
+    });
+    expect(counted?.people).toBe(1);
+    const rows = await getAnalyticsStore().list(createdAt, new Date(start).toISOString(), 100);
+    const result = rows.find((e) => e.type === "photo_people_counted" && e.photoId === photoId)!;
+    expect(result.occurredAt).toBe(createdAt);
+    expect(Date.parse(result.receivedAt)).toBeGreaterThanOrEqual(start);
+    expect(isLate(result)).toBe(false);
+  } finally {
+    image.mockRestore();
+  }
+}, 30000);
