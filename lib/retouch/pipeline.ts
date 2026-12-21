@@ -240,7 +240,9 @@ export class SkinRetoucher {
       for (const plan of plans) {
         const { roi } = plan;
         const data = ctx.getImageData(roi.x, roi.y, roi.width, roi.height);
-        const moves = level.slim > 0 || level.size > 0;
+        const slim = level.slim * plan.outlineStrength;
+        const size = level.size * plan.outlineStrength;
+        const moves = slim > 0 || size > 0;
         const { mask, warp } = rasterFace(plan, this.config, moves);
         const skin = skinModel(data.data, plan, mask, this.config);
         if (!skin) {
@@ -250,10 +252,15 @@ export class SkinRetoucher {
         const tone = toneScale(skin, this.config);
         // A face worked on at its own size (k = 1) has no finer band underneath: its first band
         // IS the per-pixel grain, so it gets the level's `fine` share (0 for 자연스럽게).
-        const faceLevel: typeof level =
-          plan.k === 1
-            ? { ...level, bands: [level.fine, level.bands[1], level.bands[2], level.bands[3]] }
-            : level;
+        const faceLevel: typeof level = {
+          ...level,
+          slim,
+          size,
+          bands:
+            plan.k === 1
+              ? [level.fine, level.bands[1], level.bands[2], level.bands[3]]
+              : level.bands,
+        };
         const sigma = this.config.filter.edgeSigma * tone;
         const job: FaceJob = {
           width: roi.width,
@@ -279,6 +286,11 @@ export class SkinRetoucher {
             this.config.filter.rednessSigmas * skin.sigmaCr,
           ),
           liftRollOff: [this.config.filter.liftRollOff[0], this.config.filter.liftRollOff[1]],
+          liftPeakRollOff: [...this.config.filter.liftPeakRollOff],
+          detailRollOff: [
+            this.config.filter.detailRollOff[0] * tone,
+            this.config.filter.detailRollOff[1] * tone,
+          ],
           contourRollOff: [
             this.config.contour.lightRollOff[0],
             this.config.contour.lightRollOff[1],

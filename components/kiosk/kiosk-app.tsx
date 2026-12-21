@@ -32,13 +32,13 @@ import {
   type CameraProvider,
   type CapturedFrame,
 } from "@/lib/camera";
-import type { CanvasLike } from "@/lib/canvas";
 import { composeFrame, formatDateLabel, type ComposeImage } from "@/lib/compositor";
 import { formatStampLabel, type PhotoGrader } from "@/lib/compositor/compose";
 import { FrameKit } from "@/lib/kiosk/frame-kit";
 import { staticPickThumbs } from "@/lib/kiosk/pick-thumbs";
 import type { FrameDefinition } from "@/lib/compositor/types";
-import { LOOK_IDS, NO_LOOK } from "@/config/looks";
+import { LOOK_IDS, LOOK_STRENGTHS, NO_LOOK, type LookStrength } from "@/config/looks";
+import { PreviewSources } from "@/lib/looks/preview";
 import { applyTone } from "@/lib/compositor/tone";
 import {
   chosenLook,
@@ -216,54 +216,23 @@ const PREFETCH_QUIET_AFTER_TAP_MS = 900;
 const SCREEN_TAP_WINDOW_MS = 1500;
 
 /**
- * One shot in its frame's look, as a small JPEG data URL, or null when it could not be made (the
- * screen then shows the shot as taken). The grader's canvas is shared, so the picture is copied
- * out of it at once.
- */
-/** A shot as taken, small, for the "원본" chip of a frame without a tone. */
-function plainShotUrl(shot: CapturedFrame, edge: number): string | null {
-  return gradedShotUrl(shot, (photo) => photo as unknown as CanvasImageSource, 0, edge);
-}
-
-/** `edge`: the longest edge of the copy (the render budget's, lib/kiosk/legacy-ios.ts). */
-function gradedShotUrl(
-  shot: CapturedFrame,
-  grade: PhotoGrader,
-  index: number,
-  edge: number,
-): string | null {
-  try {
-    const scale = Math.min(1, edge / Math.max(shot.width, shot.height));
-    const width = Math.max(1, Math.round(shot.width * scale));
-    const height = Math.max(1, Math.round(shot.height * scale));
-    const small = document.createElement("canvas");
-    small.width = width;
-    small.height = height;
-    const ctx = small.getContext("2d");
-    if (!ctx) return null;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(shot.canvas as unknown as CanvasImageSource, 0, 0, width, height);
-    const graded = grade(small as unknown as CanvasLike, width, height, index);
-    if (!graded) return null;
-    ctx.drawImage(graded, 0, 0, width, height);
-    const url = small.toDataURL("image/jpeg", 0.85);
-    small.width = small.height = 0;
-    return url;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * The graded pictures of one shot, kept while the shot lives (the next guest's shots are new, so their
  * pictures go with the old ones). Keys: `shotKey` and `chipKey`. A failure is never kept.
  */
-type ShotPictures = WeakMap<CapturedFrame, Map<string, string>>;
+interface ShotPictures {
+  urls: WeakMap<CapturedFrame, Map<string, string>>;
+  sources: PreviewSources;
+}
 
 /** A shot in a look on the review and choice screens. `look` is chosenLook's id, or "own". */
-function shotKey(frameId: string, look: string, seed: number, index: number): string {
-  return `shot|${frameId}|${look}|${seed}|${index}`;
+function shotKey(
+  frameId: string,
+  look: string,
+  seed: number,
+  index: number,
+  strength: LookStrength = 100,
+): string {
+  return `shot|${frameId}|${look}|${seed}|${index}|${strength}`;
 }
 
 function chipKey(frameId: string, lookId: string, seed: number): string {
@@ -277,8 +246,8 @@ function keptShotPicture(
   key: string,
   make: () => string | null,
 ): string | null {
-  let pictures = store.get(shot);
-  if (!pictures) store.set(shot, (pictures = new Map()));
+  let pictures = store.urls.get(shot);
+  if (!pictures) store.urls.set(shot, (pictures = new Map()));
   const kept = pictures.get(key);
   if (kept) return kept;
   const url = make();
@@ -287,7 +256,7 @@ function keptShotPicture(
 }
 
 function hasShotPicture(store: ShotPictures, shot: CapturedFrame, key: string): boolean {
-  return store.get(shot)?.has(key) ?? false;
+  return store.urls.get(shot)?.has(key) ?? false;
 }
 
 /** One shot graded for the review and choice screens (index = the shot's own grain seed). */
@@ -300,17 +269,18 @@ function gradedShotFor(
   shot: CapturedFrame,
   index: number,
   edge: number,
+  strength: LookStrength = 100,
 ): string | null {
-  const override = chosenLook(frameId, lookId);
+  const override = chosenLook(frameId, lookId, strength);
   return keptShotPicture(
     store,
     shot,
-    shotKey(frameId, override?.lookId ?? "own", seed, index),
+    shotKey(frameId, override?.lookId ?? "own", seed, index, strength),
     () => {
       // The session's look, else the frame's own tone (흑백 stays 흑백 with 「원본」); with
       // neither there is nothing to draw and the screen shows the shot as taken.
-      const grade = previewGrader(looks, frameId, seed, lookId);
-      return grade ? gradedShotUrl(shot, grade, index, edge) : null;
+      const grade = looks.graderFor(frameId, seed, override) ?? frameToneGrader(frameId);
+      return grade ? store.sources.url(shot, grade, index, edge) : null;
     },
   );
 }
@@ -331,10 +301,10 @@ function lookChipFor(
   return keptShotPicture(store, shot, chipKey(frameId, lookId, seed), () => {
     if (lookId === NO_LOOK) {
       const tone = frameToneGrader(frameId);
-      return tone ? gradedShotUrl(shot, tone, 0, edge) : plainShotUrl(shot, edge);
+      return store.sources.url(shot, tone, 0, edge);
     }
     const grade = looks.graderFor(frameId, seed, chosenLook(frameId, lookId));
-    return grade ? gradedShotUrl(shot, grade, 0, edge) : null;
+    return grade ? store.sources.url(shot, grade, 0, edge) : null;
   });
 }
 
@@ -346,7 +316,7 @@ function keptLookChip(
   lookId: string,
   shot: CapturedFrame,
 ): string | null {
-  return store.get(shot)?.get(chipKey(frameId, lookId, seed)) ?? null;
+  return store.urls.get(shot)?.get(chipKey(frameId, lookId, seed)) ?? null;
 }
 
 /** Every look on one shot, for the colour row. Empty when any of them cannot be made. */
@@ -356,7 +326,7 @@ function keptLookChip(
  */
 /**
  * One canvas for every tone preview, like the looks' renderer: each picture is copied out of it
- * at once (gradedShotUrl). A new canvas per shot was never emptied, and a 2 GB tablet gets a
+ * at once (PreviewSources.url). A new canvas per shot was never emptied, and a 2 GB tablet gets a
  * canvas's memory back only when the browser gets round to it.
  */
 let toneCanvas: HTMLCanvasElement | null = null;
@@ -376,16 +346,6 @@ function frameToneGrader(frameId: string): PhotoGrader | undefined {
     ctx.putImageData(pixels, 0, 0);
     return canvas;
   };
-}
-
-/** The grader of the review and choice screens: the session's look, else the frame's tone. */
-function previewGrader(
-  looks: BoothLooks,
-  frameId: string,
-  seed: number,
-  lookId: string | null,
-): PhotoGrader | undefined {
-  return looks.graderFor(frameId, seed, chosenLook(frameId, lookId)) ?? frameToneGrader(frameId);
 }
 
 /**
@@ -980,7 +940,9 @@ export function KioskApp({
           if (frame === own.frame) return own;
           let url = backdropUrls.get(frame);
           if (!url) {
-            url = plainShotUrl(frame, renderBudget.gradedShotEdge) ?? own.url;
+            const preview = new PreviewSources();
+            url = preview.url(frame, undefined, 0, renderBudget.gradedShotEdge) ?? own.url;
+            preview.clear();
             backdropUrls.set(frame, url);
           }
           return { frame, url };
@@ -1153,7 +1115,14 @@ export function KioskApp({
   const lookSeed = seedFromText(state.sessionId);
   // Kept per shot (shotPictures), and drawn ahead in the background (below): a tap on another
   // colour usually finds its pictures ready.
-  const [shotPictures] = useState<ShotPictures>(() => new WeakMap());
+  const [shotPictures] = useState<ShotPictures>(() => ({
+    urls: new WeakMap(),
+    sources: new PreviewSources(),
+  }));
+  useEffect(() => {
+    if (!lookFrameId) return;
+    return () => shotPictures.sources.clear();
+  }, [shotPictures, lookFrameId, shownShots]);
   const { gradedShotEdge, lookChipEdge } = renderBudget;
   const gradedShots = useMemo(() => {
     const out: (string | null)[] = [];
@@ -1171,13 +1140,23 @@ export function KioskApp({
               shot.frame,
               index,
               gradedShotEdge,
+              state.lookStrength,
             )
           : null,
       );
     // Only a round that put a look on a photo is a measurement (원본 draws nothing).
     if (out.some((url) => url !== null)) drawn();
     return out;
-  }, [looks, lookFrameId, lookSeed, shownShots, state.lookId, shotPictures, gradedShotEdge]);
+  }, [
+    looks,
+    lookFrameId,
+    lookSeed,
+    shownShots,
+    state.lookId,
+    state.lookStrength,
+    shotPictures,
+    gradedShotEdge,
+  ]);
   // The colour row of the choice screen: the guest's first shot in 「원본」 and the eight looks.
   // All or nothing: a row with a look missing would offer a choice the booth cannot keep.
   // Only the page on show is drawn with the screen (four chips, not nine); the other pages are
@@ -1474,7 +1453,7 @@ export function KioskApp({
     const chosen = state.selectedShotIndices.map((index) => images[index]!);
     if (chosen.length !== frame.slots.length) return;
     const sessionForLooks = state.sessionId;
-    const lookForFinal = state.lookId;
+    const lookForFinal = chosenLook(frame.id, state.lookId, state.lookStrength);
     // A font or asset that failed to load must not block the guest: compose without it.
     // The LUTs are waited for only briefly: without them the frame keeps its own tone.
     // The frame's own art and fonts are asked for once more here: what is in hand costs nothing,
@@ -1511,7 +1490,7 @@ export function KioskApp({
             grade: looksRef.current?.graderFor(
               frame.id,
               seedFromText(sessionForLooks),
-              chosenLook(frame.id, lookForFinal),
+              lookForFinal,
             ),
           }) as HTMLCanvasElement;
           composed();
@@ -1560,6 +1539,7 @@ export function KioskApp({
     finalPhase,
     // Fixed once the photos are confirmed (lib/kiosk/machine.ts): never changes in this phase.
     state.lookId,
+    state.lookStrength,
     composeAttempt,
     legacyIOS15,
     state.frameId,
@@ -2396,7 +2376,6 @@ function Lines({ text }: { text: string }) {
 
 function Screen(p: ScreenProps) {
   const { state, dispatch } = p;
-  const total = state.shotCount;
   const aspect = KIOSK_CONFIG.captureAspect;
   const progress = progressStep(state.phase, sessionAsksConsent(state, p.wallSubmissionsOpen));
   const sessionCode = state.sessionId.slice(0, 8);
@@ -2844,6 +2823,8 @@ function Screen(p: ScreenProps) {
                       chips: p.lookChips,
                       chosen: sessionLookId(state.frameId, state.lookId),
                       onChoose: (lookId) => dispatch({ type: "SET_LOOK", lookId }),
+                      strength: state.lookStrength,
+                      onStrength: (strength) => dispatch({ type: "SET_LOOK_STRENGTH", strength }),
                       onPage: p.onLookPage,
                     }
                   : null
@@ -3365,6 +3346,8 @@ function DecorRow({
     chips: readonly LookChip[];
     chosen: string | null;
     onChoose: (lookId: string) => void;
+    strength: LookStrength;
+    onStrength: (strength: LookStrength) => void;
     onPage: (lookIds: readonly string[]) => void;
   } | null;
   backdrops: {
@@ -3397,6 +3380,7 @@ function DecorRow({
   if (looks && (tab === "look" || !backdrops))
     return (
       <ChipRow
+        key="look"
         ids={looks.chips.map((chip) => chip.id)}
         url={(id) => looks.chips.find((c) => c.id === id)?.url ?? null}
         name={(id) => t.select.looks[id] ?? id}
@@ -3407,12 +3391,31 @@ function DecorRow({
         label={t.select.lookTitle}
         chooseLabel={t.select.lookChoose}
         testId="look"
+        intensity={
+          looks.chosen && looks.chosen !== NO_LOOK ? (
+            <span className="look-strength" role="group" aria-label={t.select.lookStrength}>
+              <span className="look-strength-label">{t.select.lookStrength}</span>
+              {LOOK_STRENGTHS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  data-testid={`look-strength-${value}`}
+                  aria-pressed={value === looks.strength}
+                  onClick={() => looks.onStrength(value)}
+                >
+                  {value}%
+                </button>
+              ))}
+            </span>
+          ) : null
+        }
         t={t}
       />
     );
   if (!backdrops) return null;
   return (
     <ChipRow
+      key="backdrop"
       ids={BACKDROP_CHOICES}
       url={(id) => (id === NO_BACKDROP ? backdrops.noneUrl : (getBackdrop(id)?.chipUrl ?? null))}
       name={(id) => t.select.backdrops[id] ?? id}
@@ -3445,6 +3448,7 @@ function ChipRow({
   chooseLabel,
   testId,
   note = null,
+  intensity,
   t,
 }: {
   ids: readonly string[];
@@ -3460,6 +3464,7 @@ function ChipRow({
   testId: "look" | "backdrop";
   /** A short line beside the page number (the backdrop being put in). */
   note?: string | null;
+  intensity?: React.ReactNode;
   t: KioskCopy;
 }) {
   const pages = lookPages(ids);
@@ -3467,7 +3472,10 @@ function ChipRow({
   const shown = pages[Math.min(page, pages.length - 1)] ?? [];
   const last = page >= pages.length - 1;
   return (
-    <div className="look-row" data-testid={`${testId}-row`}>
+    <div
+      className={testId === "look" ? "look-row colour-row" : "look-row"}
+      data-testid={`${testId}-row`}
+    >
       <div className="look-head">
         <p className="look-title">
           {title}
@@ -3475,6 +3483,12 @@ function ChipRow({
             {/* Numbers only: the same in every language, like the step count. */}
             {page + 1} / {pages.length}
           </span>
+          {testId === "look" && chosen && (
+            <span className="look-current" aria-live="polite">
+              {name(chosen)}
+            </span>
+          )}
+          {intensity}
           {note && (
             <span className="look-page" role="status" data-testid={`${testId}-note`}>
               {note}

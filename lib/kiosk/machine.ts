@@ -12,7 +12,7 @@ import {
   type OptionValue,
 } from "@/config/frames/v2";
 import { getHandFont, pickHandFont } from "@/config/hand-fonts";
-import { LOOK_IDS, NO_LOOK } from "@/config/looks";
+import { LOOK_IDS, LOOK_STRENGTHS, NO_LOOK, type LookStrength } from "@/config/looks";
 import { frameToneIsFixed } from "@/lib/looks/config";
 import { isBackdropChoice, NO_BACKDROP } from "@/lib/backdrop/config";
 import { parseRetouchLevel, type RetouchLevelId } from "@/config/retouch";
@@ -131,6 +131,7 @@ export interface KioskState<Shot> {
    * no rule of shooting, choosing, consent or upload.
    */
   lookId: string | null;
+  lookStrength: LookStrength;
   /**
    * 「배경 설정」: the backdrop the guest chose on the photo choice screen (config/backdrops.json),
    * or null: none, the photo as taken. Offered only while staff have the switch on
@@ -188,6 +189,7 @@ export type KioskAction<Shot> =
   | { type: "TOGGLE_SHOT_SELECTION"; index: number }
   /** Another colour look for this session's photos; only while choosing the photos. */
   | { type: "SET_LOOK"; lookId: string }
+  | { type: "SET_LOOK_STRENGTH"; strength: LookStrength }
   | { type: "SET_BACKDROP"; backdropId: string }
   /** The photos are chosen. askConsent is false while staff pause wall submissions. */
   | { type: "CONFIRM_SELECTION"; askConsent: boolean }
@@ -259,6 +261,7 @@ export function createInitialState<Shot>(init: KioskInit): KioskState<Shot> {
     lastHandFont: getHandFont(init.lastHandFont)?.id ?? null,
     selectedShotIndices: [],
     lookId: null,
+    lookStrength: 100,
     backdropId: null,
     cameraError: null,
     captureFailures: 0,
@@ -510,8 +513,18 @@ export function kioskReducer<Shot>(
       // A black-and-white or sepia frame offers no colour choice (frameToneIsFixed).
       return state.phase === "select" &&
         !frameToneIsFixed(state.frameId) &&
-        (action.lookId === NO_LOOK || LOOK_IDS.includes(action.lookId))
-        ? { ...state, lookId: action.lookId }
+        (action.lookId === NO_LOOK || LOOK_IDS.includes(action.lookId)) &&
+        action.lookId !== state.lookId
+        ? { ...state, lookId: action.lookId, lookStrength: 100 }
+        : state;
+
+    case "SET_LOOK_STRENGTH":
+      return state.phase === "select" &&
+        !frameToneIsFixed(state.frameId) &&
+        state.lookId !== null &&
+        LOOK_IDS.includes(state.lookId) &&
+        LOOK_STRENGTHS.includes(action.strength)
+        ? { ...state, lookStrength: action.strength }
         : state;
 
     case "SET_BACKDROP":

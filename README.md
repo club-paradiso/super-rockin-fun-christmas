@@ -159,7 +159,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request, with no
 ## 피부 보정 (skin retouch)
 
 고른 사진의 얼굴 피부를 합성 직전에 한 번 다듬는다: 촬영 완료 → **피부 보정** → 색감 룩(합성기의 `grade`, 위 Looks) → 틀 합성
-(`lib/kiosk/photo-stages.ts`). 얼굴 형태는 건드리지 않는다. 전부 기기 안에서 계산하고, 얼굴 좌표·마스크는 서버로
+(`lib/kiosk/photo-stages.ts`). 얼굴 크기와 각도에 맞춰 볼과 턱선을 자동으로 살짝 다듬는다. 얼굴이 겹치거나 화면 가장자리에서 잘리면 윤곽 이동을 생략한다. ‘끄기’를 고르면 피부와 윤곽 모두 원본을 유지한다. 전부 기기 안에서 계산하고, 얼굴 좌표·마스크는 서버로
 가지 않고 저장되지도 않는다. 조사와 근거는 `docs/research/skin-retouch-market-research.md`,
 `docs/research/skin-retouch-audit.md`.
 

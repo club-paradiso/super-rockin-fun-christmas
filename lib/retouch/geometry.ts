@@ -154,6 +154,12 @@ function finite(points: readonly Point[]): boolean {
   return points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
 }
 
+/** Project onto the eye axis so tilting the photo does not count as turning the head. */
+function noseOffset({ centre, across }: FaceFrame, nose: Point, iod: number): number {
+  const offset = (nose.x - centre.x) * across.x + (nose.y - centre.y) * across.y;
+  return Number.isFinite(offset) ? Math.abs(offset) / iod : Infinity;
+}
+
 function fromMesh(lm: readonly Point[], config: RetouchConfig): FaceGeometry | null {
   const pick = (indices: readonly number[]) => indices.map((i) => lm[i]!);
   const outline = pick(MESH.outline);
@@ -198,6 +204,7 @@ function fromMesh(lm: readonly Point[], config: RetouchConfig): FaceGeometry | n
     features,
     underEyes: [underEye(rCenter, rWidth, across, down), underEye(lCenter, lWidth, across, down)],
     frame,
+    turn: noseOffset(frame, lm[MESH.noseTip]!, iod),
     highlights: lightSpots(
       frame,
       iod,
@@ -254,6 +261,7 @@ function fromKeypoints(kp: readonly Point[], config: RetouchConfig): FaceGeometr
     features,
     underEyes: [underEye(rEye, eyeWidth, across, down), underEye(lEye, eyeWidth, across, down)],
     frame,
+    turn: noseOffset(frame, nose, iod),
     highlights: lightSpots(
       frame,
       iod,

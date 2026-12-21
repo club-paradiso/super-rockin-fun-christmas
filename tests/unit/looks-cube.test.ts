@@ -59,6 +59,15 @@ describe(".cube writing and reading", () => {
       expect(Math.abs(back.data[i]! - lut.data[i]!)).toBeLessThanOrEqual(0.00005001);
   });
 
+  it("decodes fixed-width rows exactly like the general parser and still validates every row", () => {
+    const source = serializeCube(buildLut(LOOKS[2]!.grade, 9, "Lamp"));
+    expect(parseCube(source)).toEqual(parseCube(source.replaceAll("\n", "\r\n")));
+    const bad = source.slice(0, -2) + "x\n";
+    expect(() => parseCube(bad)).toThrow(/Not a number/);
+    const brokenRow = source.slice(0, -8) + "\n" + source.slice(-7);
+    expect(() => parseCube(brokenRow)).toThrow(/three numbers/);
+  });
+
   it("accepts comments, blank lines, CRLF and lower-case keywords", () => {
     const text = "# hi\r\n\r\nlut_3d_size 2\r\n" + "0 0 0\r\n".repeat(8);
     expect(parseCube(text).size).toBe(2);

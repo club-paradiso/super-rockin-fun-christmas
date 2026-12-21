@@ -59,6 +59,39 @@ export function serializeCube(lut: Lut3D, comments: readonly string[] = []): str
 }
 
 /**
+ * The shipped tables have exactly "0.1234 0.1234 0.1234\n" per row. Decode directly into the
+ * final buffer instead of allocating 35,937 arrays and parsing three strings per row. Any other
+ * layout (including CRLF or an invalid digit) goes through the general parser with its diagnostics.
+ */
+function readFixedRows(text: string, start: number, size: number): Float32Array | null {
+  if (size < 2 || size > 65 || text.length - start !== size ** 3 * 21) return null;
+  const data = new Float32Array(size ** 3 * 3);
+  for (let i = 0, p = start; i < data.length; i++, p += 7) {
+    const whole = text.charCodeAt(p) - 48;
+    const a = text.charCodeAt(p + 2) - 48;
+    const b = text.charCodeAt(p + 3) - 48;
+    const c = text.charCodeAt(p + 4) - 48;
+    const d = text.charCodeAt(p + 5) - 48;
+    if (
+      (whole !== 0 && whole !== 1) ||
+      text.charCodeAt(p + 1) !== 46 ||
+      a < 0 ||
+      a > 9 ||
+      b < 0 ||
+      b > 9 ||
+      c < 0 ||
+      c > 9 ||
+      d < 0 ||
+      d > 9 ||
+      text.charCodeAt(p + 6) !== (i % 3 === 2 ? 10 : 32)
+    )
+      return null;
+    data[i] = (whole * 10000 + a * 1000 + b * 100 + c * 10 + d) / 10000;
+  }
+  return data;
+}
+
+/**
  * Reads `.cube` text. Strict on purpose: a LUT with a missing row, a 1D table or another domain
  * is refused with a reason rather than shown wrong.
  */
@@ -66,8 +99,11 @@ export function parseCube(text: string): Lut3D {
   let size = 0;
   let title: string | undefined;
   const values: number[] = [];
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+  for (let start = 0; start < text.length;) {
+    const end = text.indexOf("\n", start);
+    const line = text.slice(start, end < 0 ? text.length : end).trim();
+    const offset = start;
+    start = end < 0 ? text.length : end + 1;
     if (!line || line.startsWith("#")) continue;
     if (/^TITLE\b/i.test(line)) {
       title = line.replace(/^TITLE\s*/i, "").replaceAll('"', "");
@@ -87,6 +123,10 @@ export function parseCube(text: string): Lut3D {
       continue;
     }
     if (/^[A-Za-z_]/.test(line)) throw new CubeError(`Unknown keyword: ${line.split(/\s+/)[0]}`);
+    if (values.length === 0) {
+      const data = readFixedRows(text, offset, size);
+      if (data) return { size, data, title };
+    }
     const parts = line.split(/\s+/);
     if (parts.length !== 3) throw new CubeError(`Expected three numbers, got: ${line}`);
     for (const p of parts) {

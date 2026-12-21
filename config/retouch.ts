@@ -14,9 +14,9 @@
  *
  * 윤곽 다듬기 (2026-11-28, a user decision that lifted "never reshape a face": "얼굴 갸름하게, 크기
  * 조정 이런 부분도 규칙을 풀어서 추가해줘. 너무 과하면 안돼"): the cheek and jaw line is drawn in by a
- * small, fixed share of the face's own width (`slim`, `size`). Three things keep it the same
- * person: only the outline band moves, so eyes, brows, nose and lips keep every pixel; every face
- * gets the same share, so nothing is pulled toward an ideal shape; and the shares are capped here
+ * small, pose-adjusted share of the face's own width (`slim`, `size`). Three things keep it the same
+ * person: only the outline band moves, so eyes, brows, nose and lips keep every pixel; the same limits
+ * apply to every face, so nothing is pulled toward an ideal shape; and the shares are capped here
  * (`WARP_LIMITS`), not left to a slider.
  *
  * 윤곽 조명 (contour light, 2026-11-28, a user request: "얼굴 윤곽 등 얼굴 보정 효과도 좀 드러날 수
@@ -133,7 +133,7 @@ export const WARP_LIMITS = { slim: 0.025, size: 0.015 } as const;
  * for a day, as the only thing that brought the face's shape out; with the outline itself drawn
  * in a little (below) it does not have to carry that, and came down.
  *
- * 윤곽 다듬기: 자연스럽게 moves the jaw line by at most 1.6 % of the face width a side (slim +
+ * 윤곽 다듬기: 자연스럽게 moves the jaw line by at most 1.7 % of the face width a side (slim +
  * size), 뽀샤시 by at most 2.8 %: on the sheets the first is found only by flicking between the
  * two pictures, the second is seen side by side and not without the original.
  *
@@ -152,8 +152,8 @@ export const RETOUCH_LEVELS: Record<Exclude<RetouchLevelId, "off">, RetouchLevel
     contourShade: 0.05,
     contourLight: 0.035,
     trouble: 0.8,
-    slim: 0.01,
-    size: 0.006,
+    slim: 0.012,
+    size: 0.005,
   },
   glow: {
     strength: 1,
@@ -273,6 +273,13 @@ export const RETOUCH_CONFIG = {
     rednessMinMargin: 0.012,
     /** Brightening fades out between these luma values. */
     liftRollOff: [0.6, 0.95] as const,
+    /** A warm light can saturate red before luma is high. Ease off lift on all channels together. */
+    liftPeakRollOff: [0.925, 0.98] as const,
+    /**
+     * A fine, high-contrast detail lost in the work image (hair, glasses, a bright reflection):
+     * reduce the skin correction as its luma departs from the local average. Scaled per face.
+     */
+    detailRollOff: [0.065, 0.17] as const,
   },
 
   /**
@@ -314,6 +321,10 @@ export const RETOUCH_CONFIG = {
    * the face's own axes, in half face widths from the middle of the eyes (sideways 0–1, down).
    */
   warp: {
+    /** Horizontal nose offset from the eye midpoint in eye distances. Fade on a turned face. */
+    turnFade: [0.08, 0.36] as const,
+    /** Minimum clear gap to the photo edge or another face for full movement, in face widths. */
+    clearance: 0.12,
     /**
      * The move is full on the outline and fades to nothing this far inside it and this far
      * outside it (the background takes up the slack there; must fit in `face.roiMargin`).

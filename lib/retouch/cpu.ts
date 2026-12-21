@@ -311,10 +311,13 @@ export function combine(
       const el = LUMA[0] * er + LUMA[1] * eg + LUMA[2] * eb;
       if (el < 0) {
         const q = el / job.keepAbove[3];
-        const take = (under * level.underEye) / (1 + q * q);
-        cr += take * er;
-        cg += take * eg;
-        cb += take * eb;
+        // Lift a shadow along the local skin colour, without borrowing the hue of the
+        // surrounding cheek. Ease off over fine folds, just as for the smoothing bands.
+        const take = (under * level.underEye * guard) / (1 + q * q);
+        const gain = (take * el) / Math.max(1, c[2][p + 3]!);
+        cr += gain * c[2][p]!;
+        cg += gain * c[2][p + 1]!;
+        cb += gain * c[2][p + 2]!;
       }
     }
 
@@ -396,6 +399,8 @@ export function finalPass(
 ): void {
   const { width: w, height: h, k, lowWidth: lw, lowHeight: lh, level, warp } = job;
   const [roll0, roll1] = job.liftRollOff;
+  const [peak0, peak1] = job.liftPeakRollOff;
+  const [detail0, detail1] = job.detailRollOff;
   const maskView = job.view === "mask";
   // The level's shares as pixels of this cut-out (a small face gets less, like everything else).
   const slimPx = level.slim * job.strength * job.faceWidth;
@@ -472,8 +477,7 @@ export function finalPass(
           (c0[p00 + ch]! * w00 + c0[p10 + ch]! * w10 + c0[p01 + ch]! * w01 + c0[p11 + ch]! * w11) /
           255;
       }
-      const m = s[3]!;
-      if (m <= 0 && !moved) continue;
+      if (s[3]! <= 0 && !moved) continue;
       const p = (y * w + x) * 4;
       if (moved) {
         const tx = cx - 0.5;
@@ -504,6 +508,10 @@ export function finalPass(
       const ir = src[0]!;
       const ig = src[1]!;
       const ib = src[2]!;
+      // A downsampled mask can straddle a thin edge. Compare at the same source coordinate,
+      // including after a contour move, without another blur or a full-size mask.
+      const detail = Math.abs(LUMA[0] * ir + LUMA[1] * ig + LUMA[2] * ib - s[7]!);
+      const m = s[3]! * (1 - smoothstep(detail0, detail1, detail));
       let r: number;
       let g: number;
       let b: number;
@@ -517,7 +525,8 @@ export function finalPass(
         g = ig - m * ((s[1]! - BIAS) / ENCODE + level.fine * (ig - s[5]!));
         b = ib - m * ((s[2]! - BIAS) / ENCODE + level.fine * (ib - s[6]!));
         if (level.lift > 0) {
-          const gain = 1 + m * level.lift * (1 - smoothstep(roll0, roll1, s[7]!));
+          const headroom = 1 - smoothstep(peak0, peak1, Math.max(s[4]!, s[5]!, s[6]!));
+          const gain = 1 + m * level.lift * Math.min(1 - smoothstep(roll0, roll1, s[7]!), headroom);
           r *= gain;
           g *= gain;
           b *= gain;

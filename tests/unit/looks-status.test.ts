@@ -166,6 +166,9 @@ describe("the colour row of the photo choice screen", () => {
   });
 
   it("원본 is no override; any look the guest picks is one", () => {
+    expect(chosenLook("film4-red", "lamp", 75)).toEqual({ lookId: "lamp", strength: 0.75 });
+    expect(chosenLook("film4-red", NO_LOOK, 50)).toBeUndefined();
+    expect(chosenLook("film3-mono-logo", "ink", 50)).toBeUndefined();
     expect(chosenLook("film4-red", null)).toBeUndefined();
     expect(chosenLook("film4-red", NO_LOOK)).toBeUndefined();
     expect(chosenLook("film4-red", "lamp")).toEqual({ lookId: "lamp" });

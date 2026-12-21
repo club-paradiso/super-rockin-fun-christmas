@@ -215,7 +215,8 @@ void main() {
     float el = dot(e, LUMA);
     if (el < 0.0) {
       float q = el / uKeep.w;
-      c += e * (mask.g * uUnderEye / (1.0 + q * q));
+      float share = mask.g * uUnderEye * guard / (1.0 + q * q);
+      c += c2.rgb * (share * el / max(c2.a, 1.0 / 255.0));
     }
   }
 
@@ -247,6 +248,8 @@ uniform vec2 uLowScale;
 uniform float uFine;
 uniform float uLift;
 uniform vec2 uRoll;
+uniform vec2 uPeak;
+uniform vec2 uDetail;
 uniform float uMaskView;
 uniform sampler2D uWarp;
 uniform vec2 uMove;     // 윤곽 다듬기: slim, size, in pixels of the cut-out (0, 0 = nothing moves)
@@ -289,13 +292,16 @@ void main() {
   }
   vec4 comb = texture2D(uComb, low);
   vec4 c0 = texture2D(uC0, low);
-  float m = comb.a;
+  float detail = abs(dot(src, LUMA) - c0.a);
+  float m = comb.a * (1.0 - smoothstep(uDetail.x, uDetail.y, detail));
   vec3 result;
   if (uMaskView > 0.5) {
     result = mix(src, vec3(${MASK_TINT.map(f).join(", ")}), m * ${f(MASK_TINT_WEIGHT)});
   } else {
     result = src - m * ((comb.rgb - ${BIAS}) / ${f(ENCODE)} + uFine * (src - c0.rgb));
-    result *= 1.0 + m * uLift * (1.0 - smoothstep(uRoll.x, uRoll.y, c0.a));
+    float peak = max(c0.r, max(c0.g, c0.b));
+    float headroom = 1.0 - smoothstep(uPeak.x, uPeak.y, peak);
+    result *= 1.0 + m * uLift * min(1.0 - smoothstep(uRoll.x, uRoll.y, c0.a), headroom);
   }
   gl_FragColor = vec4(result, 1.0);
 }

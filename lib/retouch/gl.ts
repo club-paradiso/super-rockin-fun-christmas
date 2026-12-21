@@ -265,6 +265,8 @@ export class GlEngine implements RetouchEngine {
           uFine: level.fine,
           uLift: level.lift,
           uRoll: job.liftRollOff,
+          uPeak: job.liftPeakRollOff,
+          uDetail: job.detailRollOff,
           uMaskView: job.view === "mask" ? 1 : 0,
         },
       );

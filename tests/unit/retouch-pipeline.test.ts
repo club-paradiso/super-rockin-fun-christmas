@@ -7,6 +7,7 @@ import {
   type RetouchLevel,
 } from "@/config/retouch";
 import type { FaceFinder } from "@/lib/retouch/detector";
+import { MESH } from "@/lib/retouch/geometry";
 import { SkinRetoucher, type RetouchDeps } from "@/lib/retouch/pipeline";
 import { planFaces } from "@/lib/retouch/plan";
 import { compareRetouch } from "@/lib/retouch/stats";
@@ -211,6 +212,59 @@ describe("what the retouch does to a face (CPU engine)", () => {
     // In the highlights the lift is rolled off: no new clipped pixels to speak of.
     expect(bright.stats.clippedAfter).toBeLessThanOrEqual(bright.stats.clippedBefore * 1.1 + 20);
     expect(bright.stats.lumaShift).toBeLessThan(2);
+  });
+
+  it("limits the lift on warm highlights even when the overall luma is modest", async () => {
+    const level = { ...RETOUCH_LEVELS.glow, ...NOTHING, lift: RETOUCH_LEVELS.glow.lift };
+    const liftAtCheek = async (skin: [number, number, number]) => {
+      const { before, after } = await retouchOne(
+        "glow",
+        { skin, grain: 0, blotch: 0 },
+        meshFace(FACE),
+        level,
+      );
+      const p = (186 * 320 + 128) * 4;
+      return after.data[p]! - before.data[p]!;
+    };
+    expect(await liftAtCheek([205, 160, 135])).toBeGreaterThan(2);
+    expect(await liftAtCheek([249, 160, 120])).toBeLessThanOrEqual(1);
+  });
+
+  it("preserves a one-pixel dark strand across a cheek while treating nearby skin", async () => {
+    const big = { cx: 320, cy: 260, iod: 140 };
+    const before = drawSyntheticFaces(640, 640, [big], { grain: 0, blotch: 0 });
+    for (let y = 340; y < 390; y++) {
+      before.data.set([105, 77, 58, 255], (y * 640 + 254) * 4);
+    }
+    const { retoucher, errors, spy } = setup([meshFace(big)]);
+    const result = await retoucher.retouchPhoto(asImage(before), "glow", {
+      level: smoothingOnly("glow"),
+    });
+    spy.mockRestore();
+    expect(errors).toEqual([]);
+    const after = result.image.source as PixelCanvas;
+    const p = (362 * 640 + 254) * 4;
+    expect(after.data.slice(p, p + 3)).toEqual(before.data.slice(p, p + 3));
+    expect(after.data[p + 14 * 4]).toBeGreaterThan(before.data[p + 14 * 4]!);
+  });
+
+  it("lifts a cool under-eye shadow without tinting it with the warmer cheek", async () => {
+    const before = drawSyntheticFaces(320, 320, [FACE], { grain: 0, blotch: 0 });
+    // The surrounding cheek has the same blue value. Copying its colour would lift only R and G.
+    for (let y = 142; y <= 148; y++) {
+      for (let x = 114; x <= 136; x++) before.data.set([191, 143, 135, 255], (y * 320 + x) * 4);
+    }
+    const { retoucher, errors, spy } = setup([meshFace(FACE)]);
+    const { underEye } = RETOUCH_LEVELS.glow;
+    const result = await retoucher.retouchPhoto(asImage(before), "glow", {
+      level: { ...RETOUCH_LEVELS.glow, ...NOTHING, underEye },
+    });
+    spy.mockRestore();
+    expect(errors).toEqual([]);
+    const after = result.image.source as PixelCanvas;
+    const p = (145 * 320 + 125) * 4;
+    expect(after.data[p + 2]).toBeGreaterThan(before.data[p + 2]!);
+    expect(after.data[p]! / after.data[p + 2]!).toBeCloseTo(191 / 135, 2);
   });
 
   it("keeps more of a strongly textured face (the texture guard: wrinkles, a noisy photo)", async () => {
@@ -551,6 +605,51 @@ describe("윤곽 다듬기: the cheek and jaw line comes in a little, and it is 
     return Number.NaN;
   };
   const JAW = cy + iod * 1.2;
+
+  it("automatically eases the outline on turns in either direction, independently of skin work", async () => {
+    const turn = (offset: number): DetectedFace => {
+      const landmarks = [...meshFace(FACE).landmarks!];
+      landmarks[MESH.noseTip] = { x: cx + offset * iod, y: cy + 0.6 * iod };
+      return { landmarks };
+    };
+    const movement = async (offset: number) => {
+      const { before, after } = await retouchOne("glow", flat, turn(offset), outlineOnly("glow"));
+      return edge(after, JAW, true) - edge(before, JAW, true);
+    };
+    const front = await movement(0);
+    const turned = await movement(0.22);
+    expect(turned).toBeGreaterThan(0);
+    expect(turned).toBeLessThan(front);
+    expect(await movement(-0.22)).toBeCloseTo(turned);
+    expect(await movement(0.45)).toBe(0);
+    const profile = await retouchOne("glow", {}, turn(0.45));
+    expect(profile.stats.affected).toBeGreaterThan(0);
+  });
+
+  it("distinguishes a tilted camera from a turned head on the six-point model", () => {
+    const points = keypointFace(FACE).keypoints!;
+    const rotated = points.map(({ x, y }) => ({ x: 320 - y, y: x }));
+    const gain = () => planFaces([{ keypoints: rotated }], 320, 320).plans[0]!.outlineStrength;
+    expect(gain()).toBe(1);
+    rotated[2]!.y += iod * 0.45;
+    expect(gain()).toBe(0);
+  });
+
+  it("leaves cropped and overlapping outlines in place and keeps a separate face independent", () => {
+    const at = (x: number) => meshFace({ ...FACE, cx: x });
+    const gains = (...xs: number[]) =>
+      planFaces(xs.map(at), 800, 320).plans.map((p) => p.outlineStrength);
+    expect(gains(60)).toEqual([0]);
+    expect(gains(85)[0]).toBeGreaterThan(0);
+    expect(gains(85)[0]).toBeLessThan(1);
+    expect(gains(160, 300, 600)).toEqual([0, 0, 1]);
+    expect(gains(160, 400)).toEqual([1, 1]);
+    // Even a face too small to retouch is a neighbour to protect.
+    const small = meshFace({ ...FACE, cx: 242, iod: 18 });
+    const group = planFaces([at(160), small], 800, 320);
+    expect(group.skipped).toEqual(["too-small"]);
+    expect(group.plans[0]!.outlineStrength).toBe(0);
+  });
 
   it("moves the jaw line in by the level's share of the face width, the same on both sides", async () => {
     for (const id of ["natural", "glow"] as const) {
@@ -984,6 +1083,7 @@ describe("failures never block the guest (lib/retouch/pipeline.ts)", () => {
     // Darker face: tighter edge stop and lower keep thresholds.
     expect(dark!.edgeInvSigma2).toBeGreaterThan(light!.edgeInvSigma2);
     expect(dark!.keepAbove[0]).toBeLessThan(light!.keepAbove[0]);
+    expect(dark!.detailRollOff[0]).toBeLessThan(light!.detailRollOff[0]);
     expect(dark!.textureGuard).toBeLessThan(light!.textureGuard);
     expect(light!.mask).toHaveLength(light!.lowWidth * light!.lowHeight * 4);
     expect(light!.view).toBe("result");
