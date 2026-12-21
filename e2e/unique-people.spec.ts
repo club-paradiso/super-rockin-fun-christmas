@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { ENROLL_SECRET } from "./env";
 
 // Exercise the real worker and both WASM models. Serve only public lab samples for this test.
@@ -64,8 +64,37 @@ test("the staff census keeps seven people across two copies of a group photo", a
   await expect(panel.getByTestId("census-attendances")).toHaveText("—");
 });
 
-// Eight different public portraits. The last two are the same subjects as
-// light-woman and east-asian-man, with simulated lighting (sample manifest).
+// Public samples only. The two lighting variants repeat light-woman and east-asian-man.
+async function scanPortraits(page: Page, photos: string[][]) {
+  const ids = photos.map((_, i) => String(i));
+  await page.context().route("**/api/admin/analytics/unique", async (route) => {
+    const { id } = route.request().postDataJSON();
+    if (id === undefined) {
+      await route.fulfill({ json: { ids, unavailable: 0, next: null, snapshot: 1234 } });
+      return;
+    }
+    expect(ids).toContain(id);
+    const form = new FormData();
+    for (const sample of photos[Number(id)]!) {
+      const bytes = await readFile(`public/retouch/samples/${sample}.jpg`);
+      form.append("shot", new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }), "shot.jpg");
+    }
+    const data = new Response(form);
+    await route.fulfill({
+      contentType: data.headers.get("content-type")!,
+      body: Buffer.from(await data.arrayBuffer()),
+    });
+  });
+  await page.goto("/admin/login");
+  await page.getByLabel("비밀번호", { exact: true }).fill(ENROLL_SECRET);
+  await page.getByRole("button", { name: "관리자 화면 열기" }).click();
+  await expect(page).toHaveURL(/\/admin(\/|$)/);
+  await page.goto("/admin/analytics?view=usage&range=today");
+  const panel = page.getByTestId("unique-people");
+  await panel.getByRole("button").click();
+  return panel;
+}
+
 test("different portraits stay separate across photos and lighting repeats", async ({ page }) => {
   test.setTimeout(90_000);
   const samples = [
@@ -80,30 +109,23 @@ test("different portraits stay separate across photos and lighting repeats", asy
     "dim-indoor-sim",
     "backlit-sim",
   ];
-  await page.context().route("**/api/admin/analytics/unique", async (route) => {
-    const { id } = route.request().postDataJSON();
-    if (id === undefined) {
-      await route.fulfill({ json: { ids: samples, unavailable: 0, next: null, snapshot: 1234 } });
-      return;
-    }
-    expect(samples).toContain(id);
-    const bytes = await readFile(`public/retouch/samples/${id}.jpg`);
-    const form = new FormData();
-    form.append("shot", new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }), "shot.jpg");
-    const data = new Response(form);
-    await route.fulfill({
-      contentType: data.headers.get("content-type")!,
-      body: Buffer.from(await data.arrayBuffer()),
-    });
-  });
-  await page.goto("/admin/login");
-  await page.getByLabel("비밀번호", { exact: true }).fill(ENROLL_SECRET);
-  await page.getByRole("button", { name: "관리자 화면 열기" }).click();
-  await expect(page).toHaveURL(/\/admin(\/|$)/);
-  await page.goto("/admin/analytics?view=usage&range=today");
-  const panel = page.getByTestId("unique-people");
-  await panel.getByRole("button").click();
+  const portraits = samples.map((sample) => [sample]);
+  const panel = await scanPortraits(page, portraits);
   await expect(panel.getByTestId("census-attendances")).toHaveText("10명", { timeout: 60_000 });
+  await expect(panel.getByTestId("unique-result")).toHaveText("8명");
+  await expect(panel.getByTestId("census-summary")).toContainText("모든 사진 분석 완료");
+});
+
+test("four-cut strips keep eight people when participants change", async ({ page }) => {
+  test.setTimeout(90_000);
+  const panel = await scanPortraits(page, [
+    ["dark-woman", "older-woman", "east-asian-fringe", "older-woman"],
+    ["dark-man", "light-woman", "outdoor-man", "dim-indoor-sim"],
+    ["dark-woman", "glasses-man", "east-asian-man", "backlit-sim"],
+    ["older-woman", "outdoor-man", "dark-man", "outdoor-man"],
+  ]);
+  await expect(panel.getByTestId("census-attendances")).toHaveText("12명", { timeout: 60_000 });
+  await expect(panel.getByTestId("census-records")).toHaveText("4건");
   await expect(panel.getByTestId("unique-result")).toHaveText("8명");
   await expect(panel.getByTestId("census-summary")).toContainText("모든 사진 분석 완료");
 });

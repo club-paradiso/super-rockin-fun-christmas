@@ -55,8 +55,8 @@ function compareSets(a: Float32Array[], b: Float32Array[]) {
 }
 
 function assign(groups: Group[], faces: Float32Array[], across: boolean) {
-  const { meanDistance, anchorDistance, soloDistance, separationRatio } = PEOPLE_CONFIG.matching;
-  const limit = across && faces.length === 1 ? soloDistance : meanDistance;
+  const { primaryDistance, anchorDistance, separationRatio } = PEOPLE_CONFIG.matching;
+  const limit = faces.length === 1 ? primaryDistance : PEOPLE_CONFIG.matching.fallbackDistance;
   const candidates = faces.map(() => [] as { j: number; d: number }[]);
   faces.forEach((face, i) => {
     groups.forEach(({ mean, samples }, j) => {
@@ -80,12 +80,14 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
   }
   const owners = new Map<number, number>();
   const place = (i: number, tried: Set<number>): boolean => {
-    for (const { j } of candidates[i]!) {
+    for (const { j, d } of candidates[i]!) {
+      if (d > primaryDistance) break;
       if (tried.has(j) || owners.has(j)) continue;
       owners.set(j, i);
       return true;
     }
-    for (const { j } of candidates[i]!) {
+    for (const { j, d } of candidates[i]!) {
+      if (d > primaryDistance) break;
       if (tried.has(j)) continue;
       tried.add(j);
       if (place(owners.get(j)!, tried)) {
@@ -98,6 +100,32 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
   const order = candidates.map((list, i) => ({ i, distance: list[0]?.d ?? Infinity }));
   for (const { i } of order.sort((a, b) => a.distance - b.distance)) place(i, new Set());
   const matched = new Set(owners.values());
+
+  // A weaker edge cannot establish an independent match, even in a group.
+  // Allow one fallback when two strong matches compete for the same face
+  // or group. Only the original strong pairs can participate, once each.
+  const pairs = new Map(owners);
+  const freeChoice = (i: number) => candidates[i]!.find(({ j }) => !owners.has(j));
+  for (const { i } of order) {
+    if (matched.has(i)) continue;
+    for (const { j, d } of candidates[i]!) {
+      const other = pairs.get(j);
+      // A repeated, identical observation is already accounted for.
+      if (other === undefined || candidates[other]![0]!.d === 0) continue;
+      const alternate = freeChoice(other);
+      if (alternate && (d <= primaryDistance || alternate.d <= primaryDistance)) {
+        owners.set(alternate.j, other);
+        owners.set(j, i);
+      } else {
+        const own = freeChoice(i);
+        if (!own || d > primaryDistance) continue;
+        owners.set(own.j, i);
+      }
+      pairs.delete(j);
+      matched.add(i);
+      break;
+    }
+  }
   for (const [j, i] of owners) {
     const { mean, samples } = groups[j]!;
     const face = faces[i]!;
