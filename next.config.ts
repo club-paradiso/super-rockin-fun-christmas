@@ -32,8 +32,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["onnxruntime-web"],
   outputFileTracingIncludes: {
     "/api/kiosk/heartbeat": PEOPLE_TRACE,
-    // The app entry includes the (staff) route group even though the public URL omits it.
-    "/admin/**/analytics": PEOPLE_TRACE,
+    // The page is in the (staff) route group: the key is matched against its app path, with the
+    // group (2026-12-21: "/admin/analytics" matched nothing, the page had no model on Vercel).
+    "/admin/(staff)/analytics": PEOPLE_TRACE,
   },
   async headers() {
     return [
