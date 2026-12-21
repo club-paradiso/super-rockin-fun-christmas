@@ -83,7 +83,6 @@ export class PeopleCountService {
   private countedAt = 0;
   private readonly skipped = new Map<string, { at: number; reason: SkipReason }>();
   private running: Promise<{ counted: number; skipped: number }> | null = null;
-  private fullScanAt = 0;
   private modelError: string | null = null;
   private lastRunAt: number | null = null;
 
@@ -128,13 +127,10 @@ export class PeopleCountService {
     const now = this.deps.now();
     const lookback = now - PEOPLE_CONFIG.sweep.lookbackDays * 86_400_000;
     const done = await this.countedIds(new Date(lookback).toISOString());
-    // The whole lookback (backfill, retries) now and then; in between only the last hours, so a
-    // sweep that rides on every heartbeat does not read the whole photo table each time.
-    const full = now - this.fullScanAt >= PEOPLE_CONFIG.sweep.refreshCountedMs;
-    if (full) this.fullScanAt = now;
-    const since = new Date(
-      full ? lookback : Math.max(lookback, now - PEOPLE_CONFIG.sweep.recentWindowMs),
-    ).toISOString();
+    // The whole lookback every time (2026-12-21): runs are scheduled or asked for, and each one
+    // drains everything waiting, old photos included (a recent-hours window here left a backlog
+    // older than that untouched between two full scans).
+    const since = new Date(lookback).toISOString();
     const out: PhotoRow[] = [];
     let before = new Date(now + 60_000).toISOString();
     for (let pages = 0; pages < 200 && out.length < limit; pages++) {

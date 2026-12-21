@@ -10,7 +10,7 @@ import { analyticsHealth } from "@/lib/analytics/server";
 import { EVENT_SPECS, EVENT_TYPES } from "@/lib/analytics/taxonomy";
 import { PRESETS, PRESET_LABEL, formatKst, kstDay } from "@/lib/analytics/time";
 import type { AnalyticsReport } from "@/lib/analytics/report";
-import { getPeopleCount, peopleCountEnabled, sweepPeopleCountSoon } from "@/lib/people/server";
+import { getPeopleCount, peopleCountEnabled } from "@/lib/people/server";
 import { peopleStatus, type PeopleStatus } from "@/lib/people/status";
 import { requireStaff } from "@/lib/staff-auth/page";
 import { STATUS_LABEL } from "@/components/admin/labels";
@@ -76,8 +76,6 @@ function hrefWith(q: Query, view: View, extra: Record<string, string> = {}) {
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireStaff();
-  // 「촬영 인원」 (D150): photos not counted yet get a push while staff look at the numbers.
-  sweepPeopleCountSoon();
   const params = await searchParams;
   const viewParam = one(params, "view");
   const view: View = VIEWS.some(([v]) => v === viewParam) ? (viewParam as View) : "overview";

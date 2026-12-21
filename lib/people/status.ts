@@ -1,3 +1,4 @@
+import { lastSlot, nextSlot, scheduleLabel, slotLabel } from "./schedule";
 import type { PeopleProcessStatus, SkipReason } from "./service";
 
 /**
@@ -6,7 +7,8 @@ import type { PeopleProcessStatus, SkipReason } from "./service";
  * server process saw (model load, skipped photos). Never claims more than those say.
  */
 
-export type PeopleStatusLevel = "ok" | "working" | "stuck" | "off" | "empty" | "unknown";
+export type PeopleStatusLevel =
+  "ok" | "working" | "waiting" | "stuck" | "off" | "empty" | "unknown";
 
 export interface PeopleStatusInput {
   enabled: boolean;
@@ -41,8 +43,14 @@ const MODEL_LABEL: Record<string, string> = {
   model_load: "모델을 불러오지 못함",
 };
 
-/** A photo waiting longer than this, with no count stored meanwhile, means counting has stopped. */
-export const STUCK_AFTER_MS = 10 * 60_000;
+/** A count stored this recently means a run is going on now. */
+export const RUNNING_WITHIN_MS = 10 * 60_000;
+/**
+ * A scheduled run starts within this long of its time (Vercel Hobby: somewhere in that hour)
+ * and drains in a few minutes more. Past it, photos from before the slot with no count stored
+ * since then mean the scheduled run did not happen.
+ */
+export const SLOT_GRACE_MS = 90 * 60_000;
 
 function ago(fromIso: string, nowIso: string): string {
   const min = Math.max(0, Math.round((Date.parse(nowIso) - Date.parse(fromIso)) / 60_000));
@@ -84,7 +92,7 @@ export function peopleStatus(i: PeopleStatusInput): PeopleStatus {
     return {
       level: "empty",
       headline: "이 기간에는 사진이 없어요",
-      lines: ["사진이 찍히면 몇 분 안에 자동으로 분석돼요."],
+      lines: [`사진은 매일 ${scheduleLabel()}에 자동으로 분석돼요.`],
     };
   if (i.pending === 0)
     return {
@@ -92,27 +100,40 @@ export function peopleStatus(i: PeopleStatusInput): PeopleStatus {
       headline: "정상 · 모든 사진 분석 완료",
       lines: [last, ...proc].filter((l): l is string => !!l),
     };
-  const waitedMs = i.oldestPendingAt ? Date.parse(i.now) - Date.parse(i.oldestPendingAt) : 0;
-  const recent =
-    i.lastCountedAt !== null && Date.parse(i.now) - Date.parse(i.lastCountedAt) < STUCK_AFTER_MS;
-  if (waitedMs < STUCK_AFTER_MS || recent)
+  const now = Date.parse(i.now);
+  const next = `다음 자동 분석: ${slotLabel(nextSlot(now), now)} (매일 ${scheduleLabel()})`;
+  const button = "지금 바로 세려면 「지금 분석」을 누르세요.";
+  const lastAt = i.lastCountedAt ? Date.parse(i.lastCountedAt) : null;
+  if (lastAt !== null && now - lastAt < RUNNING_WITHIN_MS && !i.process?.modelError)
     return {
       level: "working",
       headline: `분석 중 · ${i.pending}장 대기`,
+      lines: [last, "몇 분 뒤 새로고침하면 숫자가 줄어들어요.", ...proc].filter(
+        (l): l is string => !!l,
+      ),
+    };
+  const slot = lastSlot(now);
+  const missed =
+    now - slot > SLOT_GRACE_MS &&
+    i.oldestPendingAt !== null &&
+    Date.parse(i.oldestPendingAt) < slot &&
+    (lastAt === null || lastAt < slot);
+  if (missed || i.process?.modelError)
+    return {
+      level: "stuck",
+      headline: `멈춘 것 같아요 · ${i.pending}장 대기`,
       lines: [
-        last,
-        "서버가 몇 장씩 차례로 분석해요. 이 페이지를 몇 분 뒤 새로고침하면 숫자가 줄어들어요.",
+        last ?? "아직 분석된 사진이 없어요.",
+        `가장 오래 기다린 사진: ${ago(i.oldestPendingAt ?? i.now, i.now)} 촬영`,
         ...proc,
-      ].filter((l): l is string => !!l),
+        i.process?.modelError
+          ? "이 서버가 얼굴 모델을 불러오지 못해요. 배포가 끝났는지 확인하고 「지금 분석」을 다시 눌러 보세요."
+          : `${slotLabel(slot, now)} 자동 분석이 돌지 않은 것 같아요. 「지금 분석」을 눌러 보고, 그래도 안 되면 서버 로그에서 people_count를 찾아 주세요.`,
+      ],
     };
   return {
-    level: "stuck",
-    headline: `멈춘 것 같아요 · ${i.pending}장 대기`,
-    lines: [
-      last ?? "아직 분석된 사진이 없어요.",
-      `가장 오래 기다린 사진: ${ago(i.oldestPendingAt!, i.now)} 촬영`,
-      ...proc,
-      "부스가 켜져 있거나 이 페이지를 열 때만 분석이 돌아요. 새로고침 후 몇 분 뒤에도 그대로면 서버 로그에서 people_count를 찾아 주세요.",
-    ],
+    level: "waiting",
+    headline: `${i.pending}장 대기`,
+    lines: [last, next, button, ...proc].filter((l): l is string => !!l),
   };
 }

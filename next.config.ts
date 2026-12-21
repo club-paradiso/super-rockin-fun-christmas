@@ -31,11 +31,13 @@ const nextConfig: NextConfig = {
   // Loaded from node_modules as is (its .wasm sits next to its module), with the model file.
   serverExternalPackages: ["onnxruntime-web"],
   outputFileTracingIncludes: {
-    "/api/kiosk/heartbeat": PEOPLE_TRACE,
-    // The page is in the (staff) route group: the key is matched against its app path, with the
-    // group (2026-12-21: "/admin/analytics" matched nothing, the page had no model on Vercel).
-    "/admin/(staff)/analytics": PEOPLE_TRACE,
+    // Only the routes that count (2026-12-21: at 12:00 and 22:00, and 「지금 분석」). Keys are
+    // matched against the app path, route groups included ("/admin/analytics" once matched
+    // nothing and that page ran without the model on Vercel).
+    "/api/cron/people-count": PEOPLE_TRACE,
+    "/api/admin/people-count": PEOPLE_TRACE,
   },
+
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

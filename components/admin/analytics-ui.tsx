@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PeopleCountButton } from "./people-count-button";
 import { KIOSK_COPY } from "@/lib/kiosk/copy";
 import { METRIC_BY_ID } from "@/lib/analytics/dictionary";
 import type { Distribution, Rate } from "@/lib/analytics/stats";
@@ -500,6 +501,7 @@ export function HowToRead() {
 const PEOPLE_LEVEL_CLASS: Record<string, string> = {
   ok: "text-approve",
   working: "text-alert",
+  waiting: "text-ink",
   stuck: "text-danger",
   off: "text-ink",
   empty: "text-ink",
@@ -549,6 +551,8 @@ export function PeopleStatusCard({
           자세히 보기 (이용 · 촬영 인원)
         </a>
       )}
+      {/* 「지금 분석」: only where the full section is (no second button on the overview card). */}
+      {!href && status.level !== "off" && status.level !== "empty" && <PeopleCountButton />}
     </div>
   );
 }

@@ -187,16 +187,15 @@ describe("「촬영 인원」 background counting (D150)", () => {
     for (const l of logs) expect(Object.keys(l.fields).sort()).toEqual(["photoId", "reason"]);
   });
 
-  it("between full scans looks only at the last hours; the full scan picks up the rest", async () => {
+  it("every run looks at the whole lookback: an old photo is counted on the very next run", async () => {
+    // 2026-12-21: runs are scheduled (12:00, 22:00) or asked for, and each drains everything; a
+    // recent-hours window between full scans once left an old backlog untouched.
     const photos: PhotoRow[] = [];
     let now = NOW;
     const { service, stored } = setup(photos, { old: [2] }, { now: () => now });
-    await service.processDue(5); // full scan, nothing yet
+    await service.processDue(5);
     photos.push(row("old", 6 * 60)); // e.g. a photo that arrived late from a hub
     now += 60_000;
-    await service.processDue(5);
-    expect(stored).toEqual([]); // only the last 3 hours were looked at
-    now += 10 * 60_000;
     await service.processDue(5);
     expect(stored.map((r) => [r.photo.id, r.people])).toEqual([["old", 2]]);
   });
