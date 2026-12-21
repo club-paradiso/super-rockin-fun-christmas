@@ -855,6 +855,21 @@ describe("the colour look a guest chooses with the photos", () => {
     ).toBe("lamp");
   });
 
+  it("strength belongs to this look and is frozen at confirmation", () => {
+    const plain = choosing();
+    const soften = { type: "SET_LOOK_STRENGTH", strength: 50 } as const;
+    expect(run(plain, soften)).toBe(plain);
+    const ink = run(plain, { type: "SET_LOOK", lookId: "ink" }, soften);
+    expect(ink.lookStrength).toBe(50);
+    expect(run(ink, { type: "SET_LOOK", lookId: "ink" })).toBe(ink);
+    for (const lookId of ["lamp", "none"])
+      expect(run(ink, { type: "SET_LOOK", lookId }).lookStrength).toBe(100);
+    const done = run(ink, { type: "CONFIRM_SELECTION", askConsent: true });
+    expect(done.lookStrength).toBe(50);
+    expect(run(done, { type: "SET_LOOK_STRENGTH", strength: 75 })).toBe(done);
+    expect(run(done, { type: "RESET" }).lookStrength).toBe(100);
+  });
+
   it("takes 원본 (no look) back after a look", () => {
     const s = run(choosing(), { type: "SET_LOOK", lookId: "ink" });
     expect(run(s, { type: "SET_LOOK", lookId: "none" }).lookId).toBe("none");

@@ -96,9 +96,10 @@ as it is. Change each rule in the same PR that changes the behaviour it describe
   else** (a user decision, 2026-11-24, Figma 956:1589 / 956:1715): a row of 「원본」 and the eight
   looks (`LOOK_CHOICES`), four at a time with "다음" (`LOOKS_PER_PAGE`, `LookRow`; three pages),
   each on the guest's own first shot, opening on 「원본」, which stays the answer if the guest
-  touches nothing. No extra screen and no
-  extra step; `lookId` + `SET_LOOK` in `lib/kiosk/machine.ts`, only in phase `select`, null again
-  for the next guest. The row is all or nothing: with looks off, a LUT missing or WebGL failed it
+  touches nothing. Picking a look reveals an optional 50%, 75% or 100% strength control on
+  the same line. The chips show the full look. Picking a different look resets strength to 100%.
+  `SET_LOOK` and `SET_LOOK_STRENGTH` in `lib/kiosk/machine.ts` only apply in phase `select`.
+  Confirmation freezes both values for the QR photo and reset restores the original. The row is all or nothing: with looks off, a LUT missing or WebGL failed it
   is not shown. A frame whose photos are black and white or sepia (`photoTone` mono / sepia: 필름
   3컷, 35mm 필름's 흑백 and 세피아) offers no look at all (2026-11-27, a user decision: "애초부터
   흑백 컨셉 이런 템플릿은 필터 고르지 못하게"): `frameToneIsFixed` in `lib/looks/config.ts` hides

@@ -162,6 +162,7 @@ const ko = {
     // The colour row (2026-11-24, Figma 956:1589). Written by Claude as placeholders on the
     // user's instruction to build it first: the user's own wording replaces these (D76).
     lookTitle: "색감",
+    lookStrength: "강도",
     lookNext: "다음",
     // Not "이전": that is the step back in the bottom bar of the same screen (2026-11-25).
     // The last page goes back to the first (three pages since 「원본」, 2026-11-26), so it says so.
@@ -442,6 +443,7 @@ const en: KioskCopy = {
         : "The first ones are picked. To change, tap one to take it out, then tap the one you want.",
     confirm: "Finish with these",
     lookTitle: "Colour",
+    lookStrength: "Intensity",
     lookNext: "Next",
     lookFirst: "First page",
     lookChoose: (name) => `Change the colour to ${name}`,
@@ -698,6 +700,7 @@ const zh: KioskCopy = {
         : "已按顺序选好前几张。想换的话，先点要去掉的，再点要放进去的。",
     confirm: "用这些照片完成",
     lookTitle: "色调",
+    lookStrength: "强度",
     lookNext: "下一页",
     lookFirst: "第一页",
     lookChoose: (name) => `换成“${name}”色调`,

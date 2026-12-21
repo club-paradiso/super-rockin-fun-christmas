@@ -1,4 +1,4 @@
-import { lookCubeUrl, NO_LOOK } from "@/config/looks";
+import { getLook, lookCubeUrl, NO_LOOK, type LookStrength } from "@/config/looks";
 import type { CanvasLike } from "@/lib/canvas";
 import type { PhotoGrader } from "@/lib/compositor/compose";
 import { FRAME_LOOKS, frameToneIsFixed, lookForFrame } from "./config";
@@ -55,10 +55,21 @@ export interface LookOverride {
  * is the frame's own look (or none was chosen): the frame's mapped strength then applies as ever.
  * "원본" (`NO_LOOK`) over a frame that has a look is `{ lookId: NO_LOOK }`, which grades nothing.
  */
-export function chosenLook(frameId: string, lookId: string | null): LookOverride | undefined {
+export function chosenLook(
+  frameId: string,
+  lookId: string | null,
+  percent: LookStrength = 100,
+): LookOverride | undefined {
   // A black-and-white or sepia frame keeps its own tone, whatever was asked (frameToneIsFixed).
   if (frameToneIsFixed(frameId)) return undefined;
-  return lookId && (lookForFrame(frameId)?.look.id ?? NO_LOOK) !== lookId ? { lookId } : undefined;
+  const mapped = lookForFrame(frameId);
+  const own = (mapped?.look.id ?? NO_LOOK) === lookId;
+  const look = getLook(lookId);
+  if (percent !== 100 && look) {
+    const base = own && mapped ? mapped.strength : 1;
+    return { lookId: look.id, strength: base * look.strength * (percent / 100) };
+  }
+  return lookId && !own ? { lookId } : undefined;
 }
 
 export interface BoothLooksDeps {

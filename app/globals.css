@@ -3592,3 +3592,98 @@ main input:focus-visible,
 .look-chip[aria-checked="true"] img.backdrop-chip-picture {
   border-color: rgb(246 238 228 / 0.55);
 }
+
+/* Colour proofs. Keep both lines the same height when changing strength or browsing pages.
+   The large shots retain their space, including on the mini in landscape. */
+.select .colour-row .look-title {
+  min-width: 0;
+  min-height: 52px;
+  align-items: center;
+  gap: clamp(6px, 1.2 * var(--bw), 14px);
+  font-size: clamp(16px, 2.5 * var(--bw), 21px);
+  white-space: nowrap;
+}
+.colour-row .look-page {
+  font-variant-numeric: tabular-nums;
+}
+.look-current {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.9em;
+  font-weight: 500;
+}
+.look-current::before {
+  content: "·";
+  margin-right: 0.55em;
+}
+.look-strength {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.look-strength-label {
+  margin-right: 0.5em;
+  font-weight: 500;
+}
+.look-strength button {
+  min-width: 54px;
+  min-height: 52px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  color: var(--color-ink);
+}
+.look-strength button[aria-pressed="true"] {
+  text-decoration: underline solid var(--color-accent) 3px;
+  text-underline-offset: 6px;
+}
+.select .colour-row .look-chip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  min-height: 54px;
+  padding: 4px 7px 4px 4px;
+  font-size: clamp(15px, 2 * var(--bw), 18px);
+  border: 1px solid rgb(43 26 16 / 0.28);
+  border-radius: 8px;
+  box-shadow: 1px 2px 2px rgb(43 26 16 / 0.12);
+}
+.select .colour-row .look-chip[aria-checked="true"] {
+  border-color: var(--color-ink);
+  box-shadow: 0px 0px 0px 2px var(--color-ink);
+}
+.select .colour-row .look-chip img,
+.select .colour-row .look-chip-wait {
+  justify-self: center;
+  width: 100%;
+  height: auto;
+  max-width: 62px;
+  max-height: 47px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+.select .colour-row .look-turn {
+  padding-inline: 0.6em;
+  font-size: clamp(16px, 2 * var(--bw), 19px);
+}
+.colour-row button:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 3px;
+}
+@media (max-width: 740px), (orientation: landscape) and (max-width: 1080px) {
+  .look-strength-label {
+    display: none;
+  }
+  .select .colour-row .look-chip {
+    font-size: 15px;
+    padding-inline: 4px;
+    gap: 3px;
+  }
+}

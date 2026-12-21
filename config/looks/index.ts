@@ -91,7 +91,7 @@ export const LOOKS: readonly LookDefinition[] = [
       skinChroma: 1.05,
       skinLight: 0.006,
     },
-    grain: { amount: 0.007, size: 900, chroma: 0.15 },
+    grain: { amount: 0.006, size: 900, chroma: 0 },
     vignette: 0.03,
     halation: 0.08,
     strength: 1,
@@ -124,7 +124,7 @@ export const LOOKS: readonly LookDefinition[] = [
       skinChroma: 0.95,
       skinLight: 0.012,
     },
-    grain: { amount: 0.013, size: 820, chroma: 0.2 },
+    grain: { amount: 0.011, size: 820, chroma: 0 },
     vignette: 0.04,
     halation: 0.25,
     strength: 1,
@@ -164,9 +164,9 @@ export const LOOKS: readonly LookDefinition[] = [
       skinChroma: 0.95,
       skinLight: 0.038,
     },
-    grain: { ...HOUSE_GRAIN, amount: 0.02, size: 680 },
-    vignette: 0.24,
-    halation: 0.6,
+    grain: { ...HOUSE_GRAIN, amount: 0.016, size: 720 },
+    vignette: 0.16,
+    halation: 0.38,
     strength: 1,
   },
   {
@@ -269,8 +269,8 @@ export const LOOKS: readonly LookDefinition[] = [
       skinChroma: 1.1,
       skinLight: 0.05,
     },
-    grain: { amount: 0.018, size: 640, chroma: 0.5 },
-    vignette: 0.34,
+    grain: { amount: 0.014, size: 760, chroma: 0 },
+    vignette: 0.2,
     halation: 0,
     strength: 1,
   },
@@ -334,6 +334,10 @@ export const LOOKS: readonly LookDefinition[] = [
     strength: 1,
   },
 ];
+
+/** Percent of the selected finish. The chips show the full finish; a new look starts there. */
+export const LOOK_STRENGTHS = [50, 75, 100] as const;
+export type LookStrength = (typeof LOOK_STRENGTHS)[number];
 
 export const LOOK_IDS = LOOKS.map((look) => look.id);
 

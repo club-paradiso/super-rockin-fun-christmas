@@ -542,6 +542,60 @@ test.describe("the booth with looks", () => {
       return spread;
     });
 
+  test("strength changes the shots and the saved QR photo, with no stale preview", async ({
+    page,
+  }) => {
+    test.setTimeout(100_000);
+    await enrollKiosk(page);
+    await page.goto("/kiosk?camera=mock&looks=1");
+    await startSession(page, "film");
+    await expect(page.getByTestId("look-row")).toBeVisible({ timeout: SHOOT_TIMEOUT });
+    const half = page.getByTestId("look-strength-50");
+    await expect(half).toHaveCount(0);
+    const shot = '[data-testid="select-shot-0"] img';
+    const original = await colourSpread(page, shot);
+    await page.getByTestId("look-turn").click();
+    await page.getByTestId("look-ink").click();
+    const full = await colourSpread(page, shot);
+    await half.click();
+    await expect(half).toHaveAttribute("aria-pressed", "true");
+    const mixed = await colourSpread(page, shot);
+    expect(mixed).toBeGreaterThan(full + 5);
+    expect(mixed).toBeLessThan(original - 5);
+    await page.getByTestId("look-strength-75").click();
+    expect(await colourSpread(page, shot)).toBeLessThan(mixed);
+    await half.click();
+    expect(await colourSpread(page, shot)).toBe(mixed);
+    // Compare the same flat patch in both images. The moving lamp can cross the larger
+    // crop in the strip, so its maximum channel spread is not a measure of the grade.
+    const patch = (testId: string, x: number, y: number) =>
+      page.getByTestId(testId).evaluate(
+        async (node, [u, v]: [number, number]) => {
+          const img = node instanceof HTMLImageElement ? node : node.querySelector("img")!;
+          await img.decode();
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d")!;
+          ctx.drawImage(img, img.naturalWidth * u, img.naturalHeight * v, 16, 16, 0, 0, 1, 1);
+          return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+        },
+        [x, y] as [number, number],
+      );
+    const preview = await patch("select-shot-0", 0.5, 0.2);
+    await selectDefaultPhotos(page);
+    const saved = await patch("final-image", 0.5, 0.06);
+    for (const [i, channel] of saved.entries())
+      expect(Math.abs(channel - preview[i]!)).toBeLessThanOrEqual(4);
+    const bytes = await page
+      .getByTestId("final-image")
+      .evaluate(async (img: HTMLImageElement) =>
+        Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())),
+      );
+    const url = await answerForQr(page, "no");
+    const copy = await page.request.get(`${url}/image`);
+    expect(copy.status()).toBe(200);
+    expect((await copy.body()).equals(Buffer.from(bytes))).toBe(true);
+  });
+
   for (const [shape, width, height] of [
     ["portrait", 768, 1024],
     ["landscape", 1024, 768],
