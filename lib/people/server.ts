@@ -47,6 +47,8 @@ export function getPeopleCount(): PeopleCountService {
         appBuild: getServerConfig().appBuild,
         meta: { people, shots, looked, model: PEOPLE_CONFIG.model.id },
       });
+      // Attribute the photo to its capture day, but measure progress at write time.
+      event.receivedAt = new Date().toISOString();
       await getAnalyticsStore().insert([event]);
     },
     now: () => Date.now(),
@@ -76,7 +78,11 @@ export function sweepPeopleCountSoon(limit: number = PEOPLE_CONFIG.sweep.batch) 
   const now = Date.now();
   if (now - (g.__ftlPeopleSweepAt ?? 0) < PEOPLE_CONFIG.sweep.everyMs) return;
   g.__ftlPeopleSweepAt = now;
-  background(() => getPeopleCount().processDue(limit));
+  background(async () => {
+    const { counted, skipped } = await getPeopleCount().processDue(limit);
+    if (counted || skipped)
+      logEvent("people_count_batch", { countedPhotos: counted, skippedPhotos: skipped });
+  });
 }
 
 /** Hub: a timer in the one long-lived process (instrumentation.ts). */

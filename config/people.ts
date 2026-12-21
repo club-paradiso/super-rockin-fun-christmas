@@ -19,6 +19,8 @@ export const PEOPLE_CONFIG = {
     /** Strides of the three output heads, in input pixels. */
     strides: [8, 16, 32] as const,
   },
+  /** Euclidean limits for the temporary browser-side descriptor clusters. */
+  matching: { meanDistance: 0.49, anchorDistance: 0.55 },
   detection: {
     /** sqrt(class × objectness). Below this a box is not a face. Measured on the lab samples. */
     minScore: 0.8,
@@ -48,6 +50,8 @@ export const PEOPLE_CONFIG = {
     everyMs: 20_000,
     /** Photos per sweep that rides on someone else's request. */
     batch: 4,
+    /** More room after an admin report than on a kiosk heartbeat. */
+    adminBatch: 16,
     /** Photos per tick of the hub's own timer. */
     hubBatch: 8,
     hubIntervalMs: 15_000,

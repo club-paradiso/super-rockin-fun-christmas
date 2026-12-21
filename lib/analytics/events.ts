@@ -157,5 +157,9 @@ export function serverEvent(input: {
 }
 
 export function isLate(e: AnalyticsEvent): boolean {
-  return Date.parse(e.receivedAt) - Date.parse(e.occurredAt) > LATE_AFTER_MS;
+  // A later server-side headcount is intentional backfill, not delayed delivery.
+  return (
+    e.type !== "photo_people_counted" &&
+    Date.parse(e.receivedAt) - Date.parse(e.occurredAt) > LATE_AFTER_MS
+  );
 }

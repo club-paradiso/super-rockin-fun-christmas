@@ -187,6 +187,37 @@ describe("「촬영 인원」 background counting (D150)", () => {
     for (const l of logs) expect(Object.keys(l.fields).sort()).toEqual(["photoId", "reason"]);
   });
 
+  it("drains a multi-batch backlog of old photos on consecutive sweeps", async () => {
+    const photos = Array.from({ length: 1401 }, (_, i) => row(String(i), 22 * 24 * 60 + i));
+    const faces = Object.fromEntries(photos.map((p) => [p.id, [2]]));
+    const { service, stored, reads } = setup(photos, faces);
+    for (let i = 0; i < 88; i++) await service.processDue(16);
+    expect(new Set(stored.map((r) => r.photo.id)).size).toBe(1401);
+    expect(reads()).toBe(1401);
+  });
+
+  it("retries the last old batch immediately after a missing model is restored", async () => {
+    let missing = true;
+    const { service, reads } = setup(
+      [row("old", 22 * 24 * 60)],
+      { old: [2] },
+      {
+        counter: {
+          ready: async () => {
+            if (missing) throw new Error("model_missing");
+          },
+          countShot: async () => 2,
+        },
+      },
+    );
+    expect(await service.processDue()).toEqual({ counted: 0, skipped: 0 });
+    expect(reads()).toBe(0);
+    expect(service.processStatus().modelError).toBe("model_missing");
+    missing = false;
+    expect(await service.processDue()).toEqual({ counted: 1, skipped: 0 });
+    expect(service.processStatus().modelError).toBeNull();
+  });
+
   it("between full scans looks only at the last hours; the full scan picks up the rest", async () => {
     const photos: PhotoRow[] = [];
     let now = NOW;

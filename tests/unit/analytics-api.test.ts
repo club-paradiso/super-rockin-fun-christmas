@@ -152,3 +152,92 @@ describe("analytics routes", () => {
     expect(ids).not.toContain("old");
   });
 });
+
+describe("on-demand unique people", () => {
+  const url = "/api/admin/analytics/unique";
+  const page = { all: true, afterId: "", permissionConfirmed: true };
+  it("requires staff, confirmation, a valid scope and enabled counting", async () => {
+    const { POST } = await import("@/app/api/admin/analytics/unique/route");
+    const call = async (body: unknown, cookie = staff) =>
+      (await POST(req(url, cookie, "POST", body), noParams)).status;
+    expect(await call(page, "")).toBe(401);
+    expect(await call({ ...page, permissionConfirmed: false })).toBe(403);
+    expect(await call({ ...page, afterId: "bad" })).toBe(400);
+    expect(
+      await call({
+        ...page,
+        all: false,
+        from: "2025-01-01T00:00:00.000Z",
+        to: "2026-01-01T00:00:00.000Z",
+      }),
+    ).toBe(400);
+    for (const key of ["PEOPLE_COUNT", "ANALYTICS"]) {
+      vi.stubEnv(key, "off");
+      try {
+        expect(await call(page)).toBe(403);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  });
+  it("lists only ids and coverage with a stable cutoff and rechecks the range on reads", async () => {
+    const { POST } = await import("@/app/api/admin/analytics/unique/route");
+    const call = (body: unknown) => POST(req(url, staff, "POST", body), noParams);
+    const res = await call(page);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const data = await res.json();
+    expect(data).toEqual({
+      ids: [photoId],
+      unavailable: 0,
+      next: photoId,
+      snapshot: expect.any(Number),
+    });
+    const end = await call({ ...page, afterId: data.next, snapshot: data.snapshot });
+    expect(await end.json()).toEqual({
+      ids: [],
+      unavailable: 0,
+      next: null,
+      snapshot: data.snapshot,
+    });
+    const earlier = {
+      from: "2000-01-01T00:00:00.000Z",
+      to: "2000-01-02T00:00:00.000Z",
+      permissionConfirmed: true,
+    };
+    expect((await (await call({ ...earlier, afterId: "" })).json()).ids).toEqual([]);
+    expect((await call({ ...earlier, id: photoId })).status).toBe(404);
+    expect((await call({ ...page, id: photoId, snapshot: 0 })).status).toBe(404);
+  });
+});
+
+it("attributes backfilled counts to capture day but timestamps progress at write time", async () => {
+  const { getBackend } = await import("@/lib/storage/server");
+  const { getPeopleCount } = await import("@/lib/people/server");
+  const { getAnalyticsStore } = await import("@/lib/analytics/server");
+  const { isLate } = await import("@/lib/analytics/events");
+  const { MOBILE_FRAME_ID } = await import("@/config/mobile");
+  const { readFile } = await import("node:fs/promises");
+  const { createHash } = await import("node:crypto");
+  const backend = getBackend();
+  const photo = await backend.photos.getById(photoId);
+  const data = await readFile("public/retouch/samples/glasses-man.jpg");
+  const image = vi.spyOn(backend.objects, "get").mockResolvedValue(data);
+  const start = Date.now();
+  const createdAt = new Date(start - 22 * 86400000).toISOString();
+  try {
+    const counted = await getPeopleCount().countOne({
+      ...photo!,
+      createdAt,
+      frameId: MOBILE_FRAME_ID,
+      contentSha256: createHash("sha256").update(data).digest("hex"),
+    });
+    expect(counted?.people).toBe(1);
+    const rows = await getAnalyticsStore().list(createdAt, new Date(start).toISOString(), 100);
+    const result = rows.find((e) => e.type === "photo_people_counted" && e.photoId === photoId)!;
+    expect(result.occurredAt).toBe(createdAt);
+    expect(Date.parse(result.receivedAt)).toBeGreaterThanOrEqual(start);
+    expect(isLate(result)).toBe(false);
+  } finally {
+    image.mockRestore();
+  }
+}, 30000);
