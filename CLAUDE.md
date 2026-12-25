@@ -318,7 +318,9 @@ looks:measure`). `/looks` is the comparison
   **Photos are larger while retaining at least four places on landscape screens** (2026-12-20,
   a user request): all nine themes have enlarged strips and wider frame limits, preserving
   proportions. The board cuts of 평화의 벽 and 눈 덮인 예배당 retain four places; pairs can still
-  hang up to eight photos. The swing is limited to 5° in CSS and the fit envelope. Phone cards
+  hang up to eight photos. The fit envelope allows a 5° swing; an ordinary change
+  swings 0.85° at most (`READABILITY.swing`, what the photos are sized for) and is made visible by
+  the fall and the fade instead (D151: never flatten those again, `tests/unit/wall-change-motion.test.ts`). Phone cards
   can grow up to 18% within the slot. The drawn ropes in sunset and pastel are raised to leave
   room for their wordmarks. The board's painted ropes are unchanged. The cross, logo, village,
   manger, setting sun and adjacent photos remain clear, as checked by

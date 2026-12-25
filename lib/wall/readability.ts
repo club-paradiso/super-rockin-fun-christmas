@@ -4,7 +4,8 @@ import { lineYAt, framedPhotoBox, phoneCardBox, stripPairBoxes, type Rect } from
 import { clipReach } from "./themes";
 
 // All distances except the output measurements are in the cut's own coordinates.
-// Keep these bounds in sync with wall-hang and wall-unclip in globals.css.
+// Bounds of a photo on the line. wall-hang and wall-unclip (globals.css) keep to the swing; only
+// the fall onto the line and the lift off it, both faded, go above it (D151).
 export const READABILITY = {
   swing: 0.85,
   lift: 0.012,
