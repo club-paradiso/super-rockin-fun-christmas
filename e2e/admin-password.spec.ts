@@ -7,6 +7,21 @@ import { enrollKiosk } from "./helpers";
  * one button, no email and no code. The credential is shared with booth enrollment; the session
  * is not.
  */
+test("a password typed before the page's script has run still turns the button on", async ({
+  page,
+}) => {
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.goto("/admin/login", { waitUntil: "commit" });
+  const field = page.getByLabel("비밀번호", { exact: true });
+  await field.fill(ENROLL_SECRET);
+  await expect(page.getByRole("button", { name: "관리자 화면 열기" })).toBeDisabled();
+  await page.getByRole("button", { name: "관리자 화면 열기" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+});
+
 test("wrong password is refused; the right one opens /admin as the shared operator", async ({
   page,
 }) => {

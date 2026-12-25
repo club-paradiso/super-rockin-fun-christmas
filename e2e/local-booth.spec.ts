@@ -426,38 +426,42 @@ function followThePicture() {
   };
 }
 
-/** Each kind of in-page address, opened as the booth opens its art. */
+/** Each kind of in-page address, opened as the booth opens its art ("hangs": over 3 s). */
 async function openablePictures() {
+  const soon = <T>(work: Promise<T>) =>
+    Promise.race([work, new Promise<string>((r) => setTimeout(() => r("hangs"), 3000))]);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 8;
   canvas.getContext("2d")!.fillRect(0, 0, 8, 8);
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>';
-  const blobs = {
-    svg: new Blob([svg], { type: "image/svg+xml" }),
-    png: await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), "image/png")),
-  };
+  const png = canvas.toDataURL("image/png");
+  const bytes = Uint8Array.from(atob(png.split(",")[1]!), (c) => c.charCodeAt(0));
+  const kinds = {
+    svg: [new Blob([svg], { type: "image/svg+xml" }), `data:image/svg+xml,${encodeURI(svg)}`],
+    png: [new Blob([bytes], { type: "image/png" }), png],
+  } as const;
   const out: string[] = [];
-  for (const [kind, blob] of Object.entries(blobs)) {
-    const data = await new Promise<string>((r) => {
-      const reader = new FileReader();
-      reader.onload = () => r(reader.result as string);
-      reader.readAsDataURL(blob);
-    });
+  for (const [kind, [blob, data]] of Object.entries(kinds)) {
+    const read = await soon(
+      new Promise<string>((r) => {
+        const reader = new FileReader();
+        reader.onload = () => r("load");
+        reader.onerror = () => r(String(reader.error?.name));
+        reader.readAsDataURL(blob);
+      }),
+    );
+    out.push(`${kind} FileReader: ${read}`);
     for (const [scheme, src] of [
       ["blob", URL.createObjectURL(blob)],
       ["data", data],
     ] as const) {
       const img = new Image();
-      const loaded = new Promise<string>((r) => {
-        img.onload = () => r("load");
-        img.onerror = () => r("error");
-      });
       img.src = src;
-      const decoded = await img.decode().then(
-        () => "decode",
+      const decoded = img.decode().then(
+        () => "decodes",
         (e: Error) => e.name,
       );
-      out.push(`${kind} ${scheme}: ${await loaded}/${decoded}`);
+      out.push(`${kind} ${scheme}: ${await soon(decoded)}`);
     }
   }
   return out.join(", ");
@@ -465,12 +469,13 @@ async function openablePictures() {
 
 /** A webcam whose picture never repeats, through the booth's real camera code. */
 function movingCamera() {
+  // Counts on from one guest's camera to the next: a repeated print is then a real repeat.
+  let tick = 0;
   navigator.mediaDevices.getUserMedia = async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 1280;
     canvas.height = 720;
     const ctx = canvas.getContext("2d")!;
-    let tick = 0;
     const timer = setInterval(() => {
       ctx.fillStyle = `hsl(${(tick * 7) % 360} 60% 50%)`;
       ctx.fillRect(0, 0, 1280, 720);

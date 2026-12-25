@@ -32,14 +32,15 @@ function copyText(value: unknown): string {
 
 /**
  * Frame art on the iPad mini 4 budget is decoded only for the frame a guest chooses (memory).
- * This keeps the pictures' files, still compressed (about 4 MB), and decodes from them. The SVGs
- * (logos, handwriting, tape) are a few KB of paths, so they are opened at once and kept.
+ * This keeps the pictures' files, still compressed, as data: addresses (about 5 MB of text), and
+ * decodes from them: opening one reads no Blob, which WebKit in CI did not do with the network
+ * gone. The SVGs (logos, handwriting, tape) are a few KB of paths, so they are opened at once.
  */
 export class ArtAhead {
-  private readonly files = new Map<string, Blob>();
+  private readonly files = new Map<string, string>();
   private readonly drawings = new Map<string, ComposeImage>();
 
-  constructor(private readonly fetchImpl: (src: string) => Promise<Blob> = fetchBlob) {}
+  constructor(private readonly fetchImpl: (src: string) => Promise<string> = fetchAsDataUrl) {}
 
   async fetchAll(sources: readonly string[]): Promise<boolean> {
     const has = (src: string) => this.files.has(src) || this.drawings.has(src);
@@ -57,12 +58,7 @@ export class ArtAhead {
   }
 
   load: AssetLoader = async (src) => {
-    const drawing = this.drawings.get(src);
-    if (drawing) return drawing;
-    const file = this.files.get(src);
-    if (!file) return loadImageAsset(src);
-    // A data: address needs nothing outside the page, whatever the network does.
-    return loadImageAsset(await dataUrl(file));
+    return this.drawings.get(src) ?? loadImageAsset(this.files.get(src) ?? src);
   };
 }
 
@@ -75,10 +71,10 @@ function dataUrl(file: Blob): Promise<string> {
   });
 }
 
-async function fetchBlob(src: string): Promise<Blob> {
+async function fetchAsDataUrl(src: string): Promise<string> {
   const response = await fetch(src);
   if (!response.ok) throw new Error(`${src}: HTTP ${response.status}`);
-  return response.blob();
+  return dataUrl(await response.blob());
 }
 
 export function useOfflineReady({
