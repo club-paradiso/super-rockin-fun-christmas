@@ -6,7 +6,7 @@ import { ENTRANCE_ASSETS, ENTRANCE_TIMING } from "@/config/wall-entrance";
 import { DEFAULT_WALL_THEME, getWallTheme } from "@/config/wall-themes";
 import { fitTheme, wallPhotoShadow } from "@/lib/wall/themes";
 import { entranceDoneMs, playableEffect } from "@/lib/wall/entrance";
-import { readableBoxes, spaceClips } from "@/lib/wall/readability";
+import { pairPlaces, readableBoxes, spaceClips } from "@/lib/wall/readability";
 import { WallImageCache, type ImageSnapshot } from "@/lib/wall/image-cache";
 import { planWallFit } from "@/lib/wall/fit";
 import { framedPhotoFrame, MOBILE_FRAME_ID } from "@/config/mobile";
@@ -216,6 +216,11 @@ export function WallApp({
     [fit],
   );
   if (plan && plan.key !== planKey) setPlanKey(plan.key);
+  // Two strips to a place only where that does not make them much smaller (D154).
+  const pairsAt = useMemo(
+    () => (plan ? pairPlaces(plan, framedPhotoFrame("film4-red")) : undefined),
+    [plan],
+  );
   // Before the first measurement: the closest cut, every slot (only for the server render).
   const theme = useMemo(
     () => plan?.theme ?? fitTheme(baseTheme, aspect),
@@ -538,6 +543,7 @@ export function WallApp({
     effects,
     debut,
     pairable,
+    pairsAt,
     ordering: feed?.ordering ?? "fair",
   } as const;
   // Where the places hang, for the scheduler: it fills the wall from its middle (D136).
@@ -581,6 +587,7 @@ export function WallApp({
           effects: latest.current.effects,
           debut: latest.current.debut,
           pairable: latest.current.pairable,
+          pairPlaces: latest.current.pairsAt,
           places: latest.current.places,
           priority: latest.current.priority,
           createdAt: latest.current.taken,

@@ -463,7 +463,7 @@ describe("a theme cut for the screen's shape (D91)", () => {
       }
     }
     // Bethlehem's village and manger and the setting sun of 성탄의 별, on the board.
-    expect(board("bethlehem")!.keepClear).toHaveLength(5);
+    expect(board("bethlehem")!.keepClear).toHaveLength(4);
     expect(board("star-of-peace")!.keepClear).toHaveLength(1);
     expect(checked).toBeGreaterThan(100);
   });

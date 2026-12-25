@@ -529,13 +529,15 @@ const BOARD_CUTS: Record<
     strip: { width: 180, height: 540, drop: 16 },
     wideMax: 420,
     // The village's skyline in steps (its highest point under each run of columns, cypress tops
-    // included) and the manger's roof, read off the board picture column by column.
+    // included) and the manger's roof, read off the board picture column by column. The bare
+    // hillside right of the village (x 660 to 1420) was kept clear too until D154: multi-cut
+    // photos hung short for it. They may now cover it; the village and the manger stay clear.
     keepClear: [
       { x: 0, y: 865, width: 580, height: 315 },
       { x: 580, y: 945, width: 80, height: 235 },
-      { x: 660, y: 971, width: 200, height: 209 },
-      { x: 860, y: 997, width: 560, height: 183 },
       { x: 2020, y: 943, width: 300, height: 110 },
+      // The stone ledge along the foot: a long strip ends above it.
+      { x: 0, y: 1190, width: 3096, height: 100 },
     ],
     slots: [
       { x: 1648, tilt: -0.5 },

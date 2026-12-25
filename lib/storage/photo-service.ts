@@ -41,10 +41,11 @@ export interface PhotoServiceOptions {
 
 /** Derived objects that live next to a photo and must go when it goes. */
 /**
- * `wall-hd` is the wall copy since 2026-11-24 (1800 px, quality 90, 4:4:4); `wall` is the older,
- * smaller copy, no longer served but still removed with the photo on hubs that made one.
+ * `wall-hd2` is the wall copy since 2026-12-25 (D153: 1800 px, quality 90, 4:4:4, sharpened);
+ * `wall-hd` (not sharpened) and `wall` (smaller) are older copies, no longer served but still
+ * removed with the photo. A new name makes every photo already stored get the new copy.
  */
-const derivedPath = (objectPath: string, kind: "thumb" | "wall" | "wall-hd") =>
+const derivedPath = (objectPath: string, kind: "thumb" | "wall" | "wall-hd" | "wall-hd2") =>
   `${objectPath.replace(/\.[a-z]+$/, "")}.${kind}.jpg`;
 
 /**
@@ -886,7 +887,7 @@ export class PhotoService {
       const taken = Date.parse(row.createdAt);
       if (!Number.isFinite(taken) || taken < takenAfterMs) return null;
     }
-    const path = derivedPath(row.objectPath, "wall-hd");
+    const path = derivedPath(row.objectPath, "wall-hd2");
     const cached = await this.backend.objects.get(path);
     if (cached) return { data: cached, mime: "image/jpeg" };
     const original = await this.backend.objects.get(row.objectPath);
@@ -923,6 +924,7 @@ export class PhotoService {
     await this.backend.objects.remove(derivedPath(row.objectPath, "thumb"));
     await this.backend.objects.remove(derivedPath(row.objectPath, "wall"));
     await this.backend.objects.remove(derivedPath(row.objectPath, "wall-hd"));
+    await this.backend.objects.remove(derivedPath(row.objectPath, "wall-hd2"));
     // The session video goes wherever the photo goes (D72): both names, recorded or not.
     for (const mime of VIDEO_MIMES)
       await this.backend.objects.remove(videoPath(row.objectPath, mime));

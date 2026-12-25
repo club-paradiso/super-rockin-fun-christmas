@@ -3093,3 +3093,42 @@ and its 0.85° limit.
 - Low-spec mode, reduced motion and 「등장 효과」 are as in D151.
 
 Not checked: the church LED, its PC and Millumin.
+
+## D153 · Sharper pictures: the iPad's print at 2×, the wall copy sharpened (2026-12-25)
+
+The user: "사진 화질도 좀 개선해주라". Measured before changing anything:
+
+- The venue booth runs the iPad mini 4 budget (every `perf_sample` of ten days says `legacy`), which
+  saved the 600-wide frames at 1×. A film4 slot is 540 px wide and its shot holds 960, so nearly
+  half the detail across was thrown away. That tablet's own timings leave room: compose 22 ms and
+  JPEG 51 ms at the median, over 947 prints.
+- The 1200-wide polaroid already holds more pixels than its 720 px of camera picture: no gain.
+- On the wall a strip is shown at under half its copy's size; the browser's shrinking softens it.
+
+So: `outputMinWidth: 1200` on that budget (`savedScales`), falling back to the old 1× print if the
+larger one cannot be made, and `?hq=0` on the booth address to go back at once. The frame art stays
+at 1× (ten decoded 1200 × 3600 pictures would not fit a 2 GB tablet). The wall copy is lightly
+sharpened (`WALL_SHARPEN`) under a new name, so photos already stored get it too.
+
+Costs: a strip's file grows about three times (still far under the 4 MB limit), so its upload takes
+longer. Photos already stored keep the detail they were saved with. Memory on the real iPad mini 4
+and the look on the church LED are not checked.
+
+## D154 · Multi-cut photos hang larger (2026-12-25)
+
+The user: "2컷 이상의 사진들이 보니까 폴라로이드 사진 때문에 미디어월에 사이즈가 많이 작게 나오고
+있어". Measured on the 3096 × 1290 board with the background in use (베들레헴): one cut of a film4
+strip was 166 × 114 px beside a polaroid's 376 × 376, the smallest of the nine backgrounds.
+
+- Two strips to a place share the width a polaroid gets, which holds them near 600 px tall. A place
+  now takes a pair only while each strip keeps 82 % of a lone strip's height (`pairPlaces`,
+  `READABILITY.pairShare`). On the board that ends pairs in three places of 베들레헴 and one of
+  성탄의 별. **Cost: 베들레헴 hangs at most five photos at once there, not eight** (D124).
+- On 베들레헴's board the bare hillside right of the village (x 660 to 1420) is no longer kept
+  clear. The village itself, the manger, the cross and the logo still are, and a strip ends above
+  the stone ledge. Its fourth place is over the manger and stays short.
+- `maxGrowth` 1.32 → 1.5 and `minCutShare` 0.12 → 0.14: strips stopped short of the room they had.
+- Four photos in a 1:3 strip can never match one photo in a polaroid: the strip would have to be
+  taller than the screen.
+
+Not checked: the church LED.
