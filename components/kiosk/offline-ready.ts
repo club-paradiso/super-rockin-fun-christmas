@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { OFFERED_V2_FRAMES } from "@/config/frames/v2";
 import { FONT_STACK } from "@/lib/canvas";
 import { frameAssetSources, loadImageAsset, type AssetLoader } from "@/lib/compositor/assets";
+import type { ComposeImage } from "@/lib/compositor/types";
 import { loadFrameFonts } from "@/lib/compositor/fonts";
 import { KIOSK_COPY, localizedLabel, type KioskLang } from "@/lib/kiosk/copy";
 import { FULLSCREEN_COPY } from "./fullscreen";
@@ -31,30 +32,36 @@ function copyText(value: unknown): string {
 
 /**
  * Frame art on the iPad mini 4 budget is decoded only for the frame a guest chooses (memory).
- * This keeps the files themselves, still compressed (about 4 MB), and decodes from them.
+ * This keeps the pictures' files, still compressed (about 4 MB), and decodes from them. The SVGs
+ * (logos, handwriting, tape) are a few KB of paths, so they are opened at once and kept.
  */
 export class ArtAhead {
   private readonly files = new Map<string, Blob>();
+  private readonly drawings = new Map<string, ComposeImage>();
 
   constructor(private readonly fetchImpl: (src: string) => Promise<Blob> = fetchBlob) {}
 
   async fetchAll(sources: readonly string[]): Promise<boolean> {
-    const missing = sources.filter((src) => !this.files.has(src));
+    const has = (src: string) => this.files.has(src) || this.drawings.has(src);
     await Promise.all(
-      missing.map((src) =>
-        this.fetchImpl(src).then(
-          (file) => void this.files.set(src, file),
-          () => undefined,
+      sources
+        .filter((src) => !has(src))
+        .map((src) =>
+          (src.endsWith(".svg")
+            ? loadImageAsset(src).then((drawing) => void this.drawings.set(src, drawing))
+            : this.fetchImpl(src).then((file) => void this.files.set(src, file))
+          ).catch(() => undefined),
         ),
-      ),
     );
-    return sources.every((src) => this.files.has(src));
+    return sources.every(has);
   }
 
   load: AssetLoader = async (src) => {
+    const drawing = this.drawings.get(src);
+    if (drawing) return drawing;
     const file = this.files.get(src);
     if (!file) return loadImageAsset(src);
-    // Not a blob: address: with the network gone, WebKit did not open one here (CI, 2026-12-25).
+    // A data: address needs nothing outside the page, whatever the network does.
     return loadImageAsset(await dataUrl(file));
   };
 }

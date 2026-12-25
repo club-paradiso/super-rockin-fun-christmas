@@ -426,6 +426,43 @@ function followThePicture() {
   };
 }
 
+/** Each kind of in-page address, opened as the booth opens its art. */
+async function openablePictures() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 8;
+  canvas.getContext("2d")!.fillRect(0, 0, 8, 8);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>';
+  const blobs = {
+    svg: new Blob([svg], { type: "image/svg+xml" }),
+    png: await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), "image/png")),
+  };
+  const out: string[] = [];
+  for (const [kind, blob] of Object.entries(blobs)) {
+    const data = await new Promise<string>((r) => {
+      const reader = new FileReader();
+      reader.onload = () => r(reader.result as string);
+      reader.readAsDataURL(blob);
+    });
+    for (const [scheme, src] of [
+      ["blob", URL.createObjectURL(blob)],
+      ["data", data],
+    ] as const) {
+      const img = new Image();
+      const loaded = new Promise<string>((r) => {
+        img.onload = () => r("load");
+        img.onerror = () => r("error");
+      });
+      img.src = src;
+      const decoded = await img.decode().then(
+        () => "decode",
+        (e: Error) => e.name,
+      );
+      out.push(`${kind} ${scheme}: ${await loaded}/${decoded}`);
+    }
+  }
+  return out.join(", ");
+}
+
 /** A webcam whose picture never repeats, through the booth's real camera code. */
 function movingCamera() {
   navigator.mediaDevices.getUserMedia = async () => {
@@ -718,7 +755,7 @@ test.describe("iPadOS 15", () => {
     page,
     context,
   }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(180_000);
     const sent = await watch(context);
     const scripts: string[] = [];
     page.on("request", (r) => {
@@ -743,6 +780,12 @@ test.describe("iPadOS 15", () => {
     const failed: string[] = [];
     page.on("requestfailed", (r) => failed.push(r.url()));
     await context.setOffline(true);
+    // Which kinds of picture this engine opens with the network gone (WebKit runs in CI only).
+    console.log(`[offline] ${await page.evaluate(openablePictures)}`);
+    // A frame whose art is a photograph, then one that has only drawings.
+    await shoot(page, "check2");
+    await page.getByTestId("save-next").click();
+    await page.getByTestId("confirm-unsaved-leave").click();
     await shoot(page, "film", { color: "sepia" });
     const photo = await saveFile(page, "save-photo");
     const meta = await sharp(photo.bytes).metadata();
