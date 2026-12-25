@@ -488,7 +488,7 @@ describe("planWallFit (D110)", () => {
         ["peace-wall", 3.0],
         ["peace-wall", 3.2],
         ["snowy-chapel", 2.0],
-        ["bethlehem", 2.0],
+        // Not 베들레헴 since D154: its larger photos keep a band on screens narrower than 2.4:1.
         ["sunset-window", 2.3],
         ["pastel-coast", 2.3],
         ["winter-sea", 2.3],

@@ -3120,13 +3120,18 @@ The user: "2컷 이상의 사진들이 보니까 폴라로이드 사진 때문�
 있어". Measured on the 3096 × 1290 board with the background in use (베들레헴): one cut of a film4
 strip was 166 × 114 px beside a polaroid's 376 × 376, the smallest of the nine backgrounds.
 
-- Two strips to a place share the width a polaroid gets, which holds them near 600 px tall. A place
-  now takes a pair only while each strip keeps 82 % of a lone strip's height (`pairPlaces`,
-  `READABILITY.pairShare`). On the board that ends pairs in three places of 베들레헴 and one of
-  성탄의 별. **Cost: 베들레헴 hangs at most five photos at once there, not eight** (D124).
-- On 베들레헴's board the bare hillside right of the village (x 660 to 1420) is no longer kept
-  clear. The village itself, the manger, the cross and the logo still are, and a strip ends above
-  the stone ledge. Its fourth place is over the manger and stays short.
+- **The photos come first.** The first version of this change still kept 베들레헴's village and
+  manger clear, which left one short place and at most five photos. The user, on seeing it: "배경
+  요소를 가리더라도 사진이 핵심" (they had said the same of the chapel, D143). So photos may cover any
+  scenery: `keepClear` (D138) is gone, with the village, the manger and the setting sun it held.
+  Only the cross and the logo stay clear.
+- On the board 베들레헴 and 성탄의 별 have four places over the whole width left of the cross, each
+  wide enough for two large strips. 베들레헴: about 830 to 860 px alone and 830 px in a pair, eight
+  photos at once as before.
+- A place takes a pair only while each strip keeps 82 % of a lone strip's height (`pairPlaces`,
+  `READABILITY.pairShare`). On the board every place of every background does.
+- 베들레헴 has a band on screens narrower than 2.4:1 (not at 2:1 before); from 2.4:1 to 3:1 it fills
+  the screen.
 - `maxGrowth` 1.32 → 1.5 and `minCutShare` 0.12 → 0.14: strips stopped short of the room they had.
 - Four photos in a 1:3 strip can never match one photo in a polaroid: the strip would have to be
   taller than the screen.

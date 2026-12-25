@@ -80,11 +80,7 @@ export function readableBoxes(plan: WallFitPlan, index: number, frames: readonly
     after ? (place.x + after.x) / 2 - halfGap : layout.width,
   );
   const bottom = Math.min(visible.y + visible.height - edge, layout.height - 40);
-  const avoid = [
-    ...(theme.protectedScenery ?? []),
-    ...(theme.keepClear ?? []),
-    ...(mark ? [mark] : []),
-  ];
+  const avoid = [...(theme.protectedScenery ?? []), ...(mark ? [mark] : [])];
   const radius = place.x - boxes[0]!.x;
   const angle = ((READABILITY.swing + Math.abs(place.tilt)) * Math.PI) / 180;
   const fits = (factor: number) => {
@@ -153,11 +149,7 @@ export function spaceClips(plan: WallFitPlan, strip: Frame, wide: Frame): WallFi
     (theme.scene.strip.height * READABILITY.maxGrowth + theme.scene.strip.drop) *
     (READABILITY.lift + READABILITY.gap);
   const clipFloor = mark && top > titleEnd ? Math.min(top, titleEnd + clearance) : visible.y;
-  const obstacles = [
-    ...(theme.protectedScenery ?? []),
-    ...(theme.keepClear ?? []),
-    ...(mark ? [mark] : []),
-  ];
+  const obstacles = [...(theme.protectedScenery ?? []), ...(mark ? [mark] : [])];
   let best = plan,
     score = -Infinity;
   for (const stretch of READABILITY.stretch)

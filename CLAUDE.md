@@ -323,8 +323,10 @@ looks:measure`). `/looks` is the comparison
   효과로"): a 38 % fall, a 5° swing that dies away in 3.2 s, and a drop away. Never flatten it for photo
   size (`tests/unit/wall-change-motion.test.ts`); `READABILITY.swing` sizes a photo at rest. Phone cards
   can grow up to 18% within the slot. The drawn ropes in sunset and pastel are raised to leave
-  room for their wordmarks. The board's painted ropes are unchanged. The cross, logo, village,
-  manger, setting sun and adjacent photos remain clear, as checked by
+  room for their wordmarks. The board's painted ropes are unchanged. **The photos come first** (D154, 2026-12-25, a
+  user decision: "배경 요소를 가리더라도 사진이 핵심"): a photo may cover any scenery (village,
+  manger, sun, chapel); never shrink or move one for it. Only the cross, the logo and adjacent
+  photos remain clear, as checked by
   `tests/unit/wall-themes.test.ts` and `tests/unit/wall-fit.test.ts`. Keep `pairGap` large enough
   to distinguish two strips and their combined width within `wideMax`.
 - **전체화면 on the wall: one way in, only Escape out** (a user decision, 2026-11-25,

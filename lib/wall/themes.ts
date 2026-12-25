@@ -91,13 +91,6 @@ export interface WallTheme {
   scene: WallSceneConfig;
   /** Background details that must remain on screen (scene px), clear of hung photos. */
   protectedScenery?: readonly Rect[];
-  /**
-   * Background details no hung photo may cover (scene px): what the picture is about and sits
-   * under the line (a village, a manger, the setting sun). Unlike `protectedScenery` a screen may
-   * crop them; the planner does not read this. tests/unit/wall-themes.test.ts holds every format a
-   * place can hold, two strips sharing it included, clear of each.
-   */
-  keepClear?: readonly Rect[];
   /** Low-spec mode shows only these slot indexes. */
   liteSlots: readonly number[];
   /**
@@ -183,7 +176,6 @@ export type WallThemeLook = Pick<
   | "wordmark"
   | "emptyTextY"
   | "protectedScenery"
-  | "keepClear"
   | "loop"
 >;
 
@@ -220,8 +212,6 @@ export interface Recut {
    * has more room under the line, and a strip sized for 1080 lines hangs small in it.
    */
   strip?: WallSceneConfig["strip"];
-  /** `keepClear` of this cut, in the cut's own pixels (measured in its picture). */
-  keepClear?: readonly Rect[];
   /**
    * Indexes of the theme's `protectedScenery` that photos may cover in this cut (D143, a user
    * decision: on the board the chapel may be behind the photos so they hang in the middle). A
@@ -274,7 +264,6 @@ export function recutTheme(theme: WallTheme, cut: Recut): WallThemeLook {
       slots,
     },
     liteSlots,
-    keepClear: cut.keepClear,
     protectedScenery: theme.protectedScenery
       ?.filter((_, i) => !cut.uncover?.includes(i))
       .map((r) => {
