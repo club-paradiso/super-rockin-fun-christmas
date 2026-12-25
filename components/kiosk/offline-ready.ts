@@ -54,13 +54,18 @@ export class ArtAhead {
   load: AssetLoader = async (src) => {
     const file = this.files.get(src);
     if (!file) return loadImageAsset(src);
-    const url = URL.createObjectURL(file);
-    try {
-      return await loadImageAsset(url);
-    } finally {
-      URL.revokeObjectURL(url);
-    }
+    // Not a blob: address: with the network gone, WebKit did not open one here (CI, 2026-12-25).
+    return loadImageAsset(await dataUrl(file));
   };
+}
+
+function dataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
 }
 
 async function fetchBlob(src: string): Promise<Blob> {

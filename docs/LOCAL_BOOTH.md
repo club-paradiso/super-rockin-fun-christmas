@@ -41,6 +41,8 @@ canvas, 완성 이미지를 정리한다. 브라우저 저장소에 남을 수 �
 | `ftl.lastHandFont` | 직전에 쓴 손글씨 글꼴 (반복 방지) |
 | `ftl.boothMuted`   | 소리 끔                           |
 
+쿠키는 하나, `ftl_kiosk_probe`뿐이다. "데스크탑 사이트"로 접속한 iPad가 어느 화면(modern, legacy)을 받을지만 적혀 있다.
+
 같은 기기에 `/kiosk`가 남긴 대기열(IndexedDB `follow-the-lights`)은 `/booth`가 열지도, 보내지도, 지우지도
 않는다. 그 대기열은 `/kiosk`를 다시 열어야 전송된다.
 

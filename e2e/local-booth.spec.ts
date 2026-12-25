@@ -152,8 +152,14 @@ async function storage(page: Page) {
 
 /** Not a person's: which handwriting was drawn last, and whether the sound is off. */
 const ALLOWED_KEYS = ["ftl.lastHandFont", "ftl.boothMuted"];
+/** Which renderer a "desktop site" iPad needs (/booth/probe): "modern" or "legacy", no more. */
+const ALLOWED_COOKIES = ["ftl_kiosk_probe"];
 
 async function openBooth(page: Page, query = "?camera=mock") {
+  // The booth says on the console what it could not load or draw.
+  page.on("console", (m) => {
+    if (/^\[(?:frame-kit|looks|kiosk)/.test(m.text())) console.log(m.text());
+  });
   await page.goto(`${server.origin}/booth${query}`);
   await expect(page.locator(".kiosk-root")).toHaveAttribute("data-mode", "local");
   await expect(page.getByTestId("screen-attract")).toBeVisible();
@@ -187,7 +193,7 @@ test("start to 「다음 사람」: nothing is sent and nothing is stored", asyn
   page.on("websocket", (ws) => sockets.push(ws.url()));
   await openBooth(page);
   const before = await storage(page);
-  expect(before).toEqual({
+  expect({ ...before, cookies: [] }).toEqual({
     local: {},
     session: {},
     databases: {},
@@ -195,6 +201,7 @@ test("start to 「다음 사람」: nothing is sent and nothing is stored", asyn
     workers: 0,
     cookies: [],
   });
+  expect(before.cookies.filter((name) => !ALLOWED_COOKIES.includes(name))).toEqual([]);
   // What needs a server is not there.
   await expect(page.getByTestId("start-mobile")).toHaveCount(0);
   await shoot(page);
@@ -370,35 +377,100 @@ test("the saved file is the event booth's print, byte for byte", async ({ browse
   }
 });
 
+/**
+ * Follows the camera's picture through the page: a canvas that a <video>, or a canvas that already
+ * holds the guest, was drawn into (2D, pixels or WebGL) holds the guest too. The sample pictures of
+ * the picker and the options screen are cached on purpose and are nobody's.
+ */
+function followThePicture() {
+  const w = window as unknown as { __urls: Set<string>; __guest: Set<HTMLCanvasElement> };
+  w.__urls = new Set();
+  w.__guest = new Set();
+  const pixels = new WeakSet<object>();
+  const create = URL.createObjectURL.bind(URL);
+  const revoke = URL.revokeObjectURL.bind(URL);
+  URL.createObjectURL = (obj: Blob | MediaSource) => {
+    const url = create(obj);
+    w.__urls.add(url);
+    return url;
+  };
+  URL.revokeObjectURL = (url: string) => {
+    w.__urls.delete(url);
+    revoke(url);
+  };
+  const guests = (source: unknown) =>
+    source instanceof HTMLVideoElement ||
+    (source instanceof HTMLCanvasElement && w.__guest.has(source)) ||
+    (source instanceof HTMLImageElement && source.src.startsWith("blob:")) ||
+    (typeof source === "object" && source !== null && pixels.has(source));
+  type Draw = (this: { canvas: HTMLCanvasElement }, ...args: unknown[]) => unknown;
+  const into = (proto: object, method: string) => {
+    const methods = proto as Record<string, Draw>;
+    const real = methods[method]!;
+    methods[method] = function (...args) {
+      if (args.some(guests)) w.__guest.add(this.canvas);
+      return real.apply(this, args);
+    };
+  };
+  into(CanvasRenderingContext2D.prototype, "drawImage");
+  into(CanvasRenderingContext2D.prototype, "putImageData");
+  into(WebGLRenderingContext.prototype, "texImage2D");
+  const read = CanvasRenderingContext2D.prototype.getImageData;
+  CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+    const data = read.apply(this, args);
+    if (w.__guest.has(this.canvas)) {
+      pixels.add(data);
+      pixels.add(data.data);
+    }
+    return data;
+  };
+}
+
+/** A webcam whose picture never repeats, through the booth's real camera code. */
+function movingCamera() {
+  navigator.mediaDevices.getUserMedia = async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1280;
+    canvas.height = 720;
+    const ctx = canvas.getContext("2d")!;
+    let tick = 0;
+    const timer = setInterval(() => {
+      ctx.fillStyle = `hsl(${(tick * 7) % 360} 60% 50%)`;
+      ctx.fillRect(0, 0, 1280, 720);
+      ctx.fillStyle = "#fff";
+      ctx.font = "200px sans-serif";
+      ctx.fillText(String(tick++), 300, 420);
+    }, 60);
+    const stream = canvas.captureStream(15);
+    const track = stream.getTracks()[0]!;
+    const stop = track.stop.bind(track);
+    track.stop = () => {
+      clearInterval(timer);
+      stop();
+    };
+    return stream;
+  };
+}
+
 test("every offered frame can be shot and saved, one guest after another (10 in a row)", async ({
   page,
 }) => {
   test.setTimeout(420_000);
-  await page.addInitScript(() => {
-    const w = window as unknown as { __urls: Set<string>; __canvases: HTMLCanvasElement[] };
-    w.__urls = new Set();
-    w.__canvases = [];
-    const create = URL.createObjectURL.bind(URL);
-    const revoke = URL.revokeObjectURL.bind(URL);
-    URL.createObjectURL = (obj: Blob | MediaSource) => {
-      const url = create(obj);
-      w.__urls.add(url);
-      return url;
-    };
-    URL.revokeObjectURL = (url: string) => {
-      w.__urls.delete(url);
-      revoke(url);
-    };
-    const createElement = document.createElement.bind(document);
-    document.createElement = ((name: string, options?: ElementCreationOptions) => {
-      const el = createElement(name, options);
-      if (name.toLowerCase() === "canvas") w.__canvases.push(el as HTMLCanvasElement);
-      return el;
-    }) as typeof document.createElement;
-  });
-  await openBooth(page);
+  await page.addInitScript(followThePicture);
+  await page.addInitScript(movingCamera);
+  /** Object URLs, and the canvases that still hold the guest (an emptied one is 0 × 0 or 1 × 1). */
+  const held = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __urls: Set<string>; __guest: Set<HTMLCanvasElement> };
+      return {
+        urls: w.__urls.size,
+        canvases: [...w.__guest]
+          .filter((c) => c.width * c.height > 1)
+          .map((c) => `${c.width}x${c.height}`),
+      };
+    });
+  await openBooth(page, "");
   const seen = new Set<string>();
-  const pixels: number[] = [];
   for (let guest = 0; guest < 10; guest++) {
     const card = OFFERED_CARDS[guest % OFFERED_CARDS.length]!;
     await shoot(page, card.id);
@@ -410,25 +482,16 @@ test("every offered frame can be shot and saved, one guest after another (10 in 
       2,
     );
     seen.add(sha(photo.bytes));
+    // The measure works: the four shots are there while the guest is.
+    const during = await held();
+    expect(during.canvases.length).toBeGreaterThanOrEqual(4);
+    expect(during.urls).toBeGreaterThan(0);
     await page.getByTestId("save-next").click();
     await expect(page.getByTestId("screen-attract")).toBeVisible();
-    const held = await page.evaluate(() => {
-      const w = window as unknown as { __urls: Set<string>; __canvases: HTMLCanvasElement[] };
-      const live = w.__canvases.filter((c) => c.width * c.height > 0);
-      return {
-        urls: w.__urls.size,
-        shots: live.filter((c) => c.width / c.height === 4 / 3 && c.width >= 960).length,
-        pixels: live.reduce((sum, c) => sum + c.width * c.height, 0),
-      };
-    });
-    expect(held.urls, `object URLs after guest ${guest + 1}`).toBe(0);
-    expect(held.shots, `shot canvases after guest ${guest + 1}`).toBe(0);
-    pixels.push(held.pixels);
+    expect(await held(), `after guest ${guest + 1}`).toEqual({ urls: 0, canvases: [] });
   }
   // Ten different pictures: nobody got the guest before.
   expect(seen.size).toBe(10);
-  // What stays (sample previews) does not grow with the guests.
-  expect(pixels[9]!).toBeLessThanOrEqual(Math.max(...pixels.slice(0, 5)));
 });
 
 test("「다음 사람」 without saving asks once", async ({ page }) => {
