@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import { KioskApp } from "@/components/kiosk/kiosk-app";
+import { EventKiosk } from "@/components/kiosk/event-kiosk";
 import { StaffNotice } from "@/components/staff-notice";
 import { kioskBootstrap } from "@/lib/kiosk/bootstrap";
 import { authenticateKiosk } from "@/lib/kiosk-auth/server";
@@ -71,7 +71,7 @@ export default async function KioskPage({
   const text = (value: string | string[] | undefined) =>
     typeof value === "string" ? value : undefined;
   return (
-    <KioskApp
+    <EventKiosk
       {...await kioskBootstrap(text(camera), {
         retouch: text(retouch),
         retouchHud: text(retouchHud),

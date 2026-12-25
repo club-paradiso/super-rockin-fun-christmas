@@ -1,3 +1,4 @@
+import { EVENT_CLOSED_HEADER } from "@/lib/booth/mode";
 import type { PhotoMime } from "@/lib/storage/types";
 import type { VideoMime } from "@/lib/video/format";
 
@@ -91,6 +92,9 @@ export class HttpCloudClient implements CloudClient, CloudInboxClient {
         res.status === 429 ||
         res.status >= 500 ||
         (retryConflict && res.status === 409);
+      // Closed for now (SHALOM_MODE=public there): the copy was not deleted, so keep the work.
+      if (res.headers.get(EVENT_CLOSED_HEADER))
+        return { ok: false, retry: true, message: "cloud closed (SHALOM_MODE=public)" };
       return { ok: false, retry, gone: res.status === 410, message: `cloud ${res.status}` };
     } catch (err) {
       const message = err instanceof Error ? err.name || err.message : String(err);

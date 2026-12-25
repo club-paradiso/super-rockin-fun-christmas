@@ -18,6 +18,10 @@ const chromiumPath = process.env.E2E_CHROMIUM_PATH;
 
 export default defineConfig({
   testDir: "./e2e",
+  // CI runs these two in a job of their own (ci.yml, local-booth-e2e); everywhere else they are in.
+  ...(process.env.E2E_OWN_JOBS === "1"
+    ? { testIgnore: /(?:local-booth|event-closed)\.spec\.ts/ }
+    : {}),
   // Checks that a fresh event starts in AI review, then sets manual for the specs (see the file).
   globalSetup: "./e2e/global-setup.ts",
   timeout: 60_000,

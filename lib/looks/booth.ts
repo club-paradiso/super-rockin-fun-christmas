@@ -38,6 +38,8 @@ export interface BoothLooks {
    * renderer. The LUTs stay loaded.
    */
   newSession(): void;
+  /** Nothing of the last photo stays in the working canvas or on the GPU (the local booth). */
+  forgetPicture(): void;
   dispose(): void;
 }
 
@@ -186,6 +188,9 @@ export function createBoothLooks({
 
     problem: () => broken,
 
+    forgetPicture() {
+      renderer?.forgetPicture();
+    },
     newSession() {
       builds = renderer ? 1 : 0;
       if (!broken) return;

@@ -8,6 +8,7 @@ import { logEvent } from "@/lib/server/log";
 import { publicOrigin } from "@/lib/server/public-url";
 import { RateLimiter } from "@/lib/server/rate-limit";
 import { isSameOrigin } from "@/lib/server/request";
+import { refuseWhenClosed } from "@/lib/server/shalom-mode";
 import { getBackend } from "@/lib/storage/server";
 
 export const runtime = "nodejs";
@@ -32,6 +33,8 @@ const limiter = new RateLimiter(20, 60_000);
  * submission. Booth photography and QR downloads are untouched.
  */
 export const POST = route("mobile_session", async (request: Request) => {
+  const closed = refuseWhenClosed();
+  if (closed) return closed;
   const config = getServerConfig();
   if (!isSameOrigin(request, [config.publicBaseUrl]))
     return jsonError(403, "cross-origin request refused");

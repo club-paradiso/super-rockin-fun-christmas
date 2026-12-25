@@ -11,6 +11,7 @@ const config = [
       "playwright-report/**",
       "test-results/**",
       "public/kiosk-legacy-assets/**",
+      "public/booth-legacy-assets/**",
       "public/people-scan/**",
       "public/retouch-lab-assets/**",
       "public/camera-lab-assets/**",

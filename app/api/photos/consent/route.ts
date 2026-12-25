@@ -5,6 +5,7 @@ import { NO_STORE, jsonError, route } from "@/lib/server/http";
 import { logEvent } from "@/lib/server/log";
 import { limiters } from "@/lib/server/rate-limit";
 import { isSameOrigin } from "@/lib/server/request";
+import { refuseWhenClosed } from "@/lib/server/shalom-mode";
 import { isUuid } from "@/lib/server/validate";
 import { requestAiReview } from "@/lib/moderation/server";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
@@ -55,6 +56,12 @@ export const POST = route("consent", async (request: Request) => {
   };
   if (typeof consent !== "boolean" || (typeof token !== "string" && !isUuid(sessionId))) {
     return jsonError(400, "consent and a sessionId or token are required");
+  }
+  // Closed (SHALOM_MODE=public): no new yes. The answer is inside this small body, so here the
+  // refusal can only come after reading it; "no" (a withdrawal) is always taken.
+  if (consent) {
+    const closed = refuseWhenClosed();
+    if (closed) return closed;
   }
   // PAUSE SUBMISSIONS stops new wall submissions only; "NO" and the photo link keep working.
   const settings = await getBackend().settings.get();

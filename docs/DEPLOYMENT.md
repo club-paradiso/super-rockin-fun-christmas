@@ -52,6 +52,7 @@ Next.js server is the only thing that talks to Supabase.
 | `PHOTO_RETENTION_DAYS`      | `30` (optional)                                                                                                                                        |
 | `NEXT_PUBLIC_CAMERA_MODE`   | `browser`                                                                                                                                              |
 | `REMOTE_CAMERA_ICE_SERVERS` | (optional) JSON array of STUN/TURN servers for Remote Camera, e.g. a TURN fallback; default is free STUN. A wrong value is ignored and shown in /admin |
+| `SHALOM_MODE`               | (optional) `event` (default) or `public`: closes the event, `/` and `/kiosk` go to `/booth` (D155, order and rollback in `docs/LOCAL_BOOTH.md`)        |
 | `REMOTE_CAMERA_DISABLED`    | (optional) `1` = every Remote Camera route answers 404 (rollback switch)                                                                               |
 
 Preview deployments get a different URL per deploy. Set `PUBLIC_BASE_URL` (Preview scope) to

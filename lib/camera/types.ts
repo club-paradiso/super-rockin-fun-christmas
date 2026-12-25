@@ -68,3 +68,6 @@ export interface CameraProvider {
   /** Called when the live feed ends unexpectedly (cable pulled, OS revoked). */
   onDisconnect(listener: () => void): () => void;
 }
+
+/** Where the pictures come from. "remote" is the paired iPhone (docs/REMOTE_CAMERA.md). */
+export type CameraMode = "browser" | "mock" | "remote";

@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { blobToArrayBuffer } from "@/lib/canvas";
 import { ANDROID_SAVED_HINT, prefersShareToSave } from "@/lib/guest/save-env";
 import { baseVideoMime, hasVideoSignature, videoExt } from "@/lib/video/format";
-import { useSaveEnv } from "./use-save-env";
+import { useSaveEnv } from "@/lib/guest/use-save-env";
 
 const noSubscribe = () => () => {};
 const VIDEO_CHECK_INTERVAL_MS = 3_000;

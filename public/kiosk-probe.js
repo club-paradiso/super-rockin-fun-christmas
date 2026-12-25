@@ -1,7 +1,8 @@
 (() => {
   const probe = document.querySelector("[data-probe-cookie]");
   // Direct access to the implementation route must not start another routing cycle.
-  if (!probe || location.pathname.replace(/\/$/, "") !== "/kiosk") return;
+  const home = probe && probe.dataset.probeHome;
+  if (!home || location.pathname.replace(/\/$/, "") !== home) return;
 
   // Safari 16.4 added color-mix. This feature probe also covers desktop-site UAs that mask
   // the iPadOS version. Camera permissions never participate in renderer selection.
@@ -10,7 +11,11 @@
   const cookie = probe.dataset.probeCookie + "=" + target;
   try {
     document.cookie =
-      cookie + "; Path=/kiosk; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+      cookie +
+      "; Path=" +
+      home +
+      "; SameSite=Lax" +
+      (location.protocol === "https:" ? "; Secure" : "");
     if (document.cookie.split(/;\s*/).includes(cookie)) {
       location.reload();
       return;

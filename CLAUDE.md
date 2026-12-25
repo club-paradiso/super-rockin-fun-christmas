@@ -10,6 +10,37 @@ Read `docs/STATUS.md` first. A local-first redesign is proposed in `docs/ARCHITE
 and staff sign in with a PIN on the hub. Until that work lands, the rules below describe the code
 as it is. Change each rule in the same PR that changes the behaviour it describes.
 
+## Two booths, one KioskApp (D155)
+
+`/kiosk` is the event booth (enrolled, QR, wall). `/booth` is the public booth without a server:
+no enrollment, the photo is saved on the guest's own device, nothing leaves it
+(`docs/LOCAL_BOOTH.md`). Both are `components/kiosk/kiosk-app.tsx`, with `mode` `event` or `local`.
+
+- **Everything that talks to a server is in `components/kiosk/event-server.tsx`**, the one
+  `BoothServer` (`components/kiosk/booth-server.ts`), given to `KioskApp` in event mode only. Never
+  add a fetch, a queue, analytics or a remote camera to `KioskApp` itself, never import that file
+  from anything `/booth` loads, and never "turn it off" in local mode with a hidden button:
+  `tests/unit/local-booth-bundle.test.ts` bundles `/booth` and fails when server code is in it.
+- **Local mode sends nothing and stores nothing.** Photos and films live in memory and go on
+  reset, idle and page leave (URLs, canvases, tracks, recorder). Browser storage gets only
+  `ftl.lastHandFont` and `ftl.boothMuted`. A queue an event booth left on the device is never
+  opened. `proxy.ts` puts a CSP (`lib/booth/csp.ts`) on `/booth` only; a new static folder the booth
+  fetches from goes into `BOOTH_FETCH_PATHS`, never `connect-src 'self'`.
+- Its settings are `config/local-booth.ts`, never `getBackend()` or a staff setting, and it builds
+  and runs with no environment variable at all. No QR in local v1: do not add a temporary upload
+  or P2P in its place.
+- The file to share is ready before the button is pressed and nothing is awaited before
+  `navigator.share` (`components/kiosk/save-screen.tsx`); a closed sheet is not an error; a
+  download inside another app's browser is never called saved.
+- **`SHALOM_MODE=event|public`** (server, default `event`; `lib/booth/mode.ts`). `public` sends `/` and
+  `/kiosk/**` to `/booth` (not on `WALL_HOSTS`) and answers 410 to new photos, films, wall "yes" and
+  phone uploads, hub routes included (`refuseWhenClosed`, before the body is read; the consent
+  route has to read its small body to know yes from no). Old `/p/` links, "no", /admin, deletion and
+  the crons go on. A new route that takes a guest's picture calls `refuseWhenClosed` and gets a
+  line in the table of `docs/LOCAL_BOOTH.md`.
+- Keep `e2e/local-booth.spec.ts` and `e2e/event-closed.spec.ts` green. The rules below about QR,
+  wall consent, uploads, staff switches and analytics are the event booth's.
+
 ## Non-negotiables
 
 - **No printing.** No printer, print queue, print layout. Delivery is QR → guest's phone.
@@ -871,6 +902,11 @@ looks:measure`). `/looks` is the comparison
 ```
 app/kiosk              booth (server gate: config + enrollment) → components/kiosk
 app/kiosk/enroll       staff device enrollment
+app/booth              the booth without a server (D155): page, legacy (iPadOS 15) and probe routes
+components/kiosk/booth-server.ts, event-server.tsx   what KioskApp may ask a server, and the one that does
+components/kiosk/save-screen.tsx, offline-ready.ts   the local booth's last screen; loading all art ahead
+lib/booth              SHALOM_MODE (mode.ts), the /booth CSP (csp.ts), its props from no settings (props.ts)
+config/local-booth.ts  the local booth's fixed settings
 app/p/[token]          phone download page + image and video routes (server reads private bucket)
 app/m/[token]          "내 사진으로 참여하기" phone page (D66): pick, turn/crop, consent, upload
 app/api/mobile         booth QR session + status (kiosk cookie), phone upload (QR token only)

@@ -7,6 +7,7 @@ import { NO_STORE, jsonError, route } from "@/lib/server/http";
 import { logEvent } from "@/lib/server/log";
 import { limiters } from "@/lib/server/rate-limit";
 import { BodyTooLargeError, isSameOrigin, readBodyLimited } from "@/lib/server/request";
+import { refuseWhenClosed } from "@/lib/server/shalom-mode";
 import { getPhotoService } from "@/lib/storage/server";
 import { SESSION_ID_PATTERN } from "@/lib/storage/token";
 import { baseVideoMime, hasVideoSignature } from "@/lib/video/format";
@@ -25,6 +26,8 @@ export const dynamic = "force-dynamic";
  * the photo's cloud copy in the background (CloudSync); this answer does not wait for it.
  */
 export const POST = route("upload_video", async (request: Request) => {
+  const closed = refuseWhenClosed();
+  if (closed) return closed;
   const config = getServerConfig();
   if (!isSameOrigin(request, [config.publicBaseUrl]))
     return jsonError(403, "cross-origin request refused");

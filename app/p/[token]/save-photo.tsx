@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ANDROID_SAVED_HINT, longPressHint, prefersShareToSave } from "@/lib/guest/save-env";
-import { useSaveEnv } from "./use-save-env";
+import { useSaveEnv } from "@/lib/guest/use-save-env";
 
 const noSubscribe = () => () => {};
 

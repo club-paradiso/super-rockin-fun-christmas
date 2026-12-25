@@ -193,6 +193,16 @@ export class LookRenderer {
     return this.canvas;
   }
 
+  /** Lets go of the last photo drawn (its texture and the picture on the canvas). */
+  forgetPicture(): void {
+    const gl = this.gl;
+    if (this.lost || gl.isContextLost()) return;
+    this.canvas.width = this.canvas.height = 1;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.imageTexture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  }
+
   /**
    * Gives the GPU memory back, and the context itself: older WebKit allows only a few WebGL
    * contexts per page, so a renderer that is replaced after a failure must not keep its own.

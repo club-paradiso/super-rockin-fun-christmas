@@ -121,11 +121,12 @@ export function readStoredHandFont(): string | null {
 }
 
 /** One server clock per booth page (lib/kiosk/clock.ts), seeded with the page's server time. */
-export function useServerClock(serverNow?: string): ServerClock {
+export function useServerClock(serverNow?: string, remember = true): ServerClock {
   const [clock] = useState(() =>
     createServerClock(
       typeof window === "undefined" ? {} : { serverIso: serverNow },
-      typeof window === "undefined" ? null : undefined,
+      // `remember` false (the local booth): no offset read or written, so this device's own clock.
+      typeof window === "undefined" || !remember ? null : undefined,
     ),
   );
   return clock;

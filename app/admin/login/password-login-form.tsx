@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { postJson } from "@/components/admin/api";
 import { nextAfterLogin } from "@/lib/staff-auth/next-path";
 
@@ -18,6 +18,13 @@ export function PasswordLoginForm() {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Typed (or filled in by a password manager) before the page's script ran: React was not
+  // listening yet, and the button would stay disabled over a full field.
+  useEffect(() => {
+    const typed = input.current?.value;
+    if (typed) setPassword(typed);
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

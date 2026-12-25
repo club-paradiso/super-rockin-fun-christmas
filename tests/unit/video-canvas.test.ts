@@ -83,6 +83,7 @@ class FakeCtx implements FramedContext {
 function setup(opts: { noCapture?: boolean } = {}) {
   const canvases: (FramedCanvas<object> & { ctx: FakeCtx })[] = [];
   const timers: { ms: number; tick: () => void; stopped: boolean }[] = [];
+  const released: unknown[] = [];
   let video: { videoWidth: number; videoHeight: number; readyState: number } | null = {
     videoWidth: 1280,
     videoHeight: 720,
@@ -107,11 +108,12 @@ function setup(opts: { noCapture?: boolean } = {}) {
         timers.push(timer);
         return () => (timer.stopped = true);
       },
+      release: (canvas, stream) => released.push(canvas, stream),
     },
     15,
     () => video,
   );
-  return { framed, canvases, timers, setVideo: (v: typeof video) => (video = v) };
+  return { framed, canvases, timers, released, setVideo: (v: typeof video) => (video = v) };
 }
 
 describe("FramedVideo", () => {
@@ -160,6 +162,22 @@ describe("FramedVideo", () => {
     const second = t.framed.open({ ...SHAPE, windowAspect: 0.75 });
     expect(second).not.toBe(first);
     expect([t.canvases[1]!.width, t.canvases[1]!.height]).toEqual([540, 720]);
+  });
+
+  it("close() keeps the canvas for the recorder; forget() lets the last one go, once", () => {
+    const t = setup();
+    const stream = t.framed.open(SHAPE);
+    t.framed.close();
+    expect(t.released).toEqual([]);
+    t.framed.forget();
+    expect(t.released).toEqual([t.canvases[0], stream]);
+    t.framed.forget();
+    expect(t.released).toHaveLength(2);
+    // Still open when the guest is gone (a session left while shooting): stopped as well.
+    t.framed.open(SHAPE);
+    t.framed.forget();
+    expect(t.timers[1]!.stopped).toBe(true);
+    expect(t.released).toHaveLength(4);
   });
 
   it("no captureStream: no framed stream (the booth records the camera as it is)", () => {
