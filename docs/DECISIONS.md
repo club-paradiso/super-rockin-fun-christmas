@@ -3078,3 +3078,18 @@ On the wall that is one picture replaced by another. The 「등장 효과」 of 
   real change on the wall.
 
 Not checked: the church LED, its PC and Millumin.
+
+## D152 · The original entrance and exit are back, whole (2026-12-25)
+
+The user, after D151: "원래 내가 구현했던 효과로 다시 돌려놓아줘". `wall-hang` and `wall-unclip` are again what
+they were before #178, number for number: a fall from 38 % above, a damped swing starting at 5°
+(3.2 s), and an exit that drops 5 %, turns 4° and fades out (1.5 s). This replaces D151's lift-off
+and its 0.85° limit.
+
+- **Known cost:** the photos stay at their larger size of 2026-12-20, so during the first swings a
+  photo may pass over the edge of the logo's or the scenery's protected area for a moment (up to
+  41 px at the full 5° on the 3096 × 1290 board, star-of-peace and Bethlehem the most). At rest
+  nothing overlaps: sizes and places did not change.
+- Low-spec mode, reduced motion and 「등장 효과」 are as in D151.
+
+Not checked: the church LED, its PC and Millumin.

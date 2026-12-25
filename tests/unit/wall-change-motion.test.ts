@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { READABILITY } from "@/lib/wall/readability";
+import { WALL_FIT } from "@/lib/wall/fit";
 import { WALL_CONFIG } from "@/config/wall";
 
 /**
@@ -29,7 +29,7 @@ function animation(selector: string) {
   return { name, ms: Number(seconds) * 1000 };
 }
 
-describe("a change of photos is seen (D151)", () => {
+describe("a change of photos is seen (D151, D152)", () => {
   it("the new photo falls in from well above, from nothing, and ends at rest", () => {
     expect(animation(".wall-photo-enter").name).toBe("wall-hang");
     const frames = keyframes("wall-hang");
@@ -48,13 +48,14 @@ describe("a change of photos is seen (D151)", () => {
     expect(keyframes(lite.name!).at(-1)!.opacity).toBe(0);
   });
 
-  it("never swings or sags past what the photos are sized for (logo, cross, neighbours)", () => {
-    for (const f of [...keyframes("wall-hang"), ...keyframes("wall-unclip")]) {
-      expect(Math.abs(f.deg)).toBeLessThanOrEqual(READABILITY.swing);
-      expect(f.y).toBeLessThanOrEqual(READABILITY.settle * 100);
-    }
-    // Once on the line, it stays there.
-    for (const f of keyframes("wall-hang").slice(1))
-      expect(f.y).toBeGreaterThanOrEqual(-READABILITY.lift * 100);
+  it("is the original swing (D152): 5° at first, dying away, never past the fit envelope", () => {
+    expect(animation(".wall-photo-enter").ms).toBe(3200);
+    const swings = keyframes("wall-hang")
+      .slice(1)
+      .map((f) => Math.abs(f.deg));
+    expect(swings[0]).toBe(5);
+    for (let i = 1; i < swings.length; i++) expect(swings[i]!).toBeLessThan(swings[i - 1]!);
+    for (const f of [...keyframes("wall-hang"), ...keyframes("wall-unclip")])
+      expect(Math.abs(f.deg)).toBeLessThanOrEqual(WALL_FIT.swingDeg);
   });
 });

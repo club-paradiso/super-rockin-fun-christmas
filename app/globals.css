@@ -460,45 +460,62 @@ body {
   animation: none;
 }
 
-/* A change of photos must be seen from across the room (D151): the old one is lifted off the
-   line and is gone, then the next one falls onto it from above, the line gives, and it settles.
-   The movement is the fall and the fade. Sideways it stays within READABILITY.swing and, once on
-   the line, within its lift and settle (lib/wall/readability.ts): the photos are sized to those,
-   and a wider swing reaches the logo or the cross. tests/unit/wall-change-motion.test.ts. */
+/* Media wall (clothesline scene): a photo is clipped on and swings to rest, then drops away.
+   Transform and opacity only. The slot's tilt sits on a wrapper, so these keyframes may use the
+   whole transform. Low-spec mode (.wall-lite) and reduced motion keep only the fades. */
 .wall-photo-enter {
   transform-origin: 50% 0;
-  animation: wall-hang 2.2s linear both;
+  animation: wall-hang 3.2s linear both;
 }
 .wall-photo-exit {
   transform-origin: 50% 0;
   animation: wall-unclip 1.5s ease-in both;
 }
+/* A damped pendulum: the photo drops from above, the line catches it (and gives a little), then
+   it swings about the clip, each swing two thirds of the last, a steady ~0.35 s per half swing,
+   and comes to rest. Each step eases in and out, the way a pendulum slows at the ends. */
 @keyframes wall-hang {
   0% {
     opacity: 0;
-    transform: translateY(-38%) rotate(-0.85deg);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.6);
+    transform: translateY(-38%) rotate(-2deg);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.45);
   }
-  32% {
+  15% {
     opacity: 1;
-    transform: translateY(0.5%) rotate(-0.85deg);
+    transform: translateY(2.2%) rotate(-5deg);
     animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
   }
+  26% {
+    transform: translateY(-0.6%) rotate(3.3deg);
+    animation-timing-function: ease-in-out;
+  }
+  37% {
+    transform: translateY(0.3%) rotate(-2.2deg);
+    animation-timing-function: ease-in-out;
+  }
   48% {
-    transform: translateY(-1.2%) rotate(0.85deg);
+    transform: translateY(0) rotate(1.5deg);
     animation-timing-function: ease-in-out;
   }
-  64% {
-    transform: translateY(0.3%) rotate(-0.6deg);
+  59% {
+    transform: rotate(-1deg);
     animation-timing-function: ease-in-out;
   }
-  82% {
-    transform: rotate(0.3deg);
+  70% {
+    transform: rotate(0.7deg);
+    animation-timing-function: ease-in-out;
+  }
+  81% {
+    transform: rotate(-0.4deg);
+    animation-timing-function: ease-in-out;
+  }
+  91% {
+    transform: rotate(0.2deg);
     animation-timing-function: ease-in-out;
   }
   100% {
     opacity: 1;
-    transform: none;
+    transform: rotate(0deg);
   }
 }
 @keyframes wall-unclip {
@@ -508,7 +525,7 @@ body {
   }
   to {
     opacity: 0;
-    transform: translateY(-14%) rotate(0.85deg);
+    transform: translateY(5%) rotate(4deg);
   }
 }
 @keyframes wall-fade-in {
