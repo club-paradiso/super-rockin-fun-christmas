@@ -1,0 +1,370 @@
+.page {
+  --ink: #26342a;
+  --rule: #c5c2ac;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(18px, env(safe-area-inset-top)) clamp(18px, 5vw, 96px)
+    max(14px, env(safe-area-inset-bottom));
+  color: var(--ink);
+  background: #f8f4e8;
+  word-break: keep-all;
+}
+.page header,
+.page footer,
+.base,
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.page header {
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 14px;
+  min-height: 54px;
+}
+.page header span,
+.top span {
+  font:
+    600 clamp(21px, 3vw, 31px)/1 "Cormorant Garamond",
+    serif;
+  letter-spacing: 0.05em;
+}
+.page footer,
+.page small,
+.base,
+.top b {
+  font: 600 11px/1.5 monospace;
+  letter-spacing: 0.13em;
+}
+.page footer {
+  border-top: 1px solid var(--rule);
+  padding-top: 14px;
+  font-size: 10px;
+}
+.space {
+  display: grid;
+  align-items: center;
+  flex: 1;
+}
+.desk {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  align-items: center;
+  gap: clamp(28px, 6vw, 110px);
+  width: min(100%, 1140px);
+  margin: 32px auto;
+}
+.controls {
+  min-width: 0;
+  max-width: 460px;
+  width: 100%;
+  margin: auto;
+}
+.controls h1 {
+  font:
+    400 clamp(32px, 4vw, 60px)/1.22 "Nanum Myeongjo",
+    serif;
+  letter-spacing: -0.065em;
+  margin: 14px 0 22px;
+}
+.controls p {
+  line-height: 1.75;
+  font-size: 16px;
+  color: #4b5547;
+}
+.page button,
+.custom label {
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.25;
+}
+.page button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.page button:focus-visible,
+.custom label:focus-within,
+.custom summary:focus-visible {
+  outline: 3px solid #b84b2d;
+  outline-offset: 3px;
+}
+.page button[aria-pressed="true"],
+.page button.primary {
+  color: #fffaf0;
+  background: #314836;
+  border-color: #314836;
+}
+.page button.primary {
+  justify-content: space-between;
+  padding: 16px 22px;
+  margin: 24px 0 6px;
+  font-size: 19px;
+  width: 100%;
+}
+.primary span {
+  font-size: 23px;
+  line-height: 1;
+}
+.page button:active {
+  transform: translateY(1px);
+}
+.page button:hover,
+.custom label:hover {
+  box-shadow: inset 0 0 0 1px #74816b;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  margin: 10px 0;
+}
+.row > span {
+  font-size: 14px;
+  margin-right: 5px;
+}
+.row button,
+.row label {
+  flex: 1 0 auto;
+}
+.row button.swatch {
+  min-height: 36px;
+  width: 36px;
+  flex: none;
+  border-radius: 50%;
+  margin: 4px;
+}
+.row button.swatch[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.custom {
+  margin-top: 12px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 15px;
+}
+.custom summary {
+  cursor: pointer;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.custom label {
+  position: relative;
+  overflow: hidden;
+}
+.custom input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.controls p.note,
+.custom p {
+  font-size: 14px;
+  color: #586252;
+  margin-top: 12px;
+}
+.controls p.error {
+  color: #94341e;
+  margin-top: 14px;
+}
+.camera {
+  background: linear-gradient(120deg, #465941, #263829);
+  padding: 0 5%;
+  border-radius: 28px;
+  border: 2px solid #293225;
+  box-shadow:
+    inset 0 2px 2px #a1a98a,
+    0 5px #1e291e,
+    0 16px 23px -9px #2e2f2766;
+  color: #f8f2df;
+}
+.top {
+  height: clamp(48px, 5vw, 76px);
+  gap: 5%;
+}
+.top span {
+  font-size: clamp(19px, 2vw, 28px);
+}
+.top i {
+  margin-left: auto;
+  height: 13px;
+  width: 13px;
+  border-radius: 50%;
+  background: #eb754b;
+  box-shadow:
+    0 0 0 3px #263326,
+    inset -2px -2px 4px #ad3411;
+}
+.top b {
+  color: #192619;
+  letter-spacing: 0.34em;
+  text-shadow: 0 1px #68735f;
+}
+.view {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4/3;
+  background: radial-gradient(ellipse at 35% 30%, #333932, #101613);
+  border-radius: 12px;
+  box-shadow:
+    0 1px 1px #788471,
+    0 0 0 5px #20271d;
+  overflow: hidden;
+}
+.view video,
+.flash,
+.view b,
+.view strong {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.view b,
+.view strong {
+  display: grid;
+  place-items: center;
+  text-shadow: 0 2px 12px #000;
+  color: white;
+}
+.view b {
+  font:
+    500 clamp(90px, 12vw, 190px) "Cormorant Garamond",
+    serif;
+}
+.flash {
+  background: white;
+}
+.lens {
+  width: 55%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#232522 0 1deg, #484b43 1deg 2deg);
+  display: grid;
+  place-items: center;
+  box-shadow:
+    0 0 0 4px #161a17,
+    0 0 0 5px #979382,
+    0 10px 26px black;
+}
+.lens i {
+  width: 86%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 9px solid #161916;
+  box-shadow:
+    0 0 0 2px #a49b82,
+    inset 0 0 22px 8px #000;
+  background:
+    radial-gradient(circle at 37% 30%, #fff9 0 2%, #e7f5ef42 3% 8%, transparent 9%),
+    radial-gradient(circle at 63% 67%, #c79a7266 0 3%, transparent 13%),
+    radial-gradient(
+      circle,
+      #0e1411 24%,
+      #26392f 26%,
+      #121815 31%,
+      #425954 47%,
+      #171e19 50%,
+      #090b0a 61%,
+      #3c423e 63%,
+      black 67%
+    );
+}
+.base {
+  padding: 17px 0 14px;
+}
+.base i {
+  display: inline-block;
+  width: 21px;
+  height: 5px;
+  margin: 0 3px;
+  background: #75806b;
+}
+.base i[data-lit="true"] {
+  background: #ffde99;
+}
+.proof {
+  display: grid;
+  place-items: center;
+  background: #ddd9ca;
+  padding: 20px;
+  border-radius: 12px;
+  min-height: 350px;
+}
+.proof img {
+  max-height: 74vh;
+  max-width: 100%;
+  width: auto;
+  box-shadow: 3px 6px 16px #41352840;
+}
+@media (max-width: 760px) {
+  .desk {
+    grid-template-columns: 100%;
+    gap: 26px;
+    max-width: 490px;
+    margin: 22px auto;
+  }
+  .page header {
+    min-height: 44px;
+    padding-bottom: 10px;
+  }
+  .page header small {
+    display: none;
+  }
+  .page footer {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  .controls h1 {
+    font-size: 32px;
+    margin: 5px 0 11px;
+  }
+  .controls p {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .controls small {
+    font-size: 10px;
+  }
+  .page button.primary {
+    margin-top: 12px;
+  }
+  .page button,
+  .custom label {
+    padding: 8px;
+    font-size: 14px;
+  }
+  .custom {
+    margin-top: 2px;
+  }
+  .proof {
+    min-height: 220px;
+    padding: 12px;
+  }
+  .proof img {
+    max-height: 43vh;
+  }
+  .camera {
+    border-radius: 20px;
+    max-width: min(100%, 55vh);
+    width: 100%;
+    margin: auto;
+  }
+  .base {
+    padding: 12px 0 10px;
+  }
+}

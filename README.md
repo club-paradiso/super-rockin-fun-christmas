@@ -1,5 +1,25 @@
 # STUDIO SHALOM
 
+## Public booth · 일반 공개 사진관
+
+Open `/booth` over HTTPS or localhost. No enrollment or account is needed. Four photos,
+silent recording (when supported), touch-up, colour, frames, JPEGs and Story export run in
+the browser. The booth never opens the event queue. Sharing and saving send files to the
+user's chosen app or device. On shared devices, downloaded files stay in Downloads.
+
+Set server environment variable `SHALOM_MODE=public` and redeploy to send `/kiosk` and
+its old renderer links to the local booth and reject new event photo, video, consent and
+mobile submissions. Guest download links, retention and operator access remain independent.
+Pause wall submissions and switch off mobile uploads in the event settings first, including
+on any separate hub. Existing on-device event queues are not erased. To host your own event,
+set `SHALOM_MODE=event` and configure your own infrastructure as below.
+
+**내 프레임**에서 빈 틀을 저장하고 투명한 네 칸을 유지한 채 꾸미세요.
+1200 × 3600 PNG, 최대 8 MB입니다. 다음 사람 버튼 또는 2분간의 비활동으로
+촬영 세션은 초기화되고 불러온 틀은 탭을 닫거나 새로고침할 때까지 유지됩니다.
+
+## Event edition
+
 STUDIO SHALOM (평화의 벽; until 2026-11-11 the project was called FOLLOW THE LIGHTS, and internal
 identifiers such as `FTL_ROLE` and the package name still are, see D73) is a web-based four-cut photo booth and participatory media-wall experience for Christmas Village 2026.
 

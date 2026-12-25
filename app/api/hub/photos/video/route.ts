@@ -19,6 +19,7 @@ export const dynamic = "force-dynamic";
  * 404 no such hub copy, 410 the copy was deleted here (final), 413 above the size cap.
  */
 export const POST = hubRoute("hub_photo_video", async (request) => {
+  if (process.env.SHALOM_MODE === "public") return jsonError(410, "event closed");
   const mime = baseVideoMime(request.headers.get("content-type"));
   const sessionId = request.headers.get("x-session-id") ?? "";
   if (!mime) return jsonError(415, "unsupported video type");

@@ -31,6 +31,7 @@ export const maxDuration = 30;
  * A failure to queue in auto mode is not an error: the photo waits for a person.
  */
 export const POST = route("consent", async (request: Request) => {
+  if (process.env.SHALOM_MODE === "public") return jsonError(410, "event closed");
   const config = getServerConfig();
   if (!isSameOrigin(request, [config.publicBaseUrl]))
     return jsonError(403, "cross-origin request refused");
