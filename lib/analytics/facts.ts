@@ -1,7 +1,8 @@
 import "server-only";
 import { ANALYTICS_CONFIG } from "@/config/analytics";
 import { cardOfFrame } from "@/config/frames/v2";
-import { isMobilePhoto } from "@/config/mobile";
+import { captureReport } from "./captures";
+import { isMobilePhoto, photoSource } from "@/config/mobile";
 import { getInquiry } from "@/lib/inquiry/server";
 import { getBackend } from "@/lib/storage/server";
 import type { AuditEvent, KioskRow, PhotoRow, StorageBackend } from "@/lib/storage/types";
@@ -26,7 +27,7 @@ export function toPhotoFact(p: PhotoRow): PhotoFact {
     kioskId: p.kioskId,
     frameId: p.frameId,
     card: isMobilePhoto(p) ? null : (cardOfFrame(p.frameId)?.id ?? null),
-    source: isMobilePhoto(p) ? "mobile" : "booth",
+    source: photoSource(p),
     createdAt: p.createdAt,
     wallConsent: p.wallConsent,
     wallPublic: p.wallPublic,
@@ -142,6 +143,12 @@ export async function loadFacts(range: Range, now = new Date()): Promise<Facts> 
     analyticsEnabled: analyticsEnabled(),
     storeName: store.name,
     photos: photoRows.map(toPhotoFact),
+    captures:
+      photos.ok && !photos.value.truncated
+        ? captureReport(
+            photoRows.map((p) => ({ source: photoSource(p), contentSha256: p.contentSha256 })),
+          )
+        : undefined,
     moderation: audit.ok
       ? audit.value.rows
           .map(toModerationFact)

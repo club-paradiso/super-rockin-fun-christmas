@@ -1,9 +1,14 @@
+import { participation, type Participation } from "./captures";
+import type { CaptureSource } from "@/lib/analytics/captures";
 import { PEOPLE_CONFIG } from "@/config/people";
 
 /** One worker, one selected period. Never serialize the matching state or expose per-person IDs. */
 export type ScanRange = { from: string; to: string } | { all: true };
+export type ScanRequest = ScanRange & { source: CaptureSource };
 export interface Census {
-  /** Saved records at the cutoff = total (available) + unavailable. */
+  /** Saved records = distinct files (available + unavailable) + copies. */
+  copies?: number;
+  unverified?: number;
   snapshot: number;
   total: number;
   unavailable: number;
@@ -19,7 +24,8 @@ export interface Census {
   unique: number;
 }
 export type ScanUpdate =
-  | { phase: "running" | "complete"; census: Census }
+  | { phase: "running"; snapshot: number; records: number; done: number }
+  | { phase: "complete"; census: Census; breakdown: Participation }
   | { phase: "error"; reason: "access" | "load" | "scan" };
 
 // A photo contributes one sample per participant, regardless of its number
@@ -70,11 +76,13 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
   // Greedy nearest-first can create a phantom person when one face has two
   // possible groups and another has only one. Allow reassignment along a
   // path of valid matches only. No group is reused within the same shot.
+  let ambiguous = false;
   for (const list of candidates) {
     list.sort((a, b) => a.d - b.d);
     const [first, second] = list;
     if (across && first && second && first.d > separationRatio * second.d) {
       // No clear best candidate. Do not force a match to increase coverage.
+      ambiguous = true;
       list.length = 0;
     }
   }
@@ -126,7 +134,9 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
       break;
     }
   }
+  const members: number[] = [];
   for (const [j, i] of owners) {
+    members.push(j);
     const { mean, samples } = groups[j]!;
     const face = faces[i]!;
     samples.push(face);
@@ -135,14 +145,18 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
     }
   }
   faces.forEach((face, i) => {
-    if (!matched.has(i)) groups.push({ mean: face.slice(), samples: [face] });
+    if (!matched.has(i)) {
+      members.push(groups.length);
+      groups.push({ mean: face.slice(), samples: [face] });
+    }
   });
+  return { members, ambiguous };
 }
 
-function representatives(sets: Float32Array[][], across = false) {
+function representatives(sets: Float32Array[][]) {
   const groups: Group[] = [];
   for (const faces of sets) faces.sort(compareFaces);
-  for (const faces of sets.sort(compareSets)) assign(groups, faces, across);
+  for (const faces of sets.sort(compareSets)) assign(groups, faces, false);
   return groups.map((g) => g.mean);
 }
 
@@ -153,7 +167,7 @@ function erase(sets: Float32Array[][]) {
 
 export class UniqueCounter {
   private readonly shots: Float32Array[][] = [];
-  private readonly photos: Float32Array[][] = [];
+  private readonly photos: { faces: Float32Array[]; day: string; comparable: boolean }[] = [];
   private visits = 0;
 
   addShot(faces: readonly Float32Array[]) {
@@ -165,10 +179,10 @@ export class UniqueCounter {
   }
 
   // No earlier photo can change how many people attended this capture.
-  finishPhoto() {
+  finishPhoto(day = "", comparable = true) {
     const people = representatives(this.shots);
     erase(this.shots);
-    if (people.length) this.photos.push(people);
+    if (people.length) this.photos.push({ faces: people.sort(compareFaces), day, comparable });
     this.visits += people.length;
     return people.length;
   }
@@ -179,17 +193,36 @@ export class UniqueCounter {
 
   // Resolve the whole period once, after the scan. Every photo contributes
   // at most one match per group, just as every cut did in the first pass.
+  summarize(days: ReadonlyMap<string, number>) {
+    const groups: Group[] = [];
+    const photos = [...this.photos].sort((a, b) => compareSets(a.faces, b.faces));
+    // Tied, identical sets are interchangeable. Group indexes never reach the UI.
+    try {
+      const matches = photos.map(({ faces, day, comparable }) => {
+        const { members, ambiguous } = assign(groups, faces, true);
+        return { day, members, comparable: comparable && !ambiguous, ambiguous };
+      });
+      return participation(days, matches);
+    } finally {
+      for (const group of groups) group.mean.fill(0);
+    }
+  }
+
   get count() {
-    const pending = representatives(this.shots);
-    const groups = representatives([...this.photos, pending], true);
-    const count = groups.length;
-    erase([pending, groups]);
-    return count;
+    const pending = representatives(this.shots).sort(compareFaces);
+    if (pending.length) this.photos.push({ faces: pending, day: "", comparable: true });
+    try {
+      return this.summarize(new Map(this.photos.map((p) => [p.day, 1]))).unique;
+    } finally {
+      if (pending.length) this.photos.pop();
+      erase([pending]);
+    }
   }
 
   clear() {
     erase(this.shots);
-    erase(this.photos);
+    erase(this.photos.map((p) => p.faces));
+    this.photos.length = 0;
     this.visits = 0;
   }
 }
@@ -197,12 +230,12 @@ export class UniqueCounter {
 /** Never substitute a zero for an unknown headcount. The record count is
  * independent of the model, and remains exact when image bytes are gone. */
 export function censusTotals(c: Census) {
-  const records = c.total + c.unavailable;
+  const records = c.total + c.unavailable + (c.copies ?? 0);
   const detected = records === 0 || c.appearances > 0;
   return {
     records,
     attendances: detected ? c.attendances : null,
     unique: detected ? c.unique : null,
-    incomplete: c.unavailable + c.failed + c.empty > 0,
+    incomplete: c.unavailable + c.failed + c.empty + (c.unverified ?? 0) > 0,
   };
 }

@@ -3,7 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { ENROLL_SECRET } from "./env";
 
 // Exercise the real worker and both WASM models. Serve only public lab samples for this test.
-test("the staff census keeps seven people across two copies of a group photo", async ({ page }) => {
+test("the staff census keeps seven people across two captures and filters a saved copy", async ({
+  page,
+}) => {
   test.setTimeout(90_000);
   const calls: string[] = [];
   await page.context().route("**/api/admin/analytics/unique", async (route) => {
@@ -11,16 +13,27 @@ test("the staff census keeps seven people across two copies of a group photo", a
     const body = request.postDataJSON();
     expect(request.method()).toBe("POST");
     expect(body.all).toBe(true);
-    expect(Object.keys(body).every((k) => ["all", "afterId", "snapshot", "id"].includes(k))).toBe(
-      true,
-    );
+    expect(body.source).toBe("all");
+    expect(
+      Object.keys(body).every((k) => ["all", "afterId", "snapshot", "id", "source"].includes(k)),
+    ).toBe(true);
+    const entry = (id: string | null, key: string, day = "2026-12-23") => ({ id, key, day });
     if (body.id === undefined) {
       calls.push("list");
       await route.fulfill({
         json:
           body.afterId === ""
-            ? { ids: ["a"], unavailable: 1, next: "a", snapshot: 1234 }
-            : { ids: ["b", "c"], unavailable: 1, next: null, snapshot: 1234 },
+            ? { entries: [entry("a", "one"), entry(null, "missing1")], next: "a", snapshot: 1234 }
+            : {
+                entries: [
+                  entry("b", "bad"),
+                  entry("c", "two", "2026-12-24"),
+                  entry(null, "missing2"),
+                  entry("d", "one"),
+                ],
+                next: null,
+                snapshot: 1234,
+              },
       });
       return;
     }
@@ -42,7 +55,7 @@ test("the staff census keeps seven people across two copies of a group photo", a
   await page.goto("/admin/login");
   await page.getByLabel("비밀번호", { exact: true }).fill(ENROLL_SECRET);
   await page.getByRole("button", { name: "관리자 화면 열기" }).click();
-  await expect(page).toHaveURL(/\/admin(\/|$)/);
+  await expect(page.getByTestId("staff-name")).toBeVisible();
   await page.goto("/admin/analytics?view=usage&range=today");
   const panel = page.getByTestId("unique-people");
   await expect(panel.getByRole("button")).toBeEnabled();
@@ -51,7 +64,15 @@ test("the staff census keeps seven people across two copies of a group photo", a
   expect(calls).toEqual([]);
   await panel.getByRole("button").click();
   await expect(panel.getByTestId("unique-result")).toHaveText("7명", { timeout: 60_000 });
-  await expect(panel.getByTestId("census-records")).toHaveText("5건");
+  await expect(panel.getByTestId("census-records")).toHaveText("6건");
+  await expect(panel.getByTestId("census-files")).toHaveText("5건");
+  await expect(panel.getByTestId("census-groups")).toHaveText("1건");
+  await expect(panel.getByTestId("census-retakes")).toHaveText("1건");
+  await expect(panel.getByTestId("census-returning")).toHaveText("7명");
+  await panel.locator("summary").click();
+  await expect(
+    panel.getByTestId("census-days").locator("tbody tr").last().locator("td"),
+  ).toHaveText(["1", "7", "7", "0", "1", "1", "0"]);
   await expect(panel.getByTestId("census-attendances")).toHaveText("14명");
   await expect(panel.getByTestId("census-summary")).toContainText("일부 집계");
   expect(calls).toEqual(["list", "list", "a", "b", "c"]);
@@ -70,7 +91,13 @@ async function scanPortraits(page: Page, photos: string[][]) {
   await page.context().route("**/api/admin/analytics/unique", async (route) => {
     const { id } = route.request().postDataJSON();
     if (id === undefined) {
-      await route.fulfill({ json: { ids, unavailable: 0, next: null, snapshot: 1234 } });
+      await route.fulfill({
+        json: {
+          entries: ids.map((id) => ({ id, day: "2026-12-25", key: "k" + id })),
+          next: null,
+          snapshot: 1234,
+        },
+      });
       return;
     }
     expect(ids).toContain(id);
@@ -88,7 +115,7 @@ async function scanPortraits(page: Page, photos: string[][]) {
   await page.goto("/admin/login");
   await page.getByLabel("비밀번호", { exact: true }).fill(ENROLL_SECRET);
   await page.getByRole("button", { name: "관리자 화면 열기" }).click();
-  await expect(page).toHaveURL(/\/admin(\/|$)/);
+  await expect(page.getByTestId("staff-name")).toBeVisible();
   await page.goto("/admin/analytics?view=usage&range=today");
   const panel = page.getByTestId("unique-people");
   await panel.getByRole("button").click();
@@ -126,6 +153,54 @@ test("four-cut strips keep eight people when participants change", async ({ page
   ]);
   await expect(panel.getByTestId("census-attendances")).toHaveText("12명", { timeout: 60_000 });
   await expect(panel.getByTestId("census-records")).toHaveText("4건");
+  await expect(panel.getByTestId("census-groups")).toHaveText("4건");
   await expect(panel.getByTestId("unique-result")).toHaveText("8명");
   await expect(panel.getByTestId("census-summary")).toContainText("모든 사진 분석 완료");
+});
+
+test("selected KST dates and source stay isolated, even with only missing evidence on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const reads: string[] = [];
+  await page.context().route("**/api/admin/analytics/unique", async (route) => {
+    const body = route.request().postDataJSON();
+    expect(body.from).toBe("2026-12-23T15:00:00.000Z");
+    expect(body.to).toBe("2026-12-25T15:00:00.000Z");
+    expect(body.id).toBeUndefined();
+    reads.push(body.source);
+    const entries =
+      body.source === "booth"
+        ? [
+            { id: null, key: "same", day: "2026-12-25" },
+            { id: null, key: "same", day: "2026-12-24" },
+            { id: null, key: null, day: "2026-12-25" },
+          ]
+        : [];
+    await route.fulfill({
+      json: { snapshot: Date.parse("2026-12-25T10:00:00Z"), entries, next: null },
+    });
+  });
+  await page.goto("/admin/login");
+  await page.getByLabel("비밀번호", { exact: true }).fill(ENROLL_SECRET);
+  await page.getByRole("button", { name: "관리자 화면 열기" }).click();
+  await expect(page.getByTestId("staff-name")).toBeVisible();
+  await page.goto("/admin/analytics?view=usage&range=custom&from=2026-12-24&to=2026-12-25");
+  const panel = page.getByTestId("unique-people");
+  await expect(panel.getByRole("radio", { name: "선택 기간" })).toBeChecked();
+  await panel.getByRole("radio", { name: "부스만" }).check();
+  await panel.getByRole("button").click();
+  await expect(panel.getByTestId("unique-result")).toHaveText("—");
+  await expect(panel.getByTestId("census-records")).toHaveText("3건");
+  await expect(panel.getByTestId("census-files")).toHaveText("2건");
+  await expect(panel.getByTestId("census-groups")).toHaveText("—");
+  await expect(panel.getByTestId("census-summary")).toContainText("집계 불가");
+  await panel.locator("summary").click();
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await panel.getByRole("radio", { name: "휴대폰만" }).check();
+  await expect(panel.getByTestId("unique-result")).toHaveCount(0);
+  await panel.getByRole("button").click();
+  await expect(panel.getByTestId("unique-result")).toHaveText("0명");
+  await expect(panel.getByTestId("census-groups")).toHaveText("0건");
+  expect(reads).toEqual(["booth", "mobile"]);
 });

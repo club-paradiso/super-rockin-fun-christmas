@@ -1,4 +1,5 @@
 import type { AiReviewStatus, ModerationStatus, WallExposure } from "@/lib/storage/types";
+import type { CaptureReport } from "./captures";
 import type { AnalyticsEvent } from "./events";
 
 /**
@@ -67,6 +68,7 @@ export interface Facts {
   analyticsEnabled: boolean;
   storeName: string;
   photos: PhotoFact[];
+  captures?: CaptureReport;
   moderation: ModerationFact[];
   events: AnalyticsEvent[];
   threads: ThreadFact[];

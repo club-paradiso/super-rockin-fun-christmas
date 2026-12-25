@@ -58,6 +58,7 @@ export function computeReport(facts: Facts, previous: Facts | null) {
     })),
     funnel: funnel(sessions, facts),
     usage: usage(facts, sessions),
+    captures: facts.sources.photos === "ok" ? (facts.captures ?? null) : null,
     people: people(facts),
     creative: creative(
       facts,

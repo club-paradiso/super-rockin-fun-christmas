@@ -1,6 +1,7 @@
 import { PEOPLE_CONFIG } from "@/config/people";
 import { decodeYuNet, shotFaces, type FaceBox, type HeadOutputs } from "./decode";
-import { UniqueCounter, type Census, type ScanRange, type ScanUpdate } from "./unique";
+import { ScanFiles, type ScanRow } from "./captures";
+import { UniqueCounter, type ScanRequest, type ScanUpdate } from "./unique";
 
 // Standalone dedicated worker. No external model host, local storage or per-person output.
 declare const importScripts: (...paths: string[]) => void;
@@ -85,7 +86,10 @@ async function detect(model: Detector, image: ImageBitmap) {
         points: b.points!.map((n) => n / k),
       });
   }
-  return shotFaces(boxes, image.width, image.height, { ...detection, max: detection.maxPerShot });
+  return shotFaces(boxes, image.width, image.height, {
+    ...detection,
+    max: detection.maxPerShot + 1,
+  });
 }
 
 async function descriptor(image: ImageBitmap, points: number[]) {
@@ -121,7 +125,7 @@ async function descriptor(image: ImageBitmap, points: number[]) {
 }
 
 class AccessError extends Error {}
-async function request(range: ScanRange, page: { id: string } | { afterId: string }) {
+async function request(range: ScanRequest, page: { id: string } | { afterId: string }) {
   for (let i = 0; ; i++) {
     // A brief network fault in a long scan must not discard every earlier
     // photo. Retries happen before any match state for this photo is changed.
@@ -157,43 +161,54 @@ async function request(range: ScanRange, page: { id: string } | { afterId: strin
   }
 }
 
+type DetectionTotals = { shots: number; appearances: number };
+
 async function photo(
   model: Detector,
-  range: ScanRange,
-  id: string,
+  range: ScanRequest,
+  row: ScanRow,
+  files: ScanFiles,
   counter: UniqueCounter,
-  stats: Census,
+  stats: DetectionTotals,
 ) {
-  const res = await request(range, { id });
-  if (res.status === 404) {
-    // Deleted or expired between listing and reading. Still a capture.
-    stats.total--;
-    stats.unavailable++;
-    return;
+  let key = row.key;
+  if (!row.id || files.alreadyRead(key)) return files.record(row.day, key, "unavailable");
+  let shots: FormDataEntryValue[];
+  try {
+    const res = await request(range, { id: row.id });
+    if (res.status === 404) return files.record(row.day, key, "unavailable");
+    if (res.status !== 422 && res.status < 500 && !res.ok) throw new AccessError();
+    const verified = res.headers.get("x-census-file");
+    if (key && verified && key !== verified) throw new Error("file_changed");
+    key ??= verified;
+    if (files.alreadyRead(key)) return files.record(row.day, key, "unavailable");
+    if (!res.ok) throw new Error("unreadable");
+    shots = (await res.formData()).getAll("shot");
+    if (!shots.length || shots.some((shot) => typeof shot === "string"))
+      throw new Error("no_shots");
+  } catch (error) {
+    if (error instanceof AccessError) throw error;
+    return files.record(row.day, key, "failed");
   }
-  if (res.status === 422 || res.status >= 500) {
-    stats.failed++;
-    return;
-  }
-  if (!res.ok) throw new Error("failed");
-  const shots = (await res.formData()).getAll("shot");
-  if (!shots.length) throw new Error("no_shots");
   let missed = false;
-
+  let blankCut = false;
   for (const shot of shots) {
     if (typeof shot === "string") throw new Error("format");
     const vectors: Float32Array[] = [];
     let image: ImageBitmap | undefined;
     try {
       image = await createImageBitmap(shot);
-      for (const box of await detect(model, image)) {
+      const boxes = await detect(model, image);
+      const limit = PEOPLE_CONFIG.detection.maxPerShot;
+      if (boxes.length > limit) missed = true;
+      for (const box of boxes.slice(0, limit)) {
         try {
           vectors.push(await descriptor(image, box.points!));
         } catch {
-          // Keep readable people from this same shot. Mark the photo incomplete.
           missed = true;
         }
       }
+      if (!vectors.length) blankCut = true;
       counter.addShot(vectors);
       stats.shots++;
       stats.appearances += vectors.length;
@@ -204,67 +219,64 @@ async function photo(
       for (const v of vectors) v.fill(0);
     }
   }
-  const found = counter.finishPhoto();
-  if (missed) {
-    stats.failed++;
-    if (found > 0) stats.partial++;
-  } else {
-    stats.checked++;
-    if (!found) stats.empty++;
-  }
+  // A readable subset helps estimate attendance, but cannot prove the whole group repeated.
+  const found = counter.finishPhoto(files.firstDay(key, row.day), !missed && !blankCut);
+  const state = missed ? (found ? "partial" : "failed") : found ? "read" : "empty";
+  files.record(row.day, key, state);
 }
 
-async function scan(range: ScanRange & { snapshot?: number }) {
-  const stats: Census = {
-    snapshot: 0,
-    total: 0,
-    attendances: 0,
-    partial: 0,
-    unavailable: 0,
-    checked: 0,
-    failed: 0,
-    empty: 0,
-    shots: 0,
-    appearances: 0,
-    unique: 0,
-  };
+async function scan(range: ScanRequest & { snapshot?: number }) {
+  const stats = { shots: 0, appearances: 0 };
+  const files = new ScanFiles();
   const counter = new UniqueCounter();
   const ids = new Set<string>();
+  const rows: ScanRow[] = [];
   let step: "load" | "scan" = "scan";
   try {
     let afterId = "";
     for (;;) {
       const res = await request(range, { afterId });
       if (!res.ok) throw new Error("list");
-      const page: { snapshot: number; ids: string[]; unavailable: number; next: string | null } =
-        await res.json();
-      if (range.snapshot !== undefined && range.snapshot !== page.snapshot)
+      const page: { snapshot: number; entries: ScanRow[]; next: string | null } = await res.json();
+      if (
+        !Number.isSafeInteger(page.snapshot) ||
+        (range.snapshot !== undefined && range.snapshot !== page.snapshot)
+      )
         throw new Error("snapshot");
       range.snapshot = page.snapshot;
-      stats.snapshot = page.snapshot;
-      for (const id of page.ids) {
-        if (ids.has(id)) throw new Error("duplicate_record");
-        ids.add(id);
+      for (const row of page.entries) {
+        if (row.id !== null) {
+          if (ids.has(row.id)) throw new Error("duplicate_record");
+          ids.add(row.id);
+        }
+        rows.push(row);
       }
-      stats.unavailable += page.unavailable;
-      if (!page.next) break;
-      if (page.next <= afterId) throw new Error("cursor");
+      if (page.next === null) break;
+      if (!page.next || page.next <= afterId) throw new Error("cursor");
       afterId = page.next;
     }
-    stats.total = ids.size;
+    const snapshot = range.snapshot;
+    // First occurrence is by KST day, never by the UUID pagination order.
+    rows.sort((a, b) => a.day.localeCompare(b.day));
+    const progress = (done: number) =>
+      send({ phase: "running", snapshot, records: rows.length, done });
+    let model: Detector | undefined;
     if (ids.size) {
-      send({ phase: "running", census: stats });
+      progress(0);
       step = "load";
-      const model = await load();
+      model = await load();
       step = "scan";
-      for (const id of ids) {
-        await photo(model, range, id, counter, stats);
-        stats.attendances = counter.attendances;
-        send({ phase: "running", census: stats });
-      }
     }
-    stats.unique = counter.count;
-    send({ phase: "complete", census: stats });
+    let done = 0;
+    for (const row of rows) {
+      if (model) await photo(model, range, row, files, counter, stats);
+      else files.record(row.day, row.key, "unavailable");
+      progress(++done);
+    }
+    const { counts, days } = files.totals();
+    const { unique, breakdown } = counter.summarize(days);
+    const census = { ...stats, ...counts, snapshot, attendances: counter.attendances, unique };
+    send({ phase: "complete", census, breakdown });
   } catch (err) {
     send({ phase: "error", reason: err instanceof AccessError ? "access" : step });
   } finally {
@@ -272,7 +284,7 @@ async function scan(range: ScanRange & { snapshot?: number }) {
     self.close();
   }
 }
-self.onmessage = (e: MessageEvent<ScanRange>) => {
+self.onmessage = (e: MessageEvent<ScanRequest>) => {
   self.onmessage = null;
   void scan(e.data);
 };
