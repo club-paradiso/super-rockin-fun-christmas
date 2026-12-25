@@ -77,7 +77,7 @@ import {
   type KioskState,
 } from "@/lib/kiosk/machine";
 import { newSessionId, releaseUrls } from "@/lib/kiosk/session";
-import { kioskRenderBudget, legacyIOS15InBrowser } from "@/lib/kiosk/legacy-ios";
+import { kioskRenderBudget, legacyIOS15InBrowser, savedScales } from "@/lib/kiosk/legacy-ios";
 import { runPhotoStages, type PhotoStages } from "@/lib/kiosk/photo-stages";
 import { BACKDROP_CHOICES, BACKDROP_CONFIG, getBackdrop, NO_BACKDROP } from "@/lib/backdrop/config";
 import { useBackdrop } from "./backdrop";
@@ -1474,37 +1474,50 @@ export function KioskApp({
         const stagesDone = boothPerf().start("stages");
         const staged = await runPhotoStages(chosen, photoStages);
         stagesDone();
-        let canvas: HTMLCanvasElement;
+        let canvas: HTMLCanvasElement | undefined;
         try {
-          if (cancelled) return;
-          const composed = boothPerf().start("compose");
-          canvas = composeFrame(frame, staged.images, {
-            createCanvas: createDomCanvas,
-            context: {
-              dateLabel: formatDateLabel(shotAt),
-              stampLabel: formatStampLabel(shotAt),
-              handFont: handFont ?? undefined,
-              assets: loaded,
-            },
-            scale: renderBudget.outputScale,
-            grade: looksRef.current?.graderFor(
-              frame.id,
-              seedFromText(sessionForLooks),
-              lookForFinal,
-            ),
-          }) as HTMLCanvasElement;
-          composed();
-        } finally {
-          staged.release();
-        }
-        try {
-          const encoded = boothPerf().start("encode");
-          const blob = await canvasToBlob(
-            canvas,
-            KIOSK_CONFIG.outputMime,
-            KIOSK_CONFIG.outputQuality,
-          );
-          encoded();
+          let blob: Blob | undefined;
+          try {
+            const scales = savedScales(renderBudget, frame.outputWidth);
+            for (const [attempt, scale] of scales.entries()) {
+              if (cancelled) return;
+              try {
+                const composed = boothPerf().start("compose");
+                canvas = composeFrame(frame, staged.images, {
+                  createCanvas: createDomCanvas,
+                  context: {
+                    dateLabel: formatDateLabel(shotAt),
+                    stampLabel: formatStampLabel(shotAt),
+                    handFont: handFont ?? undefined,
+                    assets: loaded,
+                  },
+                  scale,
+                  grade: looksRef.current?.graderFor(
+                    frame.id,
+                    seedFromText(sessionForLooks),
+                    lookForFinal,
+                  ),
+                }) as HTMLCanvasElement;
+                composed();
+                const encoded = boothPerf().start("encode");
+                blob = await canvasToBlob(
+                  canvas,
+                  KIOSK_CONFIG.outputMime,
+                  KIOSK_CONFIG.outputQuality,
+                );
+                encoded();
+                break;
+              } catch (error) {
+                if (canvas) canvas.width = canvas.height = 0;
+                if (attempt === scales.length - 1) throw error;
+                // Short of memory at the larger size: the smaller print rather than none (D153).
+                console.error(`[print] "${frame.id}" failed at ${scale}x, trying smaller`, error);
+              }
+            }
+          } finally {
+            staged.release();
+          }
+          if (!canvas || !blob) return;
           if (cancelled) return;
           setFinalImage({
             sessionId: sessionForLooks,
@@ -1521,7 +1534,7 @@ export function KioskApp({
           // Frames are final now. Keep just the encoded result and release the RGBA surfaces.
           if (legacyIOS15) releaseCanvases(shotCanvasesRef.current);
         } finally {
-          if (legacyIOS15) canvas.width = canvas.height = 0;
+          if (legacyIOS15 && canvas) canvas.width = canvas.height = 0;
         }
       })
       .catch(() => {
@@ -1549,7 +1562,7 @@ export function KioskApp({
     images,
     finalImage?.frameId,
     finalImage?.selectionKey,
-    renderBudget.outputScale,
+    renderBudget,
     handFont,
     clock,
     photoStages,

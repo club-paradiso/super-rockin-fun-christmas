@@ -111,6 +111,8 @@ export interface StepInput {
   debutYieldAfterMs?: number;
   /** Photos that may share a slot with another of them (tall strips). Absent = none pair. */
   pairable?: ReadonlySet<string>;
+  /** Which places may hang a pair, one per slot (`pairPlaces`, D154). Absent = every place. */
+  pairPlaces?: readonly boolean[];
   /**
    * Pairs are taken only while the wall stays within this many photos (a pair counts as two).
    * Every slot still gets its own photo. Default `WALL_CONFIG.maxPhotos`.
@@ -215,6 +217,7 @@ export function stepSchedule(state: WallSchedule, input: StepInput): WallSchedul
     if (
       next &&
       pairs?.has(next) &&
+      input.pairPlaces?.[free] !== false &&
       !alone &&
       hanging + 2 + otherEmpty <= max &&
       spare >= otherEmpty

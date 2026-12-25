@@ -422,8 +422,8 @@ const BASE_THEMES: readonly WallTheme[] = [
  *   hang closer together than in the 32:9 picture, `wideMax` is smaller so neighbours keep apart.
  * - `strip` (board px, D138): a photo sized for the 1080-line canvas hangs small on the 1290-line
  *   board, which has more sky under the rope. Where the theme's strip is the small one (성탄의 별,
- *   베들레헴) the board cut has its own, as large as what is under the rope allows: `keepClear`
- *   (board px) is what no photo may cover there (Bethlehem's village and manger, the setting sun).
+ *   베들레헴) the board cut has its own, as large as
+ *   two to a place allow. Photos may cover any scenery but the cross and the logo (D154).
  * - The four 32:9 originals (C01–C04) have no more height: a board shows the middle 2592 px of
  *   them, enlarged 1.19×, which is the window itself (`LED_LOOKS`). Two of them carry their paper
  *   tag far to one side; there the board look hangs the same tag nearer the photos, so that the
@@ -442,9 +442,8 @@ const BOARD_CUTS: Record<
     /** The logo's place in the board picture, where the theme's own point is not clear there. */
     wordmarkX?: number;
     wordmarkY?: number;
-    /** The board's own strip box and what no photo may cover there, in board px (D138). */
+    /** The board's own strip box, in board px (D138). */
     strip?: WallTheme["scene"]["strip"];
-    keepClear?: WallTheme["keepClear"];
     /** Protected regions of the theme that photos may cover on the board (D143). */
     uncover?: readonly number[];
     /** The cross from its top to its foot on the board, in board px (see `Recut.crossSpan`). */
@@ -505,12 +504,10 @@ const BOARD_CUTS: Record<
     // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
     // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
     crossSpan: { y: 300, height: 830 },
-    // Four large strips with a separate gap for pairs; preserve the setting sun and cross.
-    // The narrower swing (2026-12-20) allows larger pictures without touching neighbours.
-    strip: { width: 210, height: 630, drop: 16, pairGap: 42 },
+    // Four places of two full-size strips each. The photos come first (D154, 2026-12-25, a user
+    // decision): they may cover the setting sun, never the cross.
+    strip: { width: 210, height: 630, drop: 16, pairGap: 24 },
     wideMax: 462,
-    // The setting sun (centre 1899, 922), seen between the third and the fourth place.
-    keepClear: [{ x: 1840, y: 880, width: 115, height: 90 }],
     slots: [
       { x: 1083, tilt: -0.5 },
       { x: 1706, tilt: 0.4 },
@@ -524,24 +521,16 @@ const BOARD_CUTS: Record<
     // The cross from its top to its foot, 30 px to spare either way (measured in the board picture,
     // 2026-12-12): what is above and below it may leave a screen a little wider than the board.
     crossSpan: { y: 210, height: 930 },
-    // Four enlarged places between the village and the cross, with the manger and skyline
-    // kept clear. The small slot adjustments retain that clearance for the larger sizes.
-    strip: { width: 180, height: 540, drop: 16 },
-    wideMax: 420,
-    // The village's skyline in steps (its highest point under each run of columns, cypress tops
-    // included) and the manger's roof, read off the board picture column by column.
-    keepClear: [
-      { x: 0, y: 865, width: 580, height: 315 },
-      { x: 580, y: 945, width: 80, height: 235 },
-      { x: 660, y: 971, width: 200, height: 209 },
-      { x: 860, y: 997, width: 560, height: 183 },
-      { x: 2020, y: 943, width: 300, height: 110 },
-    ],
+    // The photos come first (D154, 2026-12-25, a user decision: "배경 요소를 가리더라도 사진이
+    // 핵심"): four places share the whole width left of the cross, each wide enough for two
+    // full-size strips, and photos may cover the village and the manger. Never the cross or logo.
+    strip: { width: 210, height: 630, drop: 16 },
+    wideMax: 462,
     slots: [
-      { x: 1648, tilt: -0.5 },
-      { x: 2100, tilt: 0.4 },
-      { x: 2551, tilt: -0.3 },
-      { x: 3002, tilt: 0.5 },
+      { x: 1096, tilt: -0.5 },
+      { x: 1722, tilt: 0.4 },
+      { x: 2348, tilt: -0.3 },
+      { x: 2974, tilt: 0.5 },
     ],
   },
 };

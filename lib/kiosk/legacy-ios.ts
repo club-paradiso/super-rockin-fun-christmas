@@ -43,6 +43,8 @@ export const STANDARD_RENDER_BUDGET = {
   cameraHeight: 1080,
   captureMaxWidth: KIOSK_CONFIG.captureMaxWidth,
   outputScale: KIOSK_CONFIG.outputScale,
+  /** No narrower rule of its own: every frame is saved at `outputScale`. */
+  outputMinWidth: 0,
   thumbScale: KIOSK_CONFIG.thumbScale,
   recordVideo: true,
   /**
@@ -70,7 +72,12 @@ export const LEGACY_IOS15_RENDER_BUDGET = {
   cameraWidth: 1280,
   cameraHeight: 720,
   captureMaxWidth: 960,
+  // The frame art and the fallback print are 1×. The print itself goes up to `outputMinWidth`.
   outputScale: 1,
+  // D153: a 600-wide frame saved at 1× kept about half of what the 960 × 720 shots hold (a film4
+  // slot is 540 px wide), so it is saved at 2×. The 1200-wide polaroid already uses every pixel
+  // of the shot and stays at 1×: more would only be a bigger file.
+  outputMinWidth: 1200,
   thumbScale: 0.35,
   // D130: keep the framed copy smaller than the camera stream. Verify shutter timing and
   // playback on the actual A8 alongside the compositor (docs/DEVICE_ACCEPTANCE.md).
@@ -94,4 +101,20 @@ export function kioskRenderBudget(
   legacyIOS15: boolean,
 ): typeof STANDARD_RENDER_BUDGET | typeof LEGACY_IOS15_RENDER_BUDGET {
   return legacyIOS15 ? LEGACY_IOS15_RENDER_BUDGET : STANDARD_RENDER_BUDGET;
+}
+
+/**
+ * The scales to save a frame at, best first (D153). The second, when there is one, is what the
+ * booth saved before: if a tablet short of memory cannot make the larger picture, the guest gets
+ * that one, never none. `?hq=0` on the booth address keeps to it (a staff switch for one booth).
+ */
+export function savedScales(
+  budget: { outputScale: number; outputMinWidth: number },
+  frameWidth: number,
+  search: string = typeof location === "undefined" ? "" : location.search,
+): number[] {
+  const base = budget.outputScale;
+  const best = Math.min(KIOSK_CONFIG.outputScale, budget.outputMinWidth / frameWidth);
+  const off = new URLSearchParams(search).get("hq") === "0";
+  return best > base && !off ? [best, base] : [base];
 }

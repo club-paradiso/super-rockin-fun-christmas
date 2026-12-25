@@ -12,8 +12,11 @@ export const READABILITY = {
   settle: 0.005,
   edge: 0.012,
   gap: 0.009,
-  maxGrowth: 1.32,
-  minCutShare: 0.12,
+  // D154: strips grow as far as the picture lets them (1.32 and 0.12 stopped them short of it).
+  maxGrowth: 1.5,
+  minCutShare: 0.14,
+  /** A place hangs two strips only while each keeps this share of a lone strip's height (D154). */
+  pairShare: 0.82,
   stretch: [1, 1.04, 1.08, 1.12, 1.16, 1.2, 1.24],
   shift: [0, -0.02, 0.02, -0.04, 0.04, -0.06, 0.06],
 } as const;
@@ -77,11 +80,7 @@ export function readableBoxes(plan: WallFitPlan, index: number, frames: readonly
     after ? (place.x + after.x) / 2 - halfGap : layout.width,
   );
   const bottom = Math.min(visible.y + visible.height - edge, layout.height - 40);
-  const avoid = [
-    ...(theme.protectedScenery ?? []),
-    ...(theme.keepClear ?? []),
-    ...(mark ? [mark] : []),
-  ];
+  const avoid = [...(theme.protectedScenery ?? []), ...(mark ? [mark] : [])];
   const radius = place.x - boxes[0]!.x;
   const angle = ((READABILITY.swing + Math.abs(place.tilt)) * Math.PI) / 180;
   const fits = (factor: number) => {
@@ -120,6 +119,19 @@ export function readableBoxes(plan: WallFitPlan, index: number, frames: readonly
   }));
 }
 
+/**
+ * Which places may hang two strips (D154, a user request: the multi-cut photos were too small
+ * beside the polaroids). Two strips share the width a polaroid gets, so where a lone strip can
+ * run far down the picture the pair is much smaller: there one strip hangs alone, large.
+ */
+export function pairPlaces(plan: WallFitPlan, strip: Frame): boolean[] {
+  return plan.layout.slots.map(
+    (_, i) =>
+      readableBoxes(plan, i, [strip, strip])[0]!.height >=
+      READABILITY.pairShare * readableBoxes(plan, i, [strip])[0]!.height,
+  );
+}
+
 /** Try symmetric spacing changes and small translations along the same rope.
  * Use fixed catalog samples so a feed refresh cannot move the clips. Reject
  * positions that cannot even fit the original hanging hardware. */
@@ -137,11 +149,7 @@ export function spaceClips(plan: WallFitPlan, strip: Frame, wide: Frame): WallFi
     (theme.scene.strip.height * READABILITY.maxGrowth + theme.scene.strip.drop) *
     (READABILITY.lift + READABILITY.gap);
   const clipFloor = mark && top > titleEnd ? Math.min(top, titleEnd + clearance) : visible.y;
-  const obstacles = [
-    ...(theme.protectedScenery ?? []),
-    ...(theme.keepClear ?? []),
-    ...(mark ? [mark] : []),
-  ];
+  const obstacles = [...(theme.protectedScenery ?? []), ...(mark ? [mark] : [])];
   let best = plan,
     score = -Infinity;
   for (const stretch of READABILITY.stretch)

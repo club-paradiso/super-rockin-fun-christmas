@@ -323,8 +323,10 @@ looks:measure`). `/looks` is the comparison
   효과로"): a 38 % fall, a 5° swing that dies away in 3.2 s, and a drop away. Never flatten it for photo
   size (`tests/unit/wall-change-motion.test.ts`); `READABILITY.swing` sizes a photo at rest. Phone cards
   can grow up to 18% within the slot. The drawn ropes in sunset and pastel are raised to leave
-  room for their wordmarks. The board's painted ropes are unchanged. The cross, logo, village,
-  manger, setting sun and adjacent photos remain clear, as checked by
+  room for their wordmarks. The board's painted ropes are unchanged. **The photos come first** (D154, 2026-12-25, a
+  user decision: "배경 요소를 가리더라도 사진이 핵심"): a photo may cover any scenery (village,
+  manger, sun, chapel); never shrink or move one for it. Only the cross, the logo and adjacent
+  photos remain clear, as checked by
   `tests/unit/wall-themes.test.ts` and `tests/unit/wall-fit.test.ts`. Keep `pairGap` large enough
   to distinguish two strips and their combined width within `wideMax`.
 - **전체화면 on the wall: one way in, only Escape out** (a user decision, 2026-11-25,
@@ -659,7 +661,10 @@ looks:measure`). `/looks` is the comparison
   grain is a ready tile and `filter: drop-shadow()` is off (`npm run kiosk:lite`,
   `app/kiosk-figma.css`). If a ready-made picture does not load, that booth draws its cards itself
   and loads everything, as every other booth does. The saved photo is the same compositor with
-  the same data on every budget. On every booth the colour row draws the page on show (four
+  the same data on every budget. Since D153 (2026-12-25, a user request for better picture
+  quality) the 600-wide frames are saved at 2× there too (`outputMinWidth`, `savedScales`), with the
+  old 1× print as the fallback when the tablet cannot make it and `?hq=0` to go back on one booth;
+  the frame art stays 1×. On every booth the colour row draws the page on show (four
   chips) with the screen and the other pages in the background or on the turn (`showLookPage`);
   it is still all or nothing. Whether any of this is faster on the real tablet is a number read
   from that tablet's speed log, never claimed from a desktop run.
@@ -745,7 +750,8 @@ looks:measure`). `/looks` is the comparison
   pair that enters, swings and leaves as one about the slot's clip, drawn by `stripPairBoxes`
   inside what any single photo of that slot may cover (`slotEnvelope`, so every theme and fit
   rule holds). A pair is taken only while the wall stays within `WALL_CONFIG.maxPhotos` (8) with
-  every other empty slot still getting a photo; when no rested strip is free, the partner may be
+  every other empty slot still getting a photo, and only in a
+  place where each strip keeps 82 % of a lone strip's height (`pairPlaces`, D154, a user request); when no rested strip is free, the partner may be
   one resting at least `WALL_CONFIG.partnerRestMs` (D126), never the photo that leads the place; a
   hidden photo leaves at once and its partner stays. Never in low-spec mode (`tests/unit/wall-pairs.test.ts`). **With few photos the wall is
   composed from its middle and is never emptied for nobody** (D136, 2026-12-05, a user request:

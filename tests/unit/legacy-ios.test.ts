@@ -3,6 +3,7 @@ import {
   isLegacyIOS15,
   kioskRenderBudget,
   LEGACY_IOS15_RENDER_BUDGET,
+  savedScales,
   STANDARD_RENDER_BUDGET,
 } from "@/lib/kiosk/legacy-ios";
 import { newSessionId } from "@/lib/kiosk/session";
@@ -94,6 +95,15 @@ describe("iPad mini 4 / Safari 15 detection", () => {
     expect(LEGACY_IOS15_RENDER_BUDGET.videoBitsPerSecond).toBeLessThan(
       STANDARD_RENDER_BUDGET.videoBitsPerSecond,
     );
+  });
+
+  it("saves a 600-wide frame at 2× on the iPad mini 4 too, with the old size to fall back on (D153)", () => {
+    expect(savedScales(LEGACY_IOS15_RENDER_BUDGET, 600, "")).toEqual([2, 1]);
+    // The polaroid is 1200 wide: the 720p camera has nothing more to give it.
+    expect(savedScales(LEGACY_IOS15_RENDER_BUDGET, 1200, "")).toEqual([1]);
+    expect(savedScales(LEGACY_IOS15_RENDER_BUDGET, 600, "?hq=0")).toEqual([1]);
+    for (const width of [600, 1200])
+      expect(savedScales(STANDARD_RENDER_BUDGET, width, "")).toEqual([2]);
   });
 
   it("provides Safari 15 CSS feature fallbacks without removing normal styles", () => {

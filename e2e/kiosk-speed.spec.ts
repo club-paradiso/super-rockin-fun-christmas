@@ -80,9 +80,9 @@ test.describe("iPadOS 15 profile (the iPad mini 4 render budget)", () => {
     await selectDefaultPhotos(page);
     const print = page.getByTestId("final-image");
     await expect(print).toBeVisible({ timeout: 30_000 });
-    // Composed with every picture the frame draws, at the 1× size of this budget.
+    // Composed with every picture the frame draws, saved at 2× on this budget too (D153).
     await expect(print).toHaveAttribute("data-art", "complete");
-    await expect(print).toHaveAttribute("data-width", "600");
+    await expect(print).toHaveAttribute("data-width", "1200");
     await answerForQr(page, "no");
     await nextGuest(page);
 

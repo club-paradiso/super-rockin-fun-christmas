@@ -3,7 +3,13 @@ import { getFrame } from "@/config/frames";
 import { WALL_CONFIG } from "@/config/wall";
 import { DEFAULT_WALL_THEME, getWallTheme, WALL_THEMES } from "@/config/wall-themes";
 import { planWallFit } from "@/lib/wall/fit";
-import { cutMetrics, readableBoxes, spaceClips, READABILITY } from "@/lib/wall/readability";
+import {
+  cutMetrics,
+  pairPlaces,
+  readableBoxes,
+  spaceClips,
+  READABILITY,
+} from "@/lib/wall/readability";
 import { emptySchedule, photosOnWall, stepSchedule, type WallSchedule } from "@/lib/wall/scheduler";
 
 const strip = getFrame("film4-red"),
@@ -81,6 +87,33 @@ describe("content-aware sizing", () => {
       }
     }
   });
+  it("photos come first on the LED: every place hangs two large strips, scenery or not (D154)", () => {
+    for (const theme of WALL_THEMES) {
+      const plan = spaceClips(planWallFit(theme, { width: 3096, height: 1290 })!, strip, wide);
+      expect(pairPlaces(plan, strip), theme.id).toEqual([true, true, true, true]);
+      if (theme.id !== "bethlehem" && theme.id !== "star-of-peace") continue;
+      for (let i = 0; i < 4; i++) {
+        // Bethlehem's were 553, 578, 713 and 558 alone, about the same in a pair.
+        expect(readableBoxes(plan, i, [strip])[0]!.height, theme.id).toBeGreaterThan(820);
+        expect(readableBoxes(plan, i, [strip, strip])[0]!.height, theme.id).toBeGreaterThan(790);
+      }
+    }
+  });
+  it("a place that takes no pair hangs one strip; the others still pair", () => {
+    const ids = Array.from({ length: 12 }, (_, i) => String(i));
+    let s = emptySchedule(4);
+    for (let now = 0; now <= 6000; now += 1000)
+      s = stepSchedule(s, {
+        now,
+        eligible: ids,
+        ready: new Set(ids),
+        pairable: new Set(ids),
+        pairPlaces: [false, false, false, true],
+        timings: WALL_CONFIG,
+      });
+    expect(s.slots.map((x) => !!x.partner)).toEqual([false, false, false, true]);
+    expect(photosOnWall(s)).toHaveLength(5);
+  });
   it("measures the windows inside a frame and its unprinted fraction", () => {
     const m = cutMetrics(strip, { x: 0, y: 0, width: 200, height: 600 }, 1);
     expect(m.cuts).toHaveLength(4);
@@ -103,11 +136,7 @@ describe("content-aware sizing", () => {
       ] as const) {
         const p = spaceClips(planWallFit(theme, { width, height })!, strip, wide);
         const note = theme.id + " " + width + "x" + height;
-        const blocked = [
-          ...(p.theme.keepClear ?? []),
-          ...(p.theme.protectedScenery ?? []),
-          ...(p.mark ? [p.mark] : []),
-        ];
+        const blocked = [...(p.theme.protectedScenery ?? []), ...(p.mark ? [p.mark] : [])];
         for (const frames of [[], [wide], [strip], [strip, strip], [getFrame("shalom-grid")]]) {
           let right = -Infinity;
           for (const [i, slot] of p.layout.slots.entries()) {

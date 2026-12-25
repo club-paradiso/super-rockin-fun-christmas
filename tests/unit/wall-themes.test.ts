@@ -17,7 +17,6 @@ import {
   phoneCardBox,
   ropePath,
   ropePieces,
-  stripPairBoxes,
   WALL_ROPE,
   wallLayout,
   type Rect,
@@ -423,49 +422,13 @@ describe("a theme cut for the screen's shape (D91)", () => {
       if (LARGER_ON_BOARD.includes(id)) expect(now.width, id).toBeGreaterThan(was.width);
     }
     expect(LARGER_ON_BOARD.map((id) => board(id)!.scene.strip)).toEqual([
-      { width: 210, height: 630, drop: 16, pairGap: 42 },
-      { width: 180, height: 540, drop: 16 },
+      { width: 210, height: 630, drop: 16, pairGap: 24 },
+      { width: 210, height: 630, drop: 16 },
       { width: 245, height: 735, drop: 20 },
       { width: 232, height: 696, drop: 20 },
     ]);
     // A pair keeps both full-size strips and its gap.
     expect(board("star-of-peace")!.wideMax).toBe(462);
-  });
-
-  it("no photo of any format hangs over what the picture is about under the line (D138)", () => {
-    const frames = FRAMES.map((f) => ({ width: f.outputWidth, height: f.outputHeight }));
-    let checked = 0;
-    for (const [name, theme] of LOOKS) {
-      if (!theme.keepClear?.length) continue;
-      const layout = wallLayout(theme.scene);
-      for (const region of theme.keepClear) {
-        expect(region.x, name).toBeGreaterThanOrEqual(0);
-        expect(region.x + region.width, name).toBeLessThanOrEqual(layout.width);
-        expect(region.y + region.height, name).toBeLessThanOrEqual(layout.height);
-        // 8 px of the picture between any photo and the village, the manger or the sun.
-        const kept = {
-          x: region.x - 8,
-          y: region.y - 8,
-          width: region.width + 16,
-          height: region.height + 16,
-        };
-        for (const place of layout.slots) {
-          const boxes = [
-            place.box,
-            phoneCardBox(place, theme.wideMax),
-            ...frames.map((f) => framedPhotoBox(place, f, theme.wideMax) ?? place.box),
-            // Two strips sharing the place (D124).
-            ...stripPairBoxes(place, theme.scene.strip, theme.wideMax),
-          ];
-          for (const b of boxes) expect(overlaps(kept, b), `${name} @ ${place.x}`).toBe(false);
-          checked += boxes.length;
-        }
-      }
-    }
-    // Bethlehem's village and manger and the setting sun of 성탄의 별, on the board.
-    expect(board("bethlehem")!.keepClear).toHaveLength(5);
-    expect(board("star-of-peace")!.keepClear).toHaveLength(1);
-    expect(checked).toBeGreaterThan(100);
   });
 
   it("the sanctuary photograph: one board cut from the same photograph, cross whole, photos larger", () => {

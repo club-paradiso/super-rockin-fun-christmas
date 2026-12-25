@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   await enrollKiosk(page);
 });
 
-test("iPadOS 15 profile: 필름 세피아 (3 photos), 4 shots, small composite + QR", async ({
+test("iPadOS 15 profile: 필름 세피아 (3 photos), 4 shots, full-size composite + QR", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -41,7 +41,7 @@ test("iPadOS 15 profile: 필름 세피아 (3 photos), 4 shots, small composite +
   await expect(page.locator(".kiosk-root")).toHaveAttribute("data-kiosk-frontend", "legacy");
   expect(scripts).toContain("/kiosk-legacy-assets/entry.js");
   expect(scripts.some((path) => path.startsWith("/_next/"))).toBe(false);
-  // The sepia tone is pixel arithmetic (no ctx.filter on Safari 15), at the 1× budget.
+  // The sepia tone is pixel arithmetic (no ctx.filter on Safari 15), at 2× (D153).
   // The 250 ms flash (on for every shot since 2026-11-28) can land between Playwright polls.
   // Count actual DOM insertions and confirm they cover the viewport and leave touch events
   // available. Watched before the frame is chosen: shooting starts by itself.
@@ -96,7 +96,7 @@ test("iPadOS 15 profile: 필름 세피아 (3 photos), 4 shots, small composite +
     await img.decode();
     return [img.naturalWidth, img.naturalHeight];
   });
-  expect(pixels).toEqual([600, 1800]);
+  expect(pixels).toEqual([1200, 3600]);
   await page.getByTestId("consent-no").click();
   await expect(page.getByTestId("delivery-queued")).toBeVisible();
   await expect(page.getByTestId("qr-code")).toHaveCount(0);
@@ -115,6 +115,36 @@ test("iPadOS 15 profile: 필름 세피아 (3 photos), 4 shots, small composite +
   await expect(page.getByTestId("screen-attract")).toBeVisible();
   await expect(page.getByTestId("qr-code")).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("a tablet that cannot make the 2× print still gives the guest the 1× one (D153)", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.addInitScript(() => {
+    // Safari out of canvas memory: toBlob hands back null for the large picture.
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...rest) {
+      if (this.height > 1800) callback(null);
+      else toBlob.call(this, callback, ...rest);
+    };
+  });
+  await page.goto("/kiosk?camera=mock");
+  await startSession(page, "film", { color: "cream" });
+  await expect(page.getByTestId("screen-select")).toBeVisible({ timeout: SHOOT_TIMEOUT });
+  await toConsent(page);
+  const print = page.getByTestId("final-image");
+  await expect(print).toBeVisible();
+  expect(
+    await print.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    }),
+  ).toEqual([600, 1800]);
+  await page.getByTestId("consent-no").click();
+  await expect(page.getByTestId("delivery-ready")).toBeVisible();
+  await expect(page.getByTestId("qr-code").locator("svg")).toBeVisible();
 });
 
 test("idle recovery conceals a guest photo when durable storage is unavailable", async ({
