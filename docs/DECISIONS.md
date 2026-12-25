@@ -3058,3 +3058,23 @@ the booth or asking the AI review provider) and decided "얼굴 인원 인식 �
 Not checked: the onnxruntime-web WebAssembly file inside a Vercel function (traced with
 `outputFileTracingIncludes`, not deployed here), timings on the hub PC, accuracy on real booth
 photos (no guest photo was used).
+
+## D151 · A change of photos on the wall is seen again (2026-12-25)
+
+The user reported that photos on the wall changed with no effect. Cause: the wall update of
+2026-12-20 (#178) cut the ordinary entrance from a fall of 38 % of the photo's height with a 5°
+swing to 1.2 % and 0.85°, starting at 65 % opacity, and the exit from a fade-out to a stop at 72 %.
+On the wall that is one picture replaced by another. The 「등장 효과」 of D133 was not touched.
+
+- **Entrance:** falls from 38 % above, fading in, and settles on the line (2.2 s). **Exit:** lifted
+  off the line and faded out completely (1.5 s); the place is empty for a moment before the next
+  photo falls. Low-spec mode fades out completely again too. Reduced motion is unchanged.
+- **The 5° swing did not come back.** The photos have been larger since #178: measured over all
+  themes, 5° puts them up to 41 px inside the logo's or the scenery's protected area on the
+  3096 × 1290 board; 0.85°, what the photos are sized for, touches nothing.
+- **Which photos get 「등장 효과」 is unchanged** (D133): a new photo and a 「지금 띄우기」. A photo
+  coming round again gets this ordinary entrance.
+- `tests/unit/wall-change-motion.test.ts` holds the numbers; `e2e/wall-scene.spec.ts` looks at a
+  real change on the wall.
+
+Not checked: the church LED, its PC and Millumin.

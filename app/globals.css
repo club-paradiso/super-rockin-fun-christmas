@@ -460,39 +460,55 @@ body {
   animation: none;
 }
 
-/* Keep the old photo readable until the replacement is mounted, even when
-   the scheduler wakes late. Bounds include the swing in lib/wall/readability.ts. */
+/* A change of photos must be seen from across the room (D151): the old one is lifted off the
+   line and is gone, then the next one falls onto it from above, the line gives, and it settles.
+   The movement is the fall and the fade. Sideways it stays within READABILITY.swing and, once on
+   the line, within its lift and settle (lib/wall/readability.ts): the photos are sized to those,
+   and a wider swing reaches the logo or the cross. tests/unit/wall-change-motion.test.ts. */
 .wall-photo-enter {
   transform-origin: 50% 0;
-  animation: wall-hang 1.5s ease-in-out both;
+  animation: wall-hang 2.2s linear both;
 }
 .wall-photo-exit {
   transform-origin: 50% 0;
-  animation: wall-unclip 1.5s ease-in-out both;
+  animation: wall-unclip 1.5s ease-in both;
 }
 @keyframes wall-hang {
   0% {
-    opacity: 0.65;
-    transform: translateY(-1.2%) rotate(-0.6deg);
+    opacity: 0;
+    transform: translateY(-38%) rotate(-0.85deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.6);
   }
-  25% {
+  32% {
     opacity: 1;
-    transform: translateY(0.5%) rotate(0.85deg);
+    transform: translateY(0.5%) rotate(-0.85deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
   }
-  55% {
-    transform: rotate(-0.45deg);
+  48% {
+    transform: translateY(-1.2%) rotate(0.85deg);
+    animation-timing-function: ease-in-out;
   }
-  80% {
-    transform: rotate(0.25deg);
+  64% {
+    transform: translateY(0.3%) rotate(-0.6deg);
+    animation-timing-function: ease-in-out;
+  }
+  82% {
+    transform: rotate(0.3deg);
+    animation-timing-function: ease-in-out;
   }
   100% {
+    opacity: 1;
     transform: none;
   }
 }
 @keyframes wall-unclip {
+  from {
+    opacity: 1;
+    transform: none;
+  }
   to {
-    opacity: 0.72;
-    transform: translateY(-1%) rotate(0.8deg);
+    opacity: 0;
+    transform: translateY(-14%) rotate(0.85deg);
   }
 }
 @keyframes wall-fade-in {
@@ -501,11 +517,6 @@ body {
   }
   to {
     opacity: 1;
-  }
-}
-@keyframes wall-soften {
-  to {
-    opacity: 0.72;
   }
 }
 @keyframes wall-fade-out {
@@ -684,7 +695,7 @@ body {
   display: none;
 }
 .wall-lite .wall-photo-exit {
-  animation: wall-soften 1s ease-in both;
+  animation: wall-fade-out 1s ease-in both;
 }
 @media (prefers-reduced-motion: reduce) {
   .wall-photo-enter,

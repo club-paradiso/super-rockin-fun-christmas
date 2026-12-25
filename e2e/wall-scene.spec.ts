@@ -556,6 +556,26 @@ test("D125: new photo up at once, hidden it leaves at once, and staff settings r
   // 1.5 s entering + 8 s on show; with the old 14 s it would be 15.5 s.
   expect(stayed).toBeGreaterThan(8_000);
   expect(stayed).toBeLessThan(13_000);
+  // The change itself is seen (D151): the photo leaving fades right out, and one coming round
+  // again falls onto the line from well above it. Read from the running page, frame by frame.
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('[data-phase="EXIT"] > .wall-photo-exit')].some(
+        (el) => Number(getComputedStyle(el).opacity) < 0.15,
+      ),
+    undefined,
+    { timeout: 30_000 },
+  );
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll<HTMLElement>('[data-phase="ENTER"] > .wall-photo-enter')].some(
+        (el) =>
+          new DOMMatrix(getComputedStyle(el).transform).m42 < -0.15 * el.offsetHeight &&
+          Number(getComputedStyle(el).opacity) < 0.7,
+      ),
+    undefined,
+    { timeout: 90_000 },
+  );
   expect(await page.evaluate(() => (window as unknown as { __sameLoad?: number }).__sameLoad)).toBe(
     1,
   );
