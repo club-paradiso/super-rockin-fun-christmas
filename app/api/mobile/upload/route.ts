@@ -14,6 +14,7 @@ import {
   isSameOrigin,
   readBodyLimited,
 } from "@/lib/server/request";
+import { refuseWhenClosed } from "@/lib/server/shalom-mode";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
 
 export const runtime = "nodejs";
@@ -42,6 +43,8 @@ const perQr = new RateLimiter(6, 10 * 60_000);
  * 409 paused | closed (this QR's photo was deleted), 413, 415, 429.
  */
 export const POST = route("mobile_upload", async (request: Request) => {
+  const closed = refuseWhenClosed();
+  if (closed) return closed;
   const config = getServerConfig();
   if (!isSameOrigin(request, [config.publicBaseUrl]))
     return jsonError(403, "cross-origin request refused");

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { externalBrowserUrl, inAppMenuHint } from "@/lib/guest/save-env";
-import { useSaveEnv } from "./use-save-env";
+import { useSaveEnv } from "@/lib/guest/use-save-env";
 
 /**
  * Shown only inside an app's own browser (KakaoTalk, NAVER, Instagram …), where saving often

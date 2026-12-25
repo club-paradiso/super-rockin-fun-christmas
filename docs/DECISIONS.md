@@ -3137,3 +3137,26 @@ strip was 166 × 114 px beside a polaroid's 376 × 376, the smallest of the nine
   taller than the screen.
 
 Not checked: the church LED.
+
+## D155 · A public booth without a server, beside the event booth (2026-12-25)
+
+A user decision: anyone opens `/booth`, shoots without enrolling and saves the photo on their own
+device; photos, films, face data and records go to no server; the screens are the kiosk's own.
+
+- **One `KioskApp`, two modes.** PR #193 had built a second, smaller booth and was reverted by
+  `ba37b95`; the reason is not recorded (unknown). Its UI is not brought back. Its mode switch, 410
+  refusals and "nothing is sent" test were taken up again.
+- **What talks to a server is an argument.** `BoothServer` is passed in event mode; local mode has
+  none, and a test on the bundle's file list proves the code is not shipped. A flag inside each
+  effect would have left the code there.
+- **CSP on `/booth` only**, naming the two folders it fetches. The host comes from
+  `x-forwarded-host` first: behind `next start` a rewritten request reaches the proxy a second time
+  with another Host.
+- **Not in v1**: QR delivery (no temporary upload, no P2P), staff settings, skin retouch, backgrounds,
+  camera engine, reload while offline.
+- **`SHALOM_MODE=public` closes the event** and keeps what guests were promised: links, withdrawal of
+  consent, deletion and retention. A hub that meets the closed cloud keeps its photos
+  (`x-shalom-event-closed` marks this 410; a plain 410 means the copy is gone for good).
+- The save screen puts a 1:3 strip beside the buttons from 700 px wide, so the print is large.
+
+Not checked: a real iPad mini 4, a real iPhone, KakaoTalk's and Instagram's own browsers.

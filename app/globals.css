@@ -2253,6 +2253,57 @@ body {
     width: min(100%, 34rem);
   }
 
+  /* The local booth's last screen (D155) is the wall question's layout with save buttons. */
+  .save-row {
+    display: flex;
+    gap: var(--gap-s);
+  }
+  .save-row > * {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: var(--gap-s);
+  }
+  .save-notice {
+    min-height: 1.4em;
+  }
+  /* A 1:3 strip under a title and three buttons is a thumbnail: beside them it is the picture. */
+  @media (min-width: 700px) {
+    .save-strip {
+      flex-direction: row;
+      gap: var(--gap-l);
+    }
+    .save-strip > .frame-art {
+      flex: 0.8 1 0;
+    }
+    .save-strip > .consent-body {
+      flex: 1 1 0;
+      justify-content: center;
+    }
+  }
+  /* Held upright, the print's edge would lie on the binder's rings: the rest of their column at
+     the page picture's own scale (820 × 1180, "cover"). */
+  @media (min-width: 700px) and (max-aspect-ratio: 5/4) {
+    .save-strip > .frame-art {
+      margin-left: calc(40 * max(calc(var(--bw) * 100 / 820), calc(var(--bh) * 100 / 1180)));
+    }
+  }
+  /* Holding a finger on the print saves it too, where the browser offers that. */
+  .save > .frame-art > img {
+    -webkit-touch-callout: default;
+  }
+  /* On the cover, inside another app's own browser only. */
+  .save-elsewhere {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--gap-s);
+    max-width: min(100%, 34rem);
+    text-align: center;
+    cursor: default;
+  }
+
   /* 7 · QR, and the phone-photo QR: words, a QR card, what to do next. */
   .qr-layout {
     display: grid;

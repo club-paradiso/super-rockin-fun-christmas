@@ -6,6 +6,7 @@ import { hubRoute } from "@/lib/server/hub-route";
 import { logEvent } from "@/lib/server/log";
 import { guestUrl, publicOrigin } from "@/lib/server/public-url";
 import { BodyTooLargeError, hasImageSignature, readBodyLimited } from "@/lib/server/request";
+import { refuseWhenClosed } from "@/lib/server/shalom-mode";
 import { DuplicateSessionError } from "@/lib/storage/photo-service";
 import { getPhotoService } from "@/lib/storage/server";
 import { SESSION_ID_PATTERN } from "@/lib/storage/token";
@@ -24,6 +25,8 @@ const ALLOWED_MIME = new Set<PhotoMime>(["image/jpeg", "image/png"]);
  * The cloud copy carries no consent or moderation data (D40).
  */
 export const POST = hubRoute("hub_photo_put", async (request) => {
+  const closed = refuseWhenClosed();
+  if (closed) return closed;
   const config = getServerConfig();
   const mime = (request.headers.get("content-type")?.split(";")[0]?.trim() ?? "") as PhotoMime;
   const sessionId = request.headers.get("x-session-id") ?? "";

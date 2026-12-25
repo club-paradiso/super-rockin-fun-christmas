@@ -91,6 +91,33 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  # The booth without a server (/booth, D155) and the closed event (SHALOM_MODE=public). A job of
+  # its own: ten guests in a row are minutes the shards below do not have (their slowest takes 29
+  # of its 35). E2E_OWN_JOBS leaves these two files out there, and nowhere else.
+  local-booth-e2e:
+    name: Booth without a server · nothing sent, nothing kept (Chromium)
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: /booth from the cover to 「다음 사람」, and the closed event
+        run: npx playwright test e2e/local-booth.spec.ts e2e/event-closed.spec.ts
+        env:
+          CI: "true"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-local-booth
+          path: test-results/
+          retention-days: 7
+
   # The suite is run twice: on the local file store (the hub, where staff specs for the cloud skip)
   # and on a local Supabase stack. They are separate jobs, and the hub run is split into shards:
   # one job doing both in sequence no longer fits its time limit (2026-11-14: cancelled at 35
@@ -133,6 +160,7 @@ jobs:
       - name: E2E — local file store (staff specs for the cloud skip)
         run: npx playwright test --shard=${{ matrix.shard }}/3
         env:
+          E2E_OWN_JOBS: "1"
           CI: "true"
       - if: failure()
         uses: actions/upload-artifact@v4
@@ -202,6 +230,7 @@ jobs:
           export SUPABASE_TEST_ANON_KEY="$SB_ANON_KEY" SUPABASE_TEST_MAILPIT_URL="${SB_MAILPIT_URL:-$SB_INBUCKET_URL}"
           npm run test:e2e
         env:
+          E2E_OWN_JOBS: "1"
           CI: "true"
       - if: failure()
         uses: actions/upload-artifact@v4

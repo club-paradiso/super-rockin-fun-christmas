@@ -22,19 +22,20 @@ import {
   type FrameCard,
 } from "@/config/frames/v2";
 import { KIOSK_CONFIG } from "@/config/kiosk";
-import { blobToArrayBuffer, canvasToBlob, createDomCanvas } from "@/lib/canvas";
+import { canvasToBlob, createDomCanvas } from "@/lib/canvas";
+import { createDeviceCamera } from "@/lib/camera/device";
 import {
   CameraError,
-  createCamera,
   type CameraDevice,
   type CameraErrorKind,
   type CameraMode,
   type CameraProvider,
   type CapturedFrame,
-} from "@/lib/camera";
+} from "@/lib/camera/types";
 import { composeFrame, formatDateLabel, type ComposeImage } from "@/lib/compositor";
 import { formatStampLabel, type PhotoGrader } from "@/lib/compositor/compose";
 import { FrameKit } from "@/lib/kiosk/frame-kit";
+import { lowResSource } from "@/lib/compositor/assets";
 import { staticPickThumbs } from "@/lib/kiosk/pick-thumbs";
 import type { FrameDefinition } from "@/lib/compositor/types";
 import { LOOK_IDS, LOOK_STRENGTHS, NO_LOOK, type LookStrength } from "@/config/looks";
@@ -93,16 +94,7 @@ import {
 import { shouldBlockKioskTap } from "@/lib/kiosk/tap-guard";
 import { CAMERA_RESUME_GRACE_MS, cameraRecovery } from "@/lib/kiosk/camera-recovery";
 import { HTML_LANG, KIOSK_COPY, KIOSK_LANGS, lines, type KioskCopy } from "@/lib/kiosk/copy";
-import {
-  deliverVideo,
-  fetchReviewStatus,
-  requestQr,
-  reviewLine,
-  sendWallConsent,
-  uploadOnce,
-  type ReviewLine,
-} from "@/lib/kiosk/delivery";
-import { MODERATION_CONFIG } from "@/config/moderation";
+import type { ReviewLine } from "@/lib/kiosk/delivery";
 import {
   SessionRecorder,
   browserRecorderEnv,
@@ -111,12 +103,7 @@ import {
   type RecordedVideo,
 } from "@/lib/kiosk/recorder";
 import { FramedVideo, browserFramedVideoDeps } from "@/lib/kiosk/video-canvas";
-import { ConsentQueue } from "@/lib/offline/consent-queue";
-import { openQueueStore } from "@/lib/offline/queue-store";
-import { UploadQueue, type UploadSuccess } from "@/lib/offline/upload-queue";
-import { makeQrSvg } from "@/lib/qr";
-import { HEARTBEAT_INTERVAL_MS } from "@/lib/ops/kiosks";
-import { MOBILE_UPLOAD_CONFIG } from "@/config/mobile";
+import type { UploadSuccess } from "@/lib/offline/upload-queue";
 import { boothSound, type BoothSound } from "@/lib/kiosk/sound";
 import { measureSpaceEm, spaceCorrectionEm } from "@/lib/kiosk/space";
 import { cleanOrdinal } from "@/lib/studio/day";
@@ -133,10 +120,12 @@ import {
 } from "./frame-preview";
 import { prefetch, PREFETCH_GAP_MS, RenderCache, type PrefetchJob } from "@/lib/kiosk/render-cache";
 import { HAND_FONTS } from "@/config/hand-fonts";
-import { HelpPanel, type HelpQueueView } from "./help-panel";
+import type { BoothDelivery, BoothServer } from "./booth-server";
+import type { HelpQueueView } from "./help-panel";
+import { ArtAhead, offeredArt, useOfflineReady } from "./offline-ready";
+import { OpenElsewhere, SaveScreen } from "./save-screen";
 import { boothPerf, isPerfCode } from "@/lib/kiosk/perf";
 import { PerfCorner } from "./perf-table";
-import { analyticsBeatAnswer, analyticsBeatFields, useBoothAnalytics } from "./booth-analytics";
 import { BoothScreen, BrandLockup, CameraPreview, LineIcon, ShutterButton, Tape } from "./ui";
 import { Stage } from "./stage-size";
 
@@ -376,7 +365,17 @@ function readStoredDevice(): string | undefined {
   }
 }
 
+/**
+ * Two booths, one app (D155). "event" (/kiosk) talks to its server through `server`, the one
+ * adapter: uploads, QR, wall answer, phone photos, heartbeat, help. "local" (/booth) has no
+ * server, by type: nothing of that is ever created, the photo is saved on this device, and nothing
+ * about a guest is written down. Whatever talks to a server starts with `if (!server) return`.
+ */
+type BoothMode = { mode: "event"; server: BoothServer } | { mode: "local"; server?: undefined };
+
 export function KioskApp({
+  mode,
+  server,
   cameraMode,
   initialWallSubmissions = "open",
   initialWallPublic = false,
@@ -391,7 +390,7 @@ export function KioskApp({
   retouchHud = false,
   perfHud = false,
   initialCameraEngine,
-}: {
+}: BoothMode & {
   cameraMode: CameraMode;
   frontend?: "modern" | "legacy";
   /** From event settings at page load; refreshed by heartbeats and upload responses. */
@@ -419,6 +418,7 @@ export function KioskApp({
   /** Staff's 「카메라 자동 보정」 (lib/camera-engine). Absent or "off": the booth as it always was. */
   initialCameraEngine?: CameraEngineSettings;
 }) {
+  const local = mode === "local";
   const [state, dispatch] = useReducer(kioskReducer<Shot>, null, (): State =>
     createInitialState<Shot>({
       shotCount: KIOSK_CONFIG.shotsPerSession,
@@ -451,6 +451,8 @@ export function KioskApp({
   const [privateDelivery, setPrivateDelivery] = useState(false);
 
   const cameraRef = useRef<CameraProvider | null>(null);
+  // The loaded looks (below): previews and the final composite share them.
+  const looksRef = useRef<BoothLooks | null>(null);
   // 「카메라 자동 보정」: null while staff have it off, and then nothing below does anything.
   const [engineDefault] = useState(defaultCameraEngine);
   const cameraEngine = useCameraEngine(
@@ -460,7 +462,11 @@ export function KioskApp({
   );
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [devices, setDevices] = useState<CameraDevice[]>([]);
-  const [deviceId, setDeviceId] = useState<string | undefined>(readStoredDevice);
+  const [deviceId, setDeviceId] = useState<string | undefined>(() =>
+    // The local booth keeps the chosen camera in memory only: nothing is stored on a device
+    // strangers share.
+    local ? undefined : readStoredDevice(),
+  );
   const urlsRef = useRef(new Set<string>());
   const shotCanvasesRef = useRef(new Set<HTMLCanvasElement>());
   // Tablet screen light, not a hardware LED torch (iOS Safari cannot reliably control it).
@@ -488,7 +494,6 @@ export function KioskApp({
   const legacyIOS15 = frontend === "legacy" || browserNeedsLegacyBudget;
   // PROJECT INSIGHT (lib/analytics): journey events from the screens, kept for the heartbeat.
   const analyticsResetCause = useRef<"idle" | "user">("user");
-  useBoothAnalytics(state, analyticsResetCause, legacyIOS15 ? "legacy" : "modern");
   const renderBudget = kioskRenderBudget(legacyIOS15);
 
   // The booth has one scroll area. Every new screen starts at its top (a screen left scrolled
@@ -601,7 +606,10 @@ export function KioskApp({
 
   // ── Mount: create the camera provider once ──────────────────────────────────────────────
   useEffect(() => {
-    cameraRef.current = createCamera(cameraMode, frontend === "legacy");
+    cameraRef.current = (server?.createCamera ?? createDeviceCamera)(
+      cameraMode,
+      frontend === "legacy",
+    );
     const off = cameraRef.current.onDisconnect(() => {
       setStream(null);
       dispatch({ type: "CAMERA_FAILED", kind: "missing" });
@@ -614,7 +622,7 @@ export function KioskApp({
       releaseUrls(urls);
       releaseCanvases(shotCanvases);
     };
-  }, [cameraMode, frontend]);
+  }, [server, cameraMode, frontend]);
 
   // ── Session video (D72, D130): the whole shooting as a silent clip, strictly best-effort ───
   // Recorded from the first countdown to the last capture, drawn like the photos: mirrored and
@@ -690,14 +698,21 @@ export function KioskApp({
     while (videos.size > 3) videos.delete(videos.keys().next().value!);
   }, [shotsConfirmed, state.sessionId]);
   /** The photo of this session is on the server: its video may follow. Never awaited. */
-  const sendVideo = useCallback((sessionId: string) => {
-    const pending = videosRef.current.get(sessionId);
-    if (!pending) return;
-    videosRef.current.delete(sessionId);
-    void pending
-      .then((video) => (video ? deliverVideo(sessionId, video) : false))
-      .catch(() => false);
-  }, []);
+  const sendVideo = useCallback(
+    (sessionId: string) => {
+      const pending = videosRef.current.get(sessionId);
+      if (!pending || !server) return;
+      videosRef.current.delete(sessionId);
+      server.sendVideo(sessionId, pending);
+    },
+    [server],
+  );
+
+  /** The local booth's save screen: this session's film, or null when there is none. */
+  const filmOf = useCallback(
+    (sessionId: string) => videosRef.current.get(sessionId) ?? Promise.resolve(null),
+    [],
+  );
 
   const reset = useCallback(() => {
     // A session left before the shots were confirmed has no photo, so no video either.
@@ -715,8 +730,26 @@ export function KioskApp({
     setConfirmHome(false);
     setPrivateDelivery(false);
     setScreenFlashActive(false);
+    if (local) {
+      // Nothing of a guest outlives them on a device strangers share: not the film, and not the
+      // last picture left in a working canvas.
+      videosRef.current.clear();
+      framedVideoRef.current?.forget();
+      if (toneCanvas) toneCanvas.width = toneCanvas.height = 0;
+      looksRef.current?.forgetPicture();
+    }
     dispatch({ type: "RESET" });
-  }, []);
+  }, [local]);
+  // The local booth forgets everything as the page goes away (closed, left, kept by the browser
+  // for "back"): the camera light goes off and coming back shows the cover.
+  useEffect(() => {
+    if (!local) return;
+    window.addEventListener("pagehide", reset);
+    return () => {
+      window.removeEventListener("pagehide", reset);
+      reset();
+    };
+  }, [local, reset]);
 
   // ── Camera lifecycle ─────────────────────────────────────────────────────────────────────
   const { cameraStarted, engine: engineNow } = cameraEngine;
@@ -740,9 +773,10 @@ export function KioskApp({
         const kind: CameraErrorKind = err instanceof CameraError ? err.kind : "failed";
         // A remembered device that is gone: forget it and fall back to the default camera.
         if (kind === "missing" && deviceId) {
-          try {
-            localStorage.removeItem(DEVICE_KEY);
-          } catch {}
+          if (!local)
+            try {
+              localStorage.removeItem(DEVICE_KEY);
+            } catch {}
           setDeviceId(undefined);
           return;
         }
@@ -751,7 +785,7 @@ export function KioskApp({
     return () => {
       cancelled = true;
     };
-  }, [state.phase, deviceId, cameraStarted]);
+  }, [state.phase, deviceId, cameraStarted, local]);
 
   // Camera off whenever it is not needed for shooting (v2: no retake after the review).
   useEffect(() => {
@@ -850,7 +884,8 @@ export function KioskApp({
         // The blink comes after the grab, so it can never light (or spoil) the photo itself.
         if (!cancelled) setShutterBlink((n) => n + 1);
         const canvas = frame.canvas as HTMLCanvasElement;
-        if (legacyIOS15) unclaimedCanvas = canvas;
+        // Emptied on reset, not left to the collector: always where nobody but guests is near.
+        if (legacyIOS15 || local) unclaimedCanvas = canvas;
         const blob = await canvasToBlob(canvas, "image/jpeg", 0.9);
         captured();
         if (cancelled) return;
@@ -880,6 +915,7 @@ export function KioskApp({
     state.shotIndex,
     deviceId,
     legacyIOS15,
+    local,
     renderBudget.captureMaxWidth,
     sound,
     cameraStarted,
@@ -1000,9 +1036,21 @@ export function KioskApp({
   const lazyKit = renderBudget.lazyFrameKit && staticThumbs;
   const kitRef = useRef<FrameKit | null>(null);
   const lowResArt = renderBudget.outputScale <= 1;
+  // The local booth on that budget keeps every frame's files, undecoded, so that a frame can
+  // still be chosen with the network gone (offline-ready.ts).
+  const artAhead = useMemo(
+    () =>
+      local && lazyKit
+        ? {
+            ahead: new ArtAhead(),
+            sources: offeredArt(lowResArt ? lowResSource : (src) => src),
+          }
+        : null,
+    [local, lazyKit, lowResArt],
+  );
   const frameKit = useCallback(
-    () => (kitRef.current ??= new FrameKit({ lowRes: lowResArt })),
-    [lowResArt],
+    () => (kitRef.current ??= new FrameKit({ lowRes: lowResArt, loadAsset: artAhead?.ahead.load })),
+    [lowResArt, artAhead],
   );
   // What is ready to draw with: every frame (`all`), or the frames asked for so far.
   const [kit, setKit] = useState<{
@@ -1069,7 +1117,6 @@ export function KioskApp({
 
   // ── Looks (lib/looks): behind a flag, off by default. While off, none of this runs and the
   // booth composes exactly as before. Previews and the final composite share `looksRef`.
-  const looksRef = useRef<BoothLooks | null>(null);
   const looksLoadRef = useRef<Promise<void> | null>(null);
   // Set once the LUTs are in: the previews are drawn again with them.
   const [looks, setLooks] = useState<BoothLooks | null>(null);
@@ -1292,7 +1339,14 @@ export function KioskApp({
       cancelled = true;
     };
   }, []);
-  const clock = useServerClock(serverNow);
+  const offlineReady = useOfflineReady({
+    enabled: local,
+    legacy: legacyIOS15,
+    lang: state.lang,
+    art: artAhead,
+    loaded: !!samples && (staticThumbs || (kit?.all ?? false)) && !!looks,
+  });
+  const clock = useServerClock(serverNow, !local);
   const previewing = state.phase === "pick" || state.phase === "options";
   // The previews are the same for every guest (the sample photos, the day's date): drawn once
   // and kept until the samples, the art or the looks change. Drawn ahead while nobody is at the
@@ -1534,7 +1588,7 @@ export function KioskApp({
           // Frames are final now. Keep just the encoded result and release the RGBA surfaces.
           if (legacyIOS15) releaseCanvases(shotCanvasesRef.current);
         } finally {
-          if (legacyIOS15 && canvas) canvas.width = canvas.height = 0;
+          if ((legacyIOS15 || local) && canvas) canvas.width = canvas.height = 0;
         }
       })
       .catch(() => {
@@ -1555,6 +1609,7 @@ export function KioskApp({
     state.lookStrength,
     composeAttempt,
     legacyIOS15,
+    local,
     state.frameId,
     state.sessionId,
     state.selectedShotIndices,
@@ -1587,11 +1642,9 @@ export function KioskApp({
   }, [qrReady, sound]);
 
   // ── Phone delivery via the durable offline queue ─────────────────────────────────────────
-  // Every delivery is persisted to IndexedDB first, so a dropped network or a reload never loses
-  // a finished photo. The QR appears only once the server has issued a real token.
-  const queueRef = useRef<Promise<UploadQueue> | null>(null);
-  // The guest's media-wall answer, kept until the server has it (survives offline and reloads).
-  const consentRef = useRef<Promise<ConsentQueue> | null>(null);
+  // The adapter (`event-server.tsx`) persists every photo first, so a dropped network or a reload
+  // never loses a finished one. The QR appears only once the server has issued a real token.
+  const deliveryRef = useRef<BoothDelivery | null>(null);
   const sessionRef = useRef(state.sessionId);
   const [queueStatus, setQueueStatus] = useState({ depth: 0, authBlocked: false, durable: true });
 
@@ -1610,138 +1663,83 @@ export function KioskApp({
   // shows for it. Any other session shows the usual line.
   const [aiConsent, setAiConsent] = useState<{ sessionId: string; line: ReviewLine } | null>(null);
 
-  const showQr = useCallback(async (sessionId: string, result: UploadSuccess) => {
-    if (result.wallSubmissions) setWallSubmissions(result.wallSubmissions);
-    // A previous guest's queued photo finished. The reducer refuses it as well (`ownDelivery`);
-    // stopping here only saves drawing a QR nobody will see.
-    if (sessionId !== sessionRef.current) return;
-    // Keep the first number the server gave; a later answer without one never erases it.
-    const ordinal = cleanOrdinal(result.dayOrdinal);
-    setTicket((cur) =>
-      cur?.sessionId === sessionId && cur.ordinal ? cur : { sessionId, ordinal },
-    );
-    if (result.qrPending) {
-      dispatch({ type: "DELIVERY_QR_PENDING", sessionId });
-      return;
-    }
-    // The QR is drawn from `url` alone, so the answer must be this token's own page address.
-    // Anything else (a damaged body, a token and a URL that disagree) gets no QR: the guest
-    // sees "다시 보내기", and the retry asks the server for a fresh link to the same photo.
-    if (!isDeliveryLink(result)) {
-      console.error("[delivery] the server's answer was not a photo link: no QR drawn");
-      dispatch({ type: "DELIVERY_FAILED", sessionId, message: "invalid link" });
-      return;
-    }
-    const qrDrawn = boothPerf().start("qr");
-    const svg = await makeQrSvg(result.url);
-    qrDrawn();
-    if (sessionId !== sessionRef.current) return;
-    setQr({ sessionId, url: result.url, svg });
-    const finish = finishRef.current;
-    if (finish?.sessionId === sessionId) {
-      boothPerf().record("finish", performance.now() - finish.at);
-      finishRef.current = null;
-    }
-    dispatch({
-      type: "DELIVERY_SUCCEEDED",
-      sessionId,
-      token: result.token,
-      url: result.url,
-      expiresAt: result.expiresAt,
-    });
-  }, []);
+  const showQr = useCallback(
+    async (sessionId: string, result: UploadSuccess) => {
+      if (!server) return;
+      if (result.wallSubmissions) setWallSubmissions(result.wallSubmissions);
+      // A previous guest's queued photo finished. The reducer refuses it as well (`ownDelivery`);
+      // stopping here only saves drawing a QR nobody will see.
+      if (sessionId !== sessionRef.current) return;
+      // Keep the first number the server gave; a later answer without one never erases it.
+      const ordinal = cleanOrdinal(result.dayOrdinal);
+      setTicket((cur) =>
+        cur?.sessionId === sessionId && cur.ordinal ? cur : { sessionId, ordinal },
+      );
+      if (result.qrPending) {
+        dispatch({ type: "DELIVERY_QR_PENDING", sessionId });
+        return;
+      }
+      // The QR is drawn from `url` alone, so the answer must be this token's own page address.
+      // Anything else (a damaged body, a token and a URL that disagree) gets no QR: the guest
+      // sees "다시 보내기", and the retry asks the server for a fresh link to the same photo.
+      if (!isDeliveryLink(result)) {
+        console.error("[delivery] the server's answer was not a photo link: no QR drawn");
+        dispatch({ type: "DELIVERY_FAILED", sessionId, message: "invalid link" });
+        return;
+      }
+      const qrDrawn = boothPerf().start("qr");
+      const svg = await server.drawQr(result.url);
+      qrDrawn();
+      if (sessionId !== sessionRef.current) return;
+      setQr({ sessionId, url: result.url, svg });
+      const finish = finishRef.current;
+      if (finish?.sessionId === sessionId) {
+        boothPerf().record("finish", performance.now() - finish.at);
+        finishRef.current = null;
+      }
+      dispatch({
+        type: "DELIVERY_SUCCEEDED",
+        sessionId,
+        token: result.token,
+        url: result.url,
+        expiresAt: result.expiresAt,
+      });
+    },
+    [server],
+  );
 
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | undefined;
-    let unsubscribe = () => {};
-    const opened = openQueueStore();
-    const consents = opened.then(
-      ({ store, consents }) => new ConsentQueue(consents, store, sendWallConsent),
-    );
-    const ready = opened.then(({ store, durable }) => {
-      const queue = new UploadQueue(store, uploadOnce);
-      unsubscribe = queue.subscribe((event) => {
-        if (event.type === "status") {
-          setQueueStatus({ depth: event.depth, authBlocked: event.authBlocked, durable });
-        } else if (event.type === "uploaded") {
-          uploadTimersRef.current.get(event.sessionId)?.();
-          uploadTimersRef.current.delete(event.sessionId);
-          void showQr(event.sessionId, event.result);
-          sendVideo(event.sessionId);
-          // A wall answer given while this photo was still queued can go now.
-          void consents.then((c) => c.processDue(true));
-        } else if (event.type === "dropped") {
-          dispatch({
-            type: "DELIVERY_FAILED",
-            sessionId: event.sessionId,
-            message: "upload refused",
-          });
-        }
-      });
-      void queue.emitStatus();
-      // Entries left over from before a reload / restart.
-      void queue.processDue().then(() => consents.then((c) => c.processDue()));
-      timer = setInterval(() => {
-        void queue.processDue().then(() => consents.then((c) => c.processDue()));
-      }, 5_000);
-      return queue;
+    if (!server) return;
+    const delivery = server.openDelivery({
+      onStatus: setQueueStatus,
+      onUploaded: (sessionId, result) => {
+        uploadTimersRef.current.get(sessionId)?.();
+        uploadTimersRef.current.delete(sessionId);
+        void showQr(sessionId, result);
+        sendVideo(sessionId);
+      },
+      onDropped: (sessionId) =>
+        dispatch({ type: "DELIVERY_FAILED", sessionId, message: "upload refused" }),
     });
-    queueRef.current = ready;
-    consentRef.current = consents;
-    const onOnline = () =>
-      void ready
-        .then((q) => q.processDue(true))
-        .then(() => consents.then((c) => c.processDue(true)));
-    window.addEventListener("online", onOnline);
+    deliveryRef.current = delivery;
     return () => {
-      clearInterval(timer);
-      unsubscribe();
-      window.removeEventListener("online", onOnline);
+      deliveryRef.current = null;
+      delivery.close();
     };
-  }, [showQr, sendVideo]);
+  }, [server, showQr, sendVideo]);
 
   // Hub + cloud: the photo is on the hub, its QR copy is on the way. Ask every few seconds while
   // this guest is still on the delivery screen; a later guest never sees an earlier QR.
   const qrPending = state.phase === "delivery" && state.delivery.status === "qr-pending";
   useEffect(() => {
-    if (!qrPending) return;
+    if (!qrPending || !server) return;
     const sessionId = state.sessionId;
-    let stopped = false;
-    const ask = async () => {
-      const link = await requestQr(sessionId);
-      if (link && !stopped)
-        await showQr(sessionId, { ...link, duplicate: true, wallSubmissions: undefined });
-    };
-    void ask();
-    const id = setInterval(() => void ask(), KIOSK_CONFIG.qrPollSeconds * 1000);
-    return () => {
-      stopped = true;
-      clearInterval(id);
-    };
-  }, [qrPending, state.sessionId, showQr]);
-
-  // The guest may answer the wall question while the strip is still being composed, before the
-  // photo is in the upload queue. The consent queue sends an answer as soon as its session has no
-  // queued upload, so storing it that early would send it for a session the server does not know
-  // yet, and the 404 would drop it. The answer is therefore stored once the photo is queued.
-  const photoQueuedRef = useRef(new Map<string, { done: Promise<void>; resolve: () => void }>());
-  const photoQueued = useCallback((sessionId: string) => {
-    let entry = photoQueuedRef.current.get(sessionId);
-    if (!entry) {
-      let resolve = () => {};
-      const done = new Promise<void>((r) => (resolve = r));
-      entry = { done, resolve };
-      photoQueuedRef.current.set(sessionId, entry);
-      // A session that never answers the wall question (paused, abandoned) leaves its entry:
-      // keep the last few only, so a long day does not pile them up.
-      const entries = photoQueuedRef.current;
-      while (entries.size > 8) entries.delete(entries.keys().next().value!);
-    }
-    return entry;
-  }, []);
+    return server.pollQr(sessionId, (result) => showQr(sessionId, result));
+  }, [server, qrPending, state.sessionId, showQr]);
 
   const deliver = useCallback(async () => {
-    if (!finalImage || !queueRef.current) return;
+    const delivery = deliveryRef.current;
+    if (!finalImage || !delivery) return;
     // `finalImage` is this session's by construction (imageOfSession); said once more here
     // because this is the line that puts a picture under a session id for good.
     const sessionId = state.sessionId;
@@ -1752,15 +1750,11 @@ export function KioskApp({
     if (timers.size > 3) timers.clear();
     if (!timers.has(sessionId)) timers.set(sessionId, boothPerf().start("upload"));
     try {
-      const queue = await queueRef.current;
-      await queue.enqueue({
+      const outcome = await delivery.deliver({
         sessionId,
         frameId: finalImage.frameId,
-        mime: finalImage.blob.type === "image/png" ? "image/png" : "image/jpeg",
-        data: await blobToArrayBuffer(finalImage.blob),
+        blob: finalImage.blob,
       });
-      photoQueued(sessionId).resolve();
-      const outcome = await queue.deliverNow(sessionId);
       if (!outcome.ok) timers.delete(sessionId);
       if (outcome.ok || sessionRef.current !== sessionId) return; // "uploaded" shows the QR
       if (outcome.kind === "network" || outcome.kind === "server") {
@@ -1778,7 +1772,7 @@ export function KioskApp({
         message: err instanceof Error ? err.message : String(err),
       });
     }
-  }, [finalImage, state.sessionId, photoQueued]);
+  }, [finalImage, state.sessionId]);
 
   const retryDelivery = () => {
     if (finalImage) {
@@ -1805,14 +1799,7 @@ export function KioskApp({
     // The server checks every yes while the automatic check is on (D95); the booth only needs to
     // know whether to show how that check is going.
     setAiConsent(consent === "yes" && aiReview ? { sessionId, line: "checking" } : null);
-    void photoQueued(sessionId)
-      .done.then(() => consentRef.current)
-      .then(async (c) => {
-        if (!c) return;
-        await c.enqueue(sessionId, consent === "yes", publicScope);
-        await c.processDue(true);
-        photoQueuedRef.current.delete(sessionId);
-      });
+    deliveryRef.current?.answer(sessionId, consent === "yes", publicScope);
     dispatch({ type: "SET_CONSENT", consent });
   };
 
@@ -1822,30 +1809,16 @@ export function KioskApp({
   const reviewSession =
     state.phase === "delivery" && aiConsent?.sessionId === state.sessionId ? state.sessionId : null;
   useEffect(() => {
-    if (!reviewSession) return;
-    const started = Date.now();
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const ask = async () => {
-      const status = await fetchReviewStatus(reviewSession);
-      if (stopped) return;
-      const waited = Date.now() - started;
-      const line = reviewLine(status, waited, MODERATION_CONFIG.kioskStatusDelayedMs);
-      setAiConsent((cur) => (cur?.sessionId === reviewSession ? { ...cur, line } : cur));
-      // Settled, or long enough: stop asking. The line stays as it is.
-      if (status === "approved" || status === "staff") return;
-      if (waited >= MODERATION_CONFIG.kioskStatusGiveUpMs) return;
-      timer = setTimeout(ask, MODERATION_CONFIG.kioskStatusPollMs);
-    };
-    timer = setTimeout(ask, MODERATION_CONFIG.kioskStatusPollMs);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [reviewSession]);
+    if (!reviewSession || !server) return;
+    return server.followReview(reviewSession, (line) =>
+      setAiConsent((cur) => (cur?.sessionId === reviewSession ? { ...cur, line } : cur)),
+    );
+  }, [server, reviewSession]);
 
   const deliveryStatus = state.delivery.status;
   const photoAtRisk =
+    // On the local booth nothing is on its way anywhere: an abandoned photo is simply let go.
+    !local &&
     finalPhase &&
     deliveryStatus !== "ready" &&
     deliveryStatus !== "qr-pending" &&
@@ -1891,10 +1864,11 @@ export function KioskApp({
   );
 
   const selectDevice = (id: string) => {
-    try {
-      if (id) localStorage.setItem(DEVICE_KEY, id);
-      else localStorage.removeItem(DEVICE_KEY);
-    } catch {}
+    if (!local)
+      try {
+        if (id) localStorage.setItem(DEVICE_KEY, id);
+        else localStorage.removeItem(DEVICE_KEY);
+      } catch {}
     setDeviceId(id || undefined);
     cameraRef.current?.stop();
     setStream(null);
@@ -1904,94 +1878,45 @@ export function KioskApp({
 
   // ── Staff help mode: what the menu reads and does (this booth only) ─────────────────────
   const listDevices = useCallback(async () => (await cameraRef.current?.listDevices()) ?? [], []);
-  const loadQueue = useCallback(async (): Promise<HelpQueueView> => {
-    const [queue, consents] = await Promise.all([queueRef.current, consentRef.current]);
-    return {
-      uploads: (await queue?.entries()) ?? [],
-      consents: (await consents?.pending()) ?? 0,
-    };
-  }, []);
-  const sendNow = useCallback(async () => {
-    await (await queueRef.current)?.processDue(true);
-    await (await consentRef.current)?.processDue(true);
-  }, []);
+  const loadQueue = useCallback(
+    async (): Promise<HelpQueueView> =>
+      (await deliveryRef.current?.view()) ?? { uploads: [], consents: 0 },
+    [],
+  );
+  const sendNow = useCallback(async () => deliveryRef.current?.sendNow(), []);
 
   // ── "내 사진으로 참여하기" (D66): a QR for the guest's phone; the photo never touches the booth ──
   const mobileLoading = state.phase === "mobile" && state.mobile.status === "loading";
   useEffect(() => {
-    if (!mobileLoading) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
-    (async () => {
-      try {
-        const res = await fetch("/api/mobile/sessions", {
-          method: "POST",
-          credentials: "same-origin",
-          signal: controller.signal,
-        });
-        if (res.status === 409) return dispatch({ type: "MOBILE_FAILED", reason: "paused" });
-        if (res.status === 503) return dispatch({ type: "MOBILE_FAILED", reason: "offline" });
-        if (!res.ok) return dispatch({ type: "MOBILE_FAILED", reason: "error" });
-        const body = (await res.json()) as {
-          sessionId: string;
-          url: string;
-          expiresAt: string;
-          via: "cloud" | "lan";
-        };
-        const svg = await makeQrSvg(body.url);
-        setMobileQr({ sessionId: body.sessionId, svg });
-        dispatch({ type: "MOBILE_READY", ...body });
-      } catch {
-        dispatch({ type: "MOBILE_FAILED", reason: navigator.onLine ? "error" : "offline" });
-      } finally {
-        clearTimeout(timer);
-      }
-    })();
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [mobileLoading]);
+    if (!mobileLoading || !server) return;
+    return server.requestMobile({
+      onReady: ({ svg, ...session }) => {
+        setMobileQr({ sessionId: session.sessionId, svg });
+        dispatch({ type: "MOBILE_READY", ...session });
+      },
+      onFailed: (reason) => dispatch({ type: "MOBILE_FAILED", reason }),
+    });
+  }, [server, mobileLoading]);
 
   // While the QR is on screen: has the phone sent the photo? And the QR's own time limit.
   const mobileWaiting = state.phase === "mobile" && state.mobile.status === "ready";
   const mobileSession = state.mobile.status === "ready" ? state.mobile.sessionId : null;
   const mobileExpires = state.mobile.status === "ready" ? state.mobile.expiresAt : null;
   useEffect(() => {
-    if (!mobileWaiting || !mobileSession || !mobileExpires) return;
-    let stopped = false;
-    let inFlight = false;
-    const ask = async () => {
-      if (inFlight || stopped) return;
-      inFlight = true;
-      try {
-        const res = await fetch("/api/mobile/sessions/status", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ sessionId: mobileSession }),
-        });
-        if (!res.ok || stopped) return;
-        const { status } = (await res.json()) as { status: string };
-        if (status === "received") dispatch({ type: "MOBILE_RECEIVED", sessionId: mobileSession });
-      } catch {
-        // Offline for a moment: ask again on the next tick.
-      } finally {
-        inFlight = false;
-      }
-    };
-    const poll = setInterval(() => void ask(), MOBILE_UPLOAD_CONFIG.statusPollSeconds * 1000);
+    if (!mobileWaiting || !mobileSession || !mobileExpires || !server) return;
+    const stop = server.watchMobile(mobileSession, () =>
+      dispatch({ type: "MOBILE_RECEIVED", sessionId: mobileSession }),
+    );
     // A QR past its time cannot be used: replace it with a fresh one.
     const expire = setTimeout(
       () => dispatch({ type: "MOBILE_RETRY" }),
       Math.max(0, new Date(mobileExpires).getTime() - Date.now()),
     );
     return () => {
-      stopped = true;
-      clearInterval(poll);
+      stop();
       clearTimeout(expire);
     };
-  }, [mobileWaiting, mobileSession, mobileExpires]);
+  }, [server, mobileWaiting, mobileSession, mobileExpires]);
 
   // ── Shared screen chrome: language, way home, help ───────────────────────────────────────────
   // These screens carry their own way home ("처음으로", "다 받았어요"): no second one in the footer.
@@ -2049,64 +1974,35 @@ export function KioskApp({
     };
   }, [queueStatus.depth, state.phase, stream]);
   useEffect(() => {
-    let stopped = false;
-    const beat = async () => {
-      try {
-        const sentAt = Date.now();
+    if (!server) return;
+    return server.startHeartbeat(
+      () => {
         const perf = boothPerf().take();
-        const res = await fetch("/api/kiosk/heartbeat", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "content-type": "application/json" },
+        return {
+          ...heartbeatRef.current,
           // Retouch failures since the last beat (a code and a count), so they reach the log.
-          body: JSON.stringify({
-            ...heartbeatRef.current,
-            ...retouchFailuresRef.current(),
-            // Why colour looks are off on this tablet, as a code (never anything about a photo).
-            looksError: looksErrorCode(looksRef.current?.problem() ?? null) ?? undefined,
-            // 속도 기록: how long this booth's steps took since the last beat (codes and numbers).
-            ...(perf ? { perf, perfProfile: perfProfileRef.current } : {}),
-            // 「카메라 자동 보정」 as this tablet runs it: codes and rounded angles, no readings.
-            cameraEngine: engineHeartbeatRef.current(),
-            // PROJECT INSIGHT: queued journey events (codes, a session id, times); never a photo.
-            ...analyticsBeatFields(),
-          }),
-        });
-        if (!stopped && res.ok) {
-          const data = (await res.json()) as {
-            wallSubmissions?: "open" | "paused";
-            wallPublic?: boolean;
-            aiReview?: boolean;
-            photoLooks?: boolean;
-            mobileUpload?: boolean;
-            virtualBackdrop?: boolean;
-            cameraEngine?: unknown;
-            serverNow?: string;
-            analytics?: unknown;
-            analyticsAck?: unknown;
-          };
-          analyticsBeatAnswer(data);
-          if (typeof data.serverNow === "string") clock.update(data.serverNow, sentAt, Date.now());
-          if (data.wallSubmissions) setWallSubmissions(data.wallSubmissions);
-          if (typeof data.wallPublic === "boolean") setWallPublic(data.wallPublic);
-          if (typeof data.aiReview === "boolean") setAiReview(data.aiReview);
-          if (typeof data.photoLooks === "boolean") setPhotoLooks(data.photoLooks);
-          if (typeof data.mobileUpload === "boolean") setMobileUpload(data.mobileUpload);
-          if (typeof data.virtualBackdrop === "boolean") setVirtualBackdrop(data.virtualBackdrop);
-          // Taken up at the next "화면을 눌러 시작", never under a guest.
-          if (data.cameraEngine) engineHeardRef.current(normalizeCameraEngine(data.cameraEngine));
-        }
-      } catch {
-        // Offline: the queue badge already tells staff; the next beat will retry.
-      }
-    };
-    void beat();
-    const timer = setInterval(beat, HEARTBEAT_INTERVAL_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [clock]);
+          ...retouchFailuresRef.current(),
+          // Why colour looks are off on this tablet, as a code (never anything about a photo).
+          looksError: looksErrorCode(looksRef.current?.problem() ?? null) ?? undefined,
+          // 속도 기록: how long this booth's steps took since the last beat (codes and numbers).
+          ...(perf ? { perf, perfProfile: perfProfileRef.current } : {}),
+          // 「카메라 자동 보정」 as this tablet runs it: codes and rounded angles, no readings.
+          cameraEngine: engineHeartbeatRef.current(),
+        };
+      },
+      (data, sentAt, receivedAt) => {
+        if (typeof data.serverNow === "string") clock.update(data.serverNow, sentAt, receivedAt);
+        if (data.wallSubmissions) setWallSubmissions(data.wallSubmissions);
+        if (typeof data.wallPublic === "boolean") setWallPublic(data.wallPublic);
+        if (typeof data.aiReview === "boolean") setAiReview(data.aiReview);
+        if (typeof data.photoLooks === "boolean") setPhotoLooks(data.photoLooks);
+        if (typeof data.mobileUpload === "boolean") setMobileUpload(data.mobileUpload);
+        if (typeof data.virtualBackdrop === "boolean") setVirtualBackdrop(data.virtualBackdrop);
+        // Taken up at the next "화면을 눌러 시작", never under a guest.
+        if (data.cameraEngine) engineHeardRef.current(normalizeCameraEngine(data.cameraEngine));
+      },
+    );
+  }, [server, clock]);
 
   return (
     <KioskChromeContext.Provider value={chrome}>
@@ -2118,6 +2014,8 @@ export function KioskApp({
         onPointerDownCapture={() => sound?.unlock()}
         onKeyDownCapture={() => sound?.unlock()}
         data-kiosk-frontend={frontend}
+        data-mode={mode}
+        data-offline-ready={offlineReady ? "true" : undefined}
         data-phase={state.phase}
         // 「배경 설정」: "on" only while staff have it on (for this session); a feature that offers
         // a background must read `backdropAllowed`, never a flag of its own.
@@ -2157,6 +2055,9 @@ export function KioskApp({
           }}
         >
           <Screen
+            local={local}
+            filmOf={filmOf}
+            onKeepAwake={idle.bump}
             state={state}
             dispatch={dispatch}
             stream={stream}
@@ -2271,8 +2172,15 @@ export function KioskApp({
           />
         )}
         <StatusBadges cameraMode={cameraMode} online={online} queue={queueStatus} />
-        {staffHelp && (
-          <HelpPanel
+        {server && (
+          <server.Analytics
+            state={state}
+            resetCause={analyticsResetCause}
+            profile={legacyIOS15 ? "legacy" : "modern"}
+          />
+        )}
+        {server && staffHelp && (
+          <server.Help
             listDevices={listDevices}
             deviceId={deviceId}
             onSelectDevice={selectDevice}
@@ -2301,6 +2209,12 @@ export function KioskApp({
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 interface ScreenProps {
+  /** The booth without a server (/booth): the last screen saves the photo on this device. */
+  local: boolean;
+  /** A session's film, while it is being closed or once it is (local booth only). */
+  filmOf: (sessionId: string) => Promise<RecordedVideo | null>;
+  /** The guest is busy in the system's own save sheet: the way back to the cover starts over. */
+  onKeepAwake: () => void;
   state: State;
   dispatch: React.Dispatch<Action>;
   stream: MediaStream | null;
@@ -2434,6 +2348,7 @@ function Screen(p: ScreenProps) {
           <span className="attract-space" aria-hidden="true" />
           <BrandLockup className="attract-lockup" />
           <p className="booth-lead">{KIOSK_COPY.ko.attract.event}</p>
+          {p.local && <OpenElsewhere />}
           <div className="attract-start">
             <ShutterButton
               testId="attract-start"
@@ -2673,13 +2588,17 @@ function Screen(p: ScreenProps) {
       );
 
     case "camera-error": {
-      const copy = t.camera.errors[state.cameraError ?? "failed"];
+      const kind = state.cameraError ?? "failed";
+      const copy = t.camera.errors[kind];
+      // Without a server there is no helper to call either.
+      const lead =
+        p.local && (kind === "denied" || kind === "unsupported") ? t.save.camera[kind] : copy.lead;
       return (
         <BoothScreen testId="screen-camera-error" progress={progress}>
           <div className="booth-message">
             <h1 className="booth-title">{copy.title}</h1>
             <p className="booth-lead">
-              <Lines text={copy.lead} />
+              <Lines text={lead} />
             </p>
             <div className="booth-actions">
               <button
@@ -2747,7 +2666,9 @@ function Screen(p: ScreenProps) {
                   keeps its size. */}
               {p.videoNotice && state.shotIndex === 0 && state.phase === "countdown" && (
                 <div className="shoot-video-note" data-testid="video-notice">
-                  <span className="booth-caption text-ink">{t.shoot.video}</span>
+                  <span className="booth-caption text-ink">
+                    {p.local ? t.save.videoNote : t.shoot.video}
+                  </span>
                 </div>
               )}
             </CameraPreview>
@@ -2964,6 +2885,28 @@ function Screen(p: ScreenProps) {
 
     case "delivery": {
       const d = state.delivery;
+      if (p.local)
+        return (
+          <SaveScreen
+            progress={progress}
+            photo={p.finalImage}
+            failed={d.status === "failed"}
+            sessionId={state.sessionId}
+            filmOf={p.filmOf}
+            onRetry={p.onRetryDelivery}
+            onNext={p.onReset}
+            onKeepAwake={p.onKeepAwake}
+            strip={isStrip(state.frameId)}
+            preview={
+              <FinalPreview
+                finalImage={p.finalImage}
+                frameId={state.frameId}
+                developing={p.developing}
+                t={t}
+              />
+            }
+          />
+        );
       if (d.status === "ready" && p.qrSvg) {
         return (
           <BoothScreen testId="screen-delivery" progress={progress} seal>
@@ -3292,6 +3235,12 @@ function CheckMark() {
       <path d="M1.5 10.8 5.7 16.4 14.9 1.6" />
     </svg>
   );
+}
+
+/** A frame more than twice as tall as it is wide (the four-cut strips). */
+function isStrip(frameId: string): boolean {
+  const { outputWidth, outputHeight } = getFrame(frameId);
+  return outputHeight > outputWidth * 2;
 }
 
 /** The finished frame, shown beside the wall question: whole, whatever its shape. */

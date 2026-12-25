@@ -135,6 +135,14 @@ The QR carries the code in the address (`/camera/remote?code=…`), so a request
 Not covered: a compromised venue Wi-Fi can see that a WebRTC link exists and its endpoints, not its
 content. The phone page is public HTML (it holds no secret). Nothing was tested on Apple devices.
 
+## The booth without a server (`/booth`, D155)
+
+No cookie, no secret, no store. The page's CSP allows fetches to `/looks/` and `/frames/` only, so
+even a mistake in its code cannot reach `/api` or another site; the header is on `/booth` only. Saved
+files stay on the device they were saved on: the save screen says so, and on a shared tablet
+whoever runs it has to clear them. `SHALOM_MODE=public` refuses new pictures on the server (410), so
+an event booth left open somewhere cannot add any. Details: `docs/LOCAL_BOOTH.md`.
+
 ## Accepted limitations
 
 - **Rate limits are per server instance** (in memory). On Vercel each instance counts separately

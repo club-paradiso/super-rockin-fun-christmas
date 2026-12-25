@@ -101,6 +101,8 @@ export interface FramedVideoDeps<Stream> {
   createCanvas(width: number, height: number): FramedCanvas<Stream>;
   /** Calls `tick` every `ms` until the returned function is called. */
   every(ms: number, tick: () => void): () => void;
+  /** Empties a canvas and ends its stream for good (`forget`). */
+  release?(canvas: FramedCanvas<Stream>, stream: Stream): void;
 }
 
 /** HAVE_CURRENT_DATA: the element has a frame to draw. */
@@ -118,6 +120,8 @@ export class FramedVideo<Stream = MediaStream> {
   private shape: VideoShape | null = null;
   private stopTimer: (() => void) | null = null;
   private failed = false;
+  /** The last canvas made and its stream: still holding a picture after `close()`. */
+  private last: { canvas: FramedCanvas<Stream>; stream: Stream } | null = null;
 
   constructor(
     private readonly deps: FramedVideoDeps<Stream>,
@@ -141,6 +145,7 @@ export class FramedVideo<Stream = MediaStream> {
       // The draw timer already sets the cadence. A second FPS gate can miss a paint
       // when the two clocks drift, leaving a duplicate frame followed by a gap.
       const stream = canvas.captureStream();
+      this.last = { canvas, stream };
       this.canvas = canvas;
       this.ctx = ctx;
       this.stream = stream;
@@ -163,6 +168,16 @@ export class FramedVideo<Stream = MediaStream> {
     this.ctx = null;
     this.stream = null;
     this.shape = null;
+  }
+
+  /**
+   * `close()`, and the last picture goes too (the booth without a server, D155, between guests).
+   * Not part of `close()`: the recorder may still be writing its last frames then.
+   */
+  forget(): void {
+    this.close();
+    if (this.last) this.deps.release?.(this.last.canvas, this.last.stream);
+    this.last = null;
   }
 
   /** One picture: nothing when the camera has no frame (the last picture stays). */
@@ -208,6 +223,11 @@ export function browserFramedVideoDeps(): FramedVideoDeps<MediaStream> | null {
     every: (ms, tick) => {
       const id = setInterval(tick, ms);
       return () => clearInterval(id);
+    },
+    release: (canvas, stream) => {
+      stream.getTracks().forEach((track) => track.stop());
+      const element = canvas as unknown as HTMLCanvasElement;
+      element.width = element.height = 0;
     },
   };
 }

@@ -15,6 +15,7 @@ import {
   isSameOrigin,
   readBodyLimited,
 } from "@/lib/server/request";
+import { refuseWhenClosed } from "@/lib/server/shalom-mode";
 import { DuplicateSessionError, SessionContentMismatchError } from "@/lib/storage/photo-service";
 import { getBackend, getPhotoService } from "@/lib/storage/server";
 import { SESSION_ID_PATTERN } from "@/lib/storage/token";
@@ -37,6 +38,8 @@ const ALLOWED_MIME = new Set<PhotoMime>(["image/jpeg", "image/png"]);
  * the copy is retried in the background, and the kiosk asks again via /api/photos/qr.
  */
 export const POST = route("upload", async (request: Request) => {
+  const closed = refuseWhenClosed();
+  if (closed) return closed;
   const config = getServerConfig();
   if (!isSameOrigin(request, [config.publicBaseUrl]))
     return jsonError(403, "cross-origin request refused");

@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import type { KioskLang } from "@/lib/kiosk/copy";
 
-const LABELS = {
+/** Exported for the local booth, which loads its fonts ahead (offline-ready.ts). */
+export const FULLSCREEN_COPY = {
   ko: {
     enter: "전체화면",
     setup: "전체화면 설정",
@@ -106,7 +107,7 @@ export async function toggleKioskFullscreen(): Promise<void> {
 export function KioskFullscreenControl({ lang }: { lang: KioskLang }) {
   const { fullscreen, app, canToggle } = useKioskDisplay();
   const [help, setHelp] = useState<"none" | "setup" | "failed">("none");
-  const t = LABELS[lang];
+  const t = FULLSCREEN_COPY[lang];
 
   if (fullscreen || app) return null;
 

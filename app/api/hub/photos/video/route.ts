@@ -4,6 +4,7 @@ import { NO_STORE, jsonError } from "@/lib/server/http";
 import { hubRoute } from "@/lib/server/hub-route";
 import { logEvent } from "@/lib/server/log";
 import { BodyTooLargeError, readBodyLimited } from "@/lib/server/request";
+import { refuseWhenClosed } from "@/lib/server/shalom-mode";
 import { getPhotoService } from "@/lib/storage/server";
 import { SESSION_ID_PATTERN } from "@/lib/storage/token";
 import { baseVideoMime, hasVideoSignature } from "@/lib/video/format";
@@ -19,6 +20,8 @@ export const dynamic = "force-dynamic";
  * 404 no such hub copy, 410 the copy was deleted here (final), 413 above the size cap.
  */
 export const POST = hubRoute("hub_photo_video", async (request) => {
+  const closed = refuseWhenClosed();
+  if (closed) return closed;
   const mime = baseVideoMime(request.headers.get("content-type"));
   const sessionId = request.headers.get("x-session-id") ?? "";
   if (!mime) return jsonError(415, "unsupported video type");

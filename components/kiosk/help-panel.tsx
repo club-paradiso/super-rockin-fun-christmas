@@ -30,6 +30,22 @@ export interface HelpQueueView {
   consents: number;
 }
 
+export interface HelpPanelProps {
+  listDevices: () => Promise<CameraDevice[]>;
+  deviceId: string | undefined;
+  onSelectDevice: (id: string) => void;
+  loadQueue: () => Promise<HelpQueueView>;
+  onSendNow: () => Promise<void>;
+  onReset: () => void;
+  /** Booth sounds (lib/kiosk/sound.ts); the switch is kept on this device. */
+  soundMuted: boolean;
+  onToggleSound: (() => void) | null;
+  /** 「사진 색 보정」: what staff set, what this guest's session runs with, and the loaded looks. */
+  looks: HelpLooks;
+  /** 「카메라 자동 보정」 on this tablet (lib/camera-engine). */
+  cameraEngine: BoothCameraEngine;
+}
+
 const DENIAL_COPY: Record<HelpDenial, string> = {
   wrong: "PIN이 맞지 않아요.",
   locked: "잘못된 PIN이 많아 잠시 잠겼어요. 15분 뒤 다시 시도해 주세요.",
@@ -46,21 +62,7 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"] as co
  * window, and the marker element takes no touches. A real button there swallowed every tap on
  * whatever the screen shows in that corner ("이전" on a tablet).
  */
-export function HelpPanel(p: {
-  listDevices: () => Promise<CameraDevice[]>;
-  deviceId: string | undefined;
-  onSelectDevice: (id: string) => void;
-  loadQueue: () => Promise<HelpQueueView>;
-  onSendNow: () => Promise<void>;
-  onReset: () => void;
-  /** Booth sounds (lib/kiosk/sound.ts); the switch is kept on this device. */
-  soundMuted: boolean;
-  onToggleSound: (() => void) | null;
-  /** 「사진 색 보정」: what staff set, what this guest's session runs with, and the loaded looks. */
-  looks: HelpLooks;
-  /** 「카메라 자동 보정」 on this tablet (lib/camera-engine). */
-  cameraEngine: BoothCameraEngine;
-}) {
+export function HelpPanel(p: HelpPanelProps) {
   const [state, dispatch] = useReducer(helpReducer, HELP_CLOSED);
   const cornerRef = useRef<HTMLDivElement>(null);
   const open = state.step !== "closed";

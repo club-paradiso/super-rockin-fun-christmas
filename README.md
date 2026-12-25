@@ -43,6 +43,7 @@ app has not been deployed or tried on real devices, and it is not production-rea
 | Route           | Who          | What                                                                                                                                                                                  |
 | --------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/kiosk`        | Guests       | The booth (`/` redirects here). Requires an enrolled device                                                                                                                           |
+| `/booth`        | Anyone       | The same booth without a server (D155): no enrollment, the photo is saved on the device, nothing is sent — [`docs/LOCAL_BOOTH.md`](docs/LOCAL_BOOTH.md)                               |
 | `/kiosk/enroll` | Staff        | Enroll this browser as a kiosk with a one-time code                                                                                                                                   |
 | `/p/[token]`    | Guest phones | Download page opened from the QR code                                                                                                                                                 |
 | `/m/[token]`    | Guest phones | "내 사진으로 참여하기": send one own photo for wall review (booth QR, 15 min) — [`docs/MOBILE_UPLOAD_ARCHITECTURE.md`](docs/MOBILE_UPLOAD_ARCHITECTURE.md)                            |
@@ -53,6 +54,9 @@ app has not been deployed or tried on real devices, and it is not production-rea
 only), described under [Looks](#looks-colour-filters) below.
 
 ## Quick start (development)
+
+The booth without a server needs no settings: `npm install && npm run dev`, then
+`http://localhost:3000/booth?camera=mock`.
 
 Kiosk only (local file store, no Docker):
 
