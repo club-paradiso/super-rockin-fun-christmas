@@ -1,3 +1,5 @@
+import { PEOPLE_CONFIG } from "@/config/people";
+
 /** Within a single scan, keys refer to complete files, never people. A null id means
  * that the row still counts, but we must not request its image. */
 export type ScanRow = { id: string | null; key: string | null; day: string };
@@ -71,6 +73,7 @@ export type DailyCensus = {
 };
 
 export type Participation = {
+  overlapGroups: number | null;
   comparable: number;
   groups: number | null;
   retakes: number | null;
@@ -80,6 +83,39 @@ export type Participation = {
   ambiguous: number;
   days: DailyCensus[];
 };
+
+/** Sensitivity check for a missing or split face. Connected components can join
+ * different parties through a third photo. Never use this to subtract retakes
+ * from the headline count or change which people are treated as distinct. */
+export function distinctCaptures(photos: readonly (readonly number[])[]) {
+  const seen = photos.filter((p) => p.length > 0);
+  const parent = seen.map((_, i) => i);
+  const root = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
+    return i;
+  };
+  const byPerson = new Map<number, number[]>();
+  let left = seen.length;
+  seen.forEach((people, i) => {
+    const shared = new Map<number, number>();
+    for (const person of people) {
+      const earlier = byPerson.get(person) ?? [];
+      for (const k of earlier) shared.set(k, (shared.get(k) ?? 0) + 1);
+      earlier.push(i);
+      byPerson.set(person, earlier);
+    }
+    for (const [k, both] of shared) {
+      const either = people.length + seen[k]!.length - both;
+      if (both / either <= PEOPLE_CONFIG.matching.sameGroupShare) continue;
+      const a = root(i),
+        b = root(k);
+      if (a === b) continue;
+      parent[a] = b;
+      left--;
+    }
+  });
+  return left;
+}
 
 /** Only pooled numbers leave the worker. Numeric memberships live for this reduction.
  * A group repeats only if the complete unordered set matches. Firsts add to the
@@ -154,6 +190,10 @@ export function participation(
     identified: photos.length,
     ambiguous,
     groups: hasGroups ? groups.size : null,
+    // Compare unique sets only; repeating the same picture cannot add links.
+    overlapGroups: hasGroups
+      ? distinctCaptures([...groups].map((g) => g.split(",").map(Number)))
+      : null,
     retakes: hasGroups ? comparable - groups.size : null,
     returningPeople: hasPeople ? [...visits.values()].filter((n) => n > 1).length : null,
     repeatAttendances: hasPeople ? attendances - people.size : null,

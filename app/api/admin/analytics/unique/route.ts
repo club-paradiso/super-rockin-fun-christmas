@@ -6,6 +6,7 @@ import { kstDay } from "@/lib/analytics/time";
 import { getServerConfig } from "@/lib/server/env";
 import { ALL_FRAMES } from "@/config/frames";
 import { prepareStoredPhotoShots } from "@/lib/moderation/image";
+import { unavailableForCount } from "@/lib/people/availability";
 import { peopleCountEnabled } from "@/lib/people/server";
 import { jsonError, NO_STORE } from "@/lib/server/http";
 import { readJson, staffRoute } from "@/lib/server/staff-route";
@@ -15,12 +16,6 @@ import type { PhotoRow } from "@/lib/storage/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const unavailable = (p: PhotoRow) =>
-  p.moderationStatus === "DELETED" ||
-  !!p.deletedAt ||
-  !!p.objectDeletedAt ||
-  Date.parse(p.retentionExpiresAt) <= Date.now();
 
 /**
  * Staff already have full image access. Return only prepared shots, never signed links or
@@ -79,7 +74,7 @@ export const POST = staffRoute("admin_unique_people", async (request) => {
       const entries = rows.filter(inSource).map((p) => {
         const sha = storedDigest(p.contentSha256);
         return {
-          id: unavailable(p) ? null : p.id,
+          id: unavailableForCount(p, now) ? null : p.id,
           day: kstDay(p.createdAt),
           key: sha ? key(sha) : null,
         };
@@ -90,7 +85,7 @@ export const POST = staffRoute("admin_unique_people", async (request) => {
         { headers: NO_STORE },
       );
     }
-    const ids = rows.filter((p) => !unavailable(p)).map((p) => p.id);
+    const ids = rows.filter((p) => !unavailableForCount(p, now)).map((p) => p.id);
     return Response.json(
       { snapshot, ids, unavailable: rows.length - ids.length, next: rows.at(-1)?.id ?? null },
       { headers: NO_STORE },
@@ -101,7 +96,7 @@ export const POST = staffRoute("admin_unique_people", async (request) => {
   if (
     !photo ||
     !inSource(photo) ||
-    unavailable(photo) ||
+    unavailableForCount(photo, Date.now()) ||
     Date.parse(photo.createdAt) < start ||
     Date.parse(photo.createdAt) >= until
   )

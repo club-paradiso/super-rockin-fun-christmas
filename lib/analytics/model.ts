@@ -30,6 +30,7 @@ export interface PhotoFact {
   hasVideo: boolean;
   /** Row carries the picture's SHA-256 (D137). */
   hashed: boolean;
+  unavailableForCount?: boolean;
 }
 
 export interface ModerationFact {

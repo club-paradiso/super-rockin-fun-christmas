@@ -115,6 +115,23 @@ describe("analytics-people: people (D150)", () => {
     expect(p.days.find((d) => d.day === "2026-12-05")?.photos).toBe(2);
   });
 
+  it("keeps expired photos out of the queue and does not report incomplete sources as complete", () => {
+    const f = facts({
+      photos: [
+        photo("gone", D1, { unavailableForCount: true }),
+        photo("counted", D1, { unavailableForCount: true }),
+      ],
+      events: [counted("counted", D1, 3)],
+    });
+    expect(people(f)).toMatchObject({ photos: 1, pending: 0, lostPhotos: 1, total: 3 });
+    for (const source of ["events", "photos"] as const) {
+      expect(people({ ...f, sources: { ...f.sources, [source]: "truncated" } })).toMatchObject({
+        known: false,
+        total: null,
+      });
+    }
+  });
+
   it("says what is still waiting, since when, and when the last count was stored", () => {
     const p = people(
       facts({

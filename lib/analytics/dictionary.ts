@@ -5,7 +5,7 @@
  * (tests/unit/analytics-dictionary.test.ts keeps them in step).
  */
 
-export const DICTIONARY_VERSION = "2026-12-25.1";
+export const DICTIONARY_VERSION = "2026-12-25.2";
 
 export type MetricSource = "photos" | "audit" | "events" | "threads" | "kiosks";
 
@@ -496,6 +496,22 @@ export const METRICS: readonly MetricDef[] = [
     test: "people-captures: distinct parties",
   }),
   M({
+    id: "census_captures",
+    name: "일행 과반 중복 기준(참고)",
+    description: "얼굴이 일부 빠진 경우를 고려해 더 넓게 묶었을 때의 촬영 건수다.",
+    sources: ["photos"],
+    calculation:
+      "두 일행의 공통 인원이 전체 합집합의 절반을 넘으면 연결하고, 연결된 묶음마다 1건으로 센다.",
+    unit: "count",
+    grain: "집계 범위",
+    population: "순촬영과 동일한 비교 가능 사진",
+    exclusions: "중복 파일과 일행 비교 불가 사진",
+    missing: "기록이 있으나 비교할 사진이 없으면 집계 불가.",
+    limitations:
+      "연쇄 연결로 서로 다른 일행까지 합쳐질 수 있으므로 순촬영·재촬영·순인원에는 적용하지 않는다.",
+    test: "people-census: repeat captures",
+  }),
+  M({
     id: "census_retakes",
     name: "같은 일행 재촬영(추정)",
     description: "일행 구성이 같은 두 번째 이후 촬영 건수와 비율.",
@@ -621,7 +637,7 @@ export const METRICS: readonly MetricDef[] = [
       "기간 안에 찍힌 사진 가운데 서버가 인원을 센 비율. 100%가 아니면 촬영 인원은 그만큼 적게 나온다.",
     sources: ["events", "photos"],
     calculation:
-      "photo_people_counted가 있는 사진 ÷ 기간 안의 사진 행(분석 전에 삭제된 사진은 셀 수 없어 빼고 따로 표시)",
+      "photo_people_counted가 있는 사진 ÷ 기간 안의 사진 행(분석 전에 삭제·만료된 사진은 셀 수 없어 빼고 따로 표시)",
     numerator: "분석한 사진",
     denominator: "기간 안의 사진 행",
     unit: "rate",

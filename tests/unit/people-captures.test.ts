@@ -107,6 +107,7 @@ describe("distinct parties", () => {
           identified: 6,
           comparable: 6,
           groups: 3,
+          overlapGroups: 3,
           retakes: 3,
           ambiguous: 0,
           returningPeople: 3,

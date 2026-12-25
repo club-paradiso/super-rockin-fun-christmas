@@ -780,7 +780,7 @@ async function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
                     ? "분석 전·분석 불가 사진만큼 실제 인원보다 적게 나와요. 새 사진은 몇 분 안에 분석돼요."
                     : null,
                   p.lostPhotos
-                    ? `분석 전에 삭제된 사진 ${p.lostPhotos}장은 셀 수 없어 비율에서 뺐어요.`
+                    ? `분석 전에 삭제·만료된 사진 ${p.lostPhotos}장은 셀 수 없어 비율에서 뺐어요.`
                     : null,
                   p.tooOld
                     ? `분석 범위(최근 60일)보다 오래된 사진 ${p.tooOld}장은 세지 않아요.`

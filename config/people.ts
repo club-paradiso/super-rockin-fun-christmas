@@ -28,6 +28,9 @@ export const PEOPLE_CONFIG = {
     anchorDistance: 0.55,
     // Keep an ambiguous cross-photo observation apart from both candidates.
     separationRatio: 0.9,
+    // Secondary estimate only. Exact membership determines the primary count.
+    // Link groups whose intersection / union exceeds this threshold.
+    sameGroupShare: 0.5,
   },
   detection: {
     /** sqrt(class × objectness). Below this a box is not a face. Measured on the lab samples. */

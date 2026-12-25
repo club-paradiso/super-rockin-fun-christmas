@@ -29,7 +29,8 @@ export function getPeopleCount(): PeopleCountService {
   if (g.__ftlPeople) return g.__ftlPeople;
   const backend = getBackend();
   g.__ftlPeople = new PeopleCountService({
-    listPhotos: (since, before, limit) => backend.photos.list({ since, before, limit }),
+    listPhotos: (since, before, limit, afterId) =>
+      backend.photos.list({ since, before, limit, afterId }),
     getObject: (path) => backend.objects.get(path),
     // The same cut as the AI review (D97): the frame's own slots, exact frame ids only.
     prepare: (data, mime, frameId) => prepareStoredPhotoShots(data, mime, frameId, ALL_FRAMES),

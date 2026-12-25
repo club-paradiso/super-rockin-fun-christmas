@@ -68,8 +68,9 @@ test("the staff census keeps seven people across two captures and filters a save
   await expect(panel.getByTestId("census-files")).toHaveText("5건");
   await expect(panel.getByTestId("census-groups")).toHaveText("1건");
   await expect(panel.getByTestId("census-retakes")).toHaveText("1건");
+  await expect(panel.getByTestId("census-captures")).toHaveText("1건");
   await expect(panel.getByTestId("census-returning")).toHaveText("7명");
-  await panel.locator("summary").click();
+  await panel.locator("summary").filter({ hasText: "날짜별" }).click();
   await expect(
     panel.getByTestId("census-days").locator("tbody tr").last().locator("td"),
   ).toHaveText(["1", "7", "7", "0", "1", "1", "0"]);
@@ -139,6 +140,7 @@ test("different portraits stay separate across photos and lighting repeats", asy
   const portraits = samples.map((sample) => [sample]);
   const panel = await scanPortraits(page, portraits);
   await expect(panel.getByTestId("census-attendances")).toHaveText("10명", { timeout: 60_000 });
+  await expect(panel.getByTestId("census-captures")).toHaveText("8건");
   await expect(panel.getByTestId("unique-result")).toHaveText("8명");
   await expect(panel.getByTestId("census-summary")).toContainText("모든 사진 분석 완료");
 });
@@ -154,6 +156,7 @@ test("four-cut strips keep eight people when participants change", async ({ page
   await expect(panel.getByTestId("census-attendances")).toHaveText("12명", { timeout: 60_000 });
   await expect(panel.getByTestId("census-records")).toHaveText("4건");
   await expect(panel.getByTestId("census-groups")).toHaveText("4건");
+  await expect(panel.getByTestId("census-captures")).toHaveText("4건");
   await expect(panel.getByTestId("unique-result")).toHaveText("8명");
   await expect(panel.getByTestId("census-summary")).toContainText("모든 사진 분석 완료");
 });
@@ -195,7 +198,7 @@ test("selected KST dates and source stay isolated, even with only missing eviden
   await expect(panel.getByTestId("census-files")).toHaveText("2건");
   await expect(panel.getByTestId("census-groups")).toHaveText("—");
   await expect(panel.getByTestId("census-summary")).toContainText("집계 불가");
-  await panel.locator("summary").click();
+  await panel.locator("summary").filter({ hasText: "날짜별" }).click();
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await panel.getByRole("radio", { name: "휴대폰만" }).check();
   await expect(panel.getByTestId("unique-result")).toHaveCount(0);

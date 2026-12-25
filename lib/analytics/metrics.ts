@@ -1143,7 +1143,9 @@ export function people(facts: Facts) {
   const photoIds = new Set(facts.photos.map((p) => p.id));
   // A photo deleted before it was counted can never be counted (its image is gone): it is left
   // out of the share and reported on its own, so the share can reach 100 %.
-  const lost = facts.photos.filter((p) => p.status === "DELETED" && !byPhoto.has(p.id));
+  const lost = facts.photos.filter(
+    (p) => (p.status === "DELETED" || p.unavailableForCount) && !byPhoto.has(p.id),
+  );
   const lostIds = new Set(lost.map((p) => p.id));
   const countable = facts.photos.filter((p) => !lostIds.has(p.id));
   const counted = facts.photos.filter((p) => byPhoto.has(p.id));
@@ -1176,9 +1178,9 @@ export function people(facts: Facts) {
     (a, p) => (a === null || p.createdAt < a ? p.createdAt : a),
     null,
   );
-  const known = facts.sources.events !== "disabled" && facts.sources.events !== "failed";
+  const known = facts.sources.events === "ok" && facts.sources.photos === "ok";
   return {
-    /** False when the events could not be read: every figure below is then unknown. */
+    /** False when the complete inputs could not be read: every figure below is then unknown. */
     known,
     /** When the server last stored a count for a photo of this range (its clock). */
     lastCountedAt,

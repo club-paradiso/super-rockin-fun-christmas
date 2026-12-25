@@ -149,7 +149,7 @@ export function UniquePeople({ range, saved, selected }: Props) {
     if (worker.current) return;
     setStatus({ phase: "preparing" });
     try {
-      const w = new Worker("/people-scan/worker.js?census=5");
+      const w = new Worker("/people-scan/worker.js?census=6");
       worker.current = w;
       const update = (next: ScanUpdate) => {
         if (worker.current !== w) return;
@@ -366,6 +366,22 @@ export function UniquePeople({ range, saved, selected }: Props) {
             <p className="admin-help">
               파일을 대조하지 못한 {counts.unverified}건은 각각 별도로 셌어요.
             </p>
+          )}
+          {result.overlapGroups !== null && result.comparable > 0 && (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-semibold">
+                참고 · 일행의 과반이 겹치는 사진을 묶으면{" "}
+                <span data-testid="census-captures">
+                  {result.overlapGroups.toLocaleString("ko-KR")}건
+                </span>
+              </summary>
+              <p className="admin-help mt-2">
+                두 사진에 나온 전체 인원의 절반을 초과해 공통으로 등장하면 한 묶음으로 봐요. 예를
+                들어 두 명이 찍고 한 명이 합류하면 위의 순촬영은 2건, 이 기준은 1건이에요. 여러
+                사진이 연달아 연결되면 다른 일행까지 합쳐질 수 있어요. 순인원과 재촬영 계산에는 이
+                값을 쓰지 않아요.
+              </p>
+            </details>
           )}
           <DailyResults result={result} />
           <p className="admin-help">
