@@ -227,6 +227,7 @@ async function scan(range: ScanRange & { snapshot?: number }) {
     shots: 0,
     appearances: 0,
     unique: 0,
+    captures: 0,
   };
   const counter = new UniqueCounter();
   const ids = new Set<string>();
@@ -263,7 +264,7 @@ async function scan(range: ScanRange & { snapshot?: number }) {
         send({ phase: "running", census: stats });
       }
     }
-    stats.unique = counter.count;
+    Object.assign(stats, counter.resolve());
     send({ phase: "complete", census: stats });
   } catch (err) {
     send({ phase: "error", reason: err instanceof AccessError ? "access" : step });

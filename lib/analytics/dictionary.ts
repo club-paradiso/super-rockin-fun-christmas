@@ -5,7 +5,7 @@
  * (tests/unit/analytics-dictionary.test.ts keeps them in step).
  */
 
-export const DICTIONARY_VERSION = "2026-12-21.1";
+export const DICTIONARY_VERSION = "2026-12-25.1";
 
 export type MetricSource = "photos" | "audit" | "events" | "threads" | "kiosks";
 
@@ -478,6 +478,22 @@ export const METRICS: readonly MetricDef[] = [
     missing: "촬영 0건이면 0명. 기록이 있지만 확인한 얼굴이 없으면 집계 불가.",
     limitations: "가림이나 닮은 얼굴에 따라 오차가 있다. 다른 사진에 다시 등장하면 다시 센다.",
     test: "people-census: same-scope capture census",
+  }),
+  M({
+    id: "census_captures",
+    name: "중복 제외 촬영 건수(추정)",
+    description: "관리자가 한 번에 집계한 사진에서 같은 사람들이 다시 찍은 촬영은 1건으로 센다.",
+    sources: ["photos"],
+    calculation:
+      "두 사진에 나온 사람 전체의 절반 넘게 겹치면 재촬영으로 묶고, 묶음마다 1건으로 센 수",
+    unit: "count",
+    grain: "집계 범위",
+    population: "누적 인원과 같은 집계에서 얼굴이 확인된 부스·휴대폰 사진",
+    exclusions: "삭제·만료, 읽지 못한 사진, 얼굴을 찾지 못한 사진",
+    missing: "촬영 0건이면 0건. 기록이 있지만 확인한 얼굴이 없으면 집계 불가.",
+    limitations:
+      "같은 사람이 다른 사람과 찍은 사진은 따로 센다. 얼굴 비교가 틀리면 함께 틀린다. 날짜별 값을 합산하지 않는다.",
+    test: "people-census: repeat captures",
   }),
   M({
     id: "census_unique",

@@ -53,6 +53,7 @@ test("the staff census keeps seven people across two copies of a group photo", a
   await expect(panel.getByTestId("unique-result")).toHaveText("7명", { timeout: 60_000 });
   await expect(panel.getByTestId("census-records")).toHaveText("5건");
   await expect(panel.getByTestId("census-attendances")).toHaveText("14명");
+  await expect(panel.getByTestId("census-captures")).toHaveText("1건");
   await expect(panel.getByTestId("census-summary")).toContainText("일부 집계");
   expect(calls).toEqual(["list", "list", "a", "b", "c"]);
   await expect(panel).toContainText("얼굴 검출 14회");
@@ -113,6 +114,7 @@ test("different portraits stay separate across photos and lighting repeats", asy
   const panel = await scanPortraits(page, portraits);
   await expect(panel.getByTestId("census-attendances")).toHaveText("10명", { timeout: 60_000 });
   await expect(panel.getByTestId("unique-result")).toHaveText("8명");
+  await expect(panel.getByTestId("census-captures")).toHaveText("8건");
   await expect(panel.getByTestId("census-summary")).toContainText("모든 사진 분석 완료");
 });
 
@@ -126,6 +128,7 @@ test("four-cut strips keep eight people when participants change", async ({ page
   ]);
   await expect(panel.getByTestId("census-attendances")).toHaveText("12명", { timeout: 60_000 });
   await expect(panel.getByTestId("census-records")).toHaveText("4건");
+  await expect(panel.getByTestId("census-captures")).toHaveText("4건");
   await expect(panel.getByTestId("unique-result")).toHaveText("8명");
   await expect(panel.getByTestId("census-summary")).toContainText("모든 사진 분석 완료");
 });

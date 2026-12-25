@@ -28,6 +28,12 @@ export const PEOPLE_CONFIG = {
     anchorDistance: 0.55,
     // Keep an ambiguous cross-photo observation apart from both candidates.
     separationRatio: 0.9,
+    /**
+     * 「중복 제외 촬영 건수」: two photos are the same people shooting again when more than this
+     * share of everyone in either photo is in both. More than half, not "exactly the same set":
+     * one face missed or split in a group of four must not turn a repeat into a new capture.
+     */
+    sameGroupShare: 0.5,
   },
   detection: {
     /** sqrt(class × objectness). Below this a box is not a face. Measured on the lab samples. */

@@ -17,6 +17,8 @@ export interface Census {
   shots: number;
   appearances: number;
   unique: number;
+  /** Photos with a face, the same people shooting again counted once. */
+  captures: number;
 }
 export type ScanUpdate =
   | { phase: "running" | "complete"; census: Census }
@@ -54,7 +56,8 @@ function compareSets(a: Float32Array[], b: Float32Array[]) {
   return 0;
 }
 
-function assign(groups: Group[], faces: Float32Array[], across: boolean) {
+/** Puts every face of one shot (or photo) in a group. Returns each face's group index. */
+function assign(groups: Group[], faces: Float32Array[], across: boolean): number[] {
   const { primaryDistance, anchorDistance, separationRatio } = PEOPLE_CONFIG.matching;
   const limit = faces.length === 1 ? primaryDistance : PEOPLE_CONFIG.matching.fallbackDistance;
   const candidates = faces.map(() => [] as { j: number; d: number }[]);
@@ -126,7 +129,9 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
       break;
     }
   }
+  const placed = new Array<number>(faces.length);
   for (const [j, i] of owners) {
+    placed[i] = j;
     const { mean, samples } = groups[j]!;
     const face = faces[i]!;
     samples.push(face);
@@ -135,15 +140,53 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
     }
   }
   faces.forEach((face, i) => {
-    if (!matched.has(i)) groups.push({ mean: face.slice(), samples: [face] });
+    if (matched.has(i)) return;
+    placed[i] = groups.length;
+    groups.push({ mean: face.slice(), samples: [face] });
   });
+  return placed;
 }
 
 function representatives(sets: Float32Array[][], across = false) {
   const groups: Group[] = [];
   for (const faces of sets) faces.sort(compareFaces);
-  for (const faces of sets.sort(compareSets)) assign(groups, faces, across);
-  return groups.map((g) => g.mean);
+  const members = sets.sort(compareSets).map((faces) => assign(groups, faces, across));
+  return { means: groups.map((g) => g.mean), members };
+}
+
+/**
+ * How many captures are left when the same people shooting again count once. Photos are linked
+ * when they share more than `sameGroupShare` of their people, and every linked set is one
+ * capture, so the order of the photos cannot change the answer. Each entry is one photo's
+ * group indices (no index twice); a photo with nobody in it is not a capture here.
+ */
+export function distinctCaptures(photos: readonly (readonly number[])[]) {
+  const seen = photos.filter((p) => p.length > 0);
+  const parent = seen.map((_, i) => i);
+  const root = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
+    return i;
+  };
+  const byPerson = new Map<number, number[]>();
+  let left = seen.length;
+  seen.forEach((people, i) => {
+    const shared = new Map<number, number>();
+    for (const person of people) {
+      const earlier = byPerson.get(person) ?? [];
+      for (const k of earlier) shared.set(k, (shared.get(k) ?? 0) + 1);
+      byPerson.set(person, [...earlier, i]);
+    }
+    for (const [k, both] of shared) {
+      const either = people.length + seen[k]!.length - both;
+      if (both / either <= PEOPLE_CONFIG.matching.sameGroupShare) continue;
+      const a = root(i),
+        b = root(k);
+      if (a === b) continue;
+      parent[a] = b;
+      left--;
+    }
+  });
+  return left;
 }
 
 function erase(sets: Float32Array[][]) {
@@ -166,7 +209,7 @@ export class UniqueCounter {
 
   // No earlier photo can change how many people attended this capture.
   finishPhoto() {
-    const people = representatives(this.shots);
+    const people = representatives(this.shots).means;
     erase(this.shots);
     if (people.length) this.photos.push(people);
     this.visits += people.length;
@@ -179,12 +222,16 @@ export class UniqueCounter {
 
   // Resolve the whole period once, after the scan. Every photo contributes
   // at most one match per group, just as every cut did in the first pass.
+  resolve() {
+    const pending = representatives(this.shots).means;
+    const { means, members } = representatives([...this.photos, pending], true);
+    const totals = { unique: means.length, captures: distinctCaptures(members) };
+    erase([pending, means]);
+    return totals;
+  }
+
   get count() {
-    const pending = representatives(this.shots);
-    const groups = representatives([...this.photos, pending], true);
-    const count = groups.length;
-    erase([pending, groups]);
-    return count;
+    return this.resolve().unique;
   }
 
   clear() {
@@ -203,6 +250,7 @@ export function censusTotals(c: Census) {
     records,
     attendances: detected ? c.attendances : null,
     unique: detected ? c.unique : null,
+    captures: detected ? c.captures : null,
     incomplete: c.unavailable + c.failed + c.empty > 0,
   };
 }

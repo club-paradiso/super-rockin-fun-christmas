@@ -29,7 +29,7 @@ function Metric({
   help: string;
 }) {
   return (
-    <div className="flex flex-col gap-1 px-3 py-4">
+    <div className="flex flex-col gap-1 border-b border-ink/20 px-3 py-4 sm:odd:border-r">
       <dt className="text-sm font-semibold">{label}</dt>
       <dd className="text-3xl font-bold tabular-nums break-words" data-testid={id}>
         {value === null ? "—" : value.toLocaleString("ko-KR") + unit}
@@ -82,7 +82,7 @@ export function UniquePeople({ range, saved, selected }: Props) {
     if (worker.current) return;
     setStatus({ phase: "preparing" });
     try {
-      const w = new Worker("/people-scan/worker.js?census=4");
+      const w = new Worker("/people-scan/worker.js?census=5");
       worker.current = w;
       const update = (next: ScanUpdate) => {
         if (worker.current !== w) return;
@@ -129,13 +129,24 @@ export function UniquePeople({ range, saved, selected }: Props) {
         {scope}
         {counts && " · " + kst(counts.snapshot) + " KST 집계 시작"}
       </p>
-      <dl className="grid grid-cols-1 divide-y divide-ink/20 border-y border-ink/20 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <dl className="grid grid-cols-1 border-t border-ink/20 sm:grid-cols-2">
         <Metric
           id="census-records"
           label="누적 촬영 건수"
           value={records}
           unit="건"
           help={records === null ? "기록 조회 필요" : "완성 사진 1장당 1건 · 삭제·만료 기록 포함"}
+        />
+        <Metric
+          id="census-captures"
+          label="중복 제외 촬영 건수 (추정)"
+          value={finished ? (totals?.captures ?? null) : null}
+          unit="건"
+          help={
+            finished && totals?.captures != null
+              ? "같은 사람들이 다시 찍은 건 1건 · 얼굴이 확인된 사진만"
+              : pending
+          }
         />
         <Metric
           id="census-attendances"
