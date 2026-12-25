@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { serverEvent, type AnalyticsEvent } from "@/lib/analytics/events";
+import { captureReport } from "@/lib/analytics/captures";
 import { computeReport } from "@/lib/analytics/report";
 import { buildSessions, funnel, operatingMinutes } from "@/lib/analytics/metrics";
 import { parseQuery, runQuery } from "@/lib/analytics/explorer";
@@ -245,6 +246,25 @@ describe("export", () => {
     expect(csv.startsWith("﻿")).toBe(true);
     expect(csv).toContain("<5");
     expect(csv).not.toMatch(/film,2,2/);
+  });
+  it("exports only file aggregates and refuses to extrapolate a truncated source", () => {
+    const contentSha256 = "ab".repeat(32);
+    const f = facts({
+      captures: captureReport([
+        { source: "booth", contentSha256 },
+        { source: "mobile", contentSha256 },
+      ]),
+    });
+    const report = computeReport(f, null);
+    expect(report.captures!.all.files).toBe(1);
+    expect(reportJson(report).captures!.all.files).toBe("<5");
+    expect(reportCsv(report)).toContain("전체 · 중복 저장,<5");
+    expect(reportCsv(report) + JSON.stringify(reportJson(report))).not.toContain(contentSha256);
+    for (const photos of ["truncated", "failed"] as const) {
+      const partial = computeReport({ ...f, sources: { ...f.sources, photos } }, null);
+      expect(partial.captures).toBeNull();
+      expect(reportCsv(partial)).toContain("사진 기록 누락 또는 조회 한도 초과");
+    }
   });
   it("report exports carry no photo id, session key or kiosk uuid", () => {
     const f = facts({

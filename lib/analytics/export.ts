@@ -1,4 +1,5 @@
 import { ANALYTICS_CONFIG } from "@/config/analytics";
+import { CAPTURE_SOURCES, CAPTURE_LABEL, type FileCounts } from "./captures";
 import type { ExplorerCell } from "./explorer";
 import type { AnalyticsReport } from "./report";
 
@@ -57,6 +58,29 @@ export function reportCsv(r: AnalyticsReport): string {
       s.stepRate ? `${pct(s.stepRate.value)}% of previous` : "",
       s.evidence === "server" ? "server-confirmed" : "booth-observed",
     ]);
+  for (const source of CAPTURE_SOURCES) {
+    const count = r.captures && exportFiles(r.captures[source]);
+    const label = CAPTURE_LABEL[source];
+    if (!count) {
+      rows.push(["captures", label, null, "", "사진 기록 누락 또는 조회 한도 초과"]);
+      continue;
+    }
+    rows.push([
+      "captures",
+      label + " · 동일 파일 제외",
+      count.files,
+      count.records,
+      "전체 저장 건수 대비",
+    ]);
+    rows.push(["captures", label + " · 중복 저장", count.copies, "", "동일한 완성 파일"]);
+    rows.push([
+      "captures",
+      label + " · 파일 대조 불가",
+      count.unverified,
+      "",
+      "각각 별도 건으로 포함",
+    ]);
+  }
   for (const d of r.usage.days)
     rows.push([
       "usage_day",
@@ -112,10 +136,26 @@ export function explorerCsv(dims: string[], metric: string, cells: ExplorerCell[
   );
 }
 
+function exportFiles(count: FileCounts) {
+  return {
+    records: suppress(count.records),
+    files: suppress(count.files),
+    copies: suppress(count.copies),
+    unverified: suppress(count.unverified),
+  };
+}
+
 /** The JSON export: the report itself, minus anything per-kiosk beyond its label. */
 export function reportJson(r: AnalyticsReport) {
   return {
     ...r,
+    captures: r.captures
+      ? {
+          all: exportFiles(r.captures.all),
+          booth: exportFiles(r.captures.booth),
+          mobile: exportFiles(r.captures.mobile),
+        }
+      : null,
     system: {
       ...r.system,
       kiosksNow: r.system.kiosksNow.map((k) => ({

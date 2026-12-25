@@ -36,10 +36,12 @@ function setup(
   const logs: { event: string; fields: Record<string, unknown> }[] = [];
   let reads = 0;
   const deps: PeopleDeps = {
-    listPhotos: async (since, before, limit) =>
+    listPhotos: async (since, before, limit, afterId) =>
       photos
-        .filter((p) => p.createdAt >= since && p.createdAt < before)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .filter((p) => p.createdAt >= since && p.createdAt < before && (!afterId || p.id > afterId))
+        .sort((a, b) =>
+          afterId !== undefined ? a.id.localeCompare(b.id) : b.createdAt.localeCompare(a.createdAt),
+        )
         .slice(0, limit),
     getObject: async (path) => {
       reads++;
@@ -202,6 +204,22 @@ describe("「촬영 인원」 background counting (D150)", () => {
     const { service, logs } = setup([row("a", 1)], {});
     await service.processDue(5);
     for (const l of logs) expect(Object.keys(l.fields).sort()).toEqual(["photoId", "reason"]);
+  });
+
+  it("drains the tail of a timestamp tie without reading expired or deleted objects", async () => {
+    const rows = Array.from({ length: 1002 }, (_, i) => row(String(i).padStart(5, "0"), 2));
+    const counted = new Set(rows.slice(0, 1000).map((p) => p.id));
+    rows.push(row("expired", 3, { retentionExpiresAt: new Date(NOW).toISOString() }));
+    rows.push(row("deleted", 4, { deletedAt: new Date(NOW).toISOString() }));
+    const { service, stored, reads } = setup(
+      rows,
+      { "01000": [2], "01001": [3] },
+      { counted: async () => counted },
+    );
+    expect(await service.processDue(4)).toEqual({ counted: 2, skipped: 0 });
+    expect(stored.map((r) => r.photo.id)).toEqual(["01000", "01001"]);
+    expect(await service.processDue(4)).toEqual({ counted: 0, skipped: 0 });
+    expect(reads()).toBe(2);
   });
 
   it("drains a multi-batch backlog of old photos on consecutive sweeps", async () => {

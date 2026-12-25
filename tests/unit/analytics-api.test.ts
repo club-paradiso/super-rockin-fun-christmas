@@ -101,6 +101,8 @@ describe("analytics routes", () => {
       body.overview.map((x: { id: string; value: unknown }) => [x.id, x.value]),
     );
     expect(k.photos_stored).toBe(1);
+    expect(body.captures.all).toEqual({ records: "<5", files: "<5", copies: 0, unverified: 0 });
+    expect(JSON.stringify(body)).not.toContain("contentSha256");
     expect(k.sessions_started).toBeNull();
     expect(body.delivery.pageOpenPhotos).toBe(1);
     expect(body.delivery.downloadServedPhotos).toBe(1);
@@ -179,6 +181,65 @@ describe("on-demand unique people", () => {
       }
     }
   });
+  it("filters both scans and reads by source, uses scan-local file keys and keeps paging", async () => {
+    const { POST } = await import("@/app/api/admin/analytics/unique/route");
+    const { getBackend } = await import("@/lib/storage/server");
+    const { kstDay } = await import("@/lib/analytics/time");
+    const original = (await getBackend().photos.getById(photoId))!;
+    const call = (body: unknown) => POST(req(url, staff, "POST", body), noParams);
+    expect((await call({ ...page, source: "other" })).status).toBe(400);
+    const res = await call({ ...page, source: "booth" });
+    const { entries, snapshot } = await res.json();
+    expect(entries).toEqual([
+      { id: photoId, day: kstDay(original.createdAt), key: expect.any(String) },
+    ]);
+    const key = entries[0].key;
+    expect(key).not.toEqual(original.contentSha256);
+    for (const value of [
+      original.sessionId,
+      original.objectPath,
+      original.tokenHash,
+      original.contentSha256!,
+      token,
+    ])
+      expect(JSON.stringify(entries)).not.toContain(value);
+    const again = await (await call({ ...page, source: "booth", snapshot })).json();
+    expect(again.entries[0].key).toBe(key);
+    const later = await (await call({ ...page, source: "booth", snapshot: snapshot - 1 })).json();
+    expect(later.entries[0]?.key).not.toBe(key);
+    expect(await (await call({ ...page, source: "mobile", snapshot })).json()).toEqual({
+      snapshot,
+      entries: [],
+      next: photoId,
+    });
+    expect((await call({ all: true, id: photoId, source: "mobile", snapshot })).status).toBe(404);
+    const read = await call({ all: true, id: photoId, source: "booth", snapshot });
+    expect(read.headers.get("x-census-file")).toBe(key);
+    expect(read.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it("can match a legacy file on read and never requests bytes for a deleted photo", async () => {
+    const { POST } = await import("@/app/api/admin/analytics/unique/route");
+    const { getBackend } = await import("@/lib/storage/server");
+    const backend = getBackend();
+    const original = (await backend.photos.getById(photoId))!;
+    const call = (body: unknown) => POST(req(url, staff, "POST", body), noParams);
+    const { snapshot, entries } = await (await call({ ...page, source: "all" })).json();
+    const get = vi.spyOn(backend.photos, "getById");
+    const read = vi.spyOn(backend.objects, "get");
+    try {
+      get.mockResolvedValueOnce({ ...original, contentSha256: null });
+      const legacy = await call({ all: true, id: photoId, snapshot, source: "all" });
+      expect(legacy.headers.get("x-census-file")).toBe(entries[0].key);
+      get.mockResolvedValueOnce({ ...original, moderationStatus: "DELETED" });
+      expect((await call({ all: true, id: photoId, snapshot, source: "all" })).status).toBe(404);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      get.mockRestore();
+      read.mockRestore();
+    }
+  });
+
   it("lists only ids and coverage with a stable cutoff and rechecks the range on reads", async () => {
     const { POST } = await import("@/app/api/admin/analytics/unique/route");
     const call = (body: unknown) => POST(req(url, staff, "POST", body), noParams);

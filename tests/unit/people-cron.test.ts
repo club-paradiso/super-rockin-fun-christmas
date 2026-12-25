@@ -11,6 +11,8 @@ const state = {
   result: { counted: 0, skipped: 0, modelError: null as string | null, more: false },
   runs: 0,
   next: [] as (() => Promise<void>)[],
+  base: null as URL | null,
+  logs: [] as [string, Record<string, unknown>][],
 };
 
 vi.mock("server-only", () => ({}));
@@ -18,8 +20,12 @@ vi.mock("next/server", async (orig) => ({
   ...(await orig<typeof import("next/server")>()),
   after: (fn: () => Promise<void>) => state.next.push(fn),
 }));
-vi.mock("@/lib/server/env", () => ({ getServerConfig: () => ({ cronSecret: CRON }) }));
-vi.mock("@/lib/server/log", () => ({ logEvent: () => undefined }));
+vi.mock("@/lib/server/env", () => ({
+  getServerConfig: () => ({ cronSecret: CRON, publicBaseUrl: state.base }),
+}));
+vi.mock("@/lib/server/log", () => ({
+  logEvent: (event: string, fields: Record<string, unknown>) => state.logs.push([event, fields]),
+}));
 vi.mock("@/lib/people/server", () => ({
   peopleCountEnabled: () => state.enabled,
   runPeopleCount: async () => {
@@ -44,6 +50,8 @@ describe("people count cron", () => {
     state.result = { counted: 0, skipped: 0, modelError: null, more: false };
     state.runs = 0;
     state.next = [];
+    state.base = null;
+    state.logs = [];
   });
 
   it("needs the cron secret and counts nothing without it", async () => {
@@ -68,6 +76,39 @@ describe("people count cron", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
     expect(String(url)).toBe("http://localhost/api/cron/people-count?hop=5");
     expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${CRON}`);
+    vi.unstubAllGlobals();
+  });
+
+  it("the next call goes to the public address, not the one Vercel's cron came in on", async () => {
+    state.result = { counted: 14, skipped: 0, modelError: null, more: true };
+    state.base = new URL("https://booth.example");
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    await call(`Bearer ${CRON}`);
+    await state.next[0]!();
+    const [url] = fetchMock.mock.calls[0] as unknown as [URL];
+    expect(String(url)).toBe("https://booth.example/api/cron/people-count?hop=1");
+    vi.unstubAllGlobals();
+  });
+
+  it("a refused next call is logged; one still running at the time limit is not a failure", async () => {
+    state.result = { counted: 14, skipped: 0, modelError: null, more: true };
+    const failures = () => state.logs.filter(([e]) => e === "people_count_hop_failed");
+    const answers: [() => Promise<Response>, string | null][] = [
+      [async () => new Response("", { status: 401 }), "http_401"],
+      [async () => new Response(null, { status: 302 }), "http_302"],
+      [() => Promise.reject(new TypeError("fetch failed")), "network"],
+      [() => Promise.reject(new DOMException("", "TimeoutError")), null],
+      [async () => new Response("{}"), null],
+    ];
+    for (const [answer, reason] of answers) {
+      state.next = [];
+      state.logs = [];
+      vi.stubGlobal("fetch", vi.fn(answer));
+      await call(`Bearer ${CRON}`);
+      await state.next[0]!();
+      expect(failures()).toEqual(reason ? [["people_count_hop_failed", { hop: 1, reason }]] : []);
+    }
     vi.unstubAllGlobals();
   });
 

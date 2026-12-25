@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { distinctCaptures } from "@/lib/people/captures";
 import { censusTotals, UniqueCounter, type Census } from "@/lib/people/unique";
 import { photoRecords } from "@/lib/analytics/photo-records";
 import { createMemoryBackend } from "@/lib/storage/memory-backend";
@@ -51,6 +52,56 @@ describe("same-scope capture census", () => {
       expect(c.count).toBe(2);
       expect(c.attendances).toBe(4);
     }
+  });
+  it("repeat captures by the same people count once, whatever order the photos come in", () => {
+    // A·B, A·B again, A·B·C (two of three are the same), A alone, C·D.
+    const photos = [[0, 1], [1, 0], [0, 1, 2], [0], [2, 3]];
+    for (const order of [photos, [...photos].reverse()]) {
+      const c = new UniqueCounter();
+      for (const people of order) {
+        c.addShot(people.map(face));
+        c.finishPhoto();
+      }
+      // A photo with nobody in it is not a capture anyone can compare.
+      c.addShot([]);
+      expect(c.finishPhoto()).toBe(0);
+      expect(c.summarize(new Map([["", 5]]))).toMatchObject({
+        unique: 4,
+        breakdown: { groups: 4, overlapGroups: 3, retakes: 1 },
+      });
+      c.clear();
+      expect(c.summarize(new Map())).toMatchObject({
+        unique: 0,
+        breakdown: { groups: 0, overlapGroups: 0 },
+      });
+    }
+  });
+  it("links captures only when more than half of everyone in them is the same", () => {
+    expect(distinctCaptures([])).toBe(0);
+    expect(distinctCaptures([[], []])).toBe(0);
+    expect(distinctCaptures([[1], [1], [1]])).toBe(1);
+    expect(distinctCaptures([[1], [1, 2]])).toBe(2); // exactly half
+    expect(
+      distinctCaptures([
+        [1, 2],
+        [2, 3],
+      ]),
+    ).toBe(2);
+    // One of four split into a second person by the comparison: still the same group.
+    expect(
+      distinctCaptures([
+        [1, 2, 3, 4],
+        [1, 2, 3, 5],
+      ]),
+    ).toBe(1);
+    // Linked through the middle one, the same answer from either end.
+    const chain = [
+      [1, 2, 3],
+      [1, 2, 3, 4],
+      [1, 2, 3, 4, 5],
+    ];
+    expect(distinctCaptures(chain)).toBe(1);
+    expect(distinctCaptures([...chain].reverse())).toBe(1);
   });
   it("distinguishes zero records from missing evidence and only reports supported totals", () => {
     expect(censusTotals(empty)).toEqual({

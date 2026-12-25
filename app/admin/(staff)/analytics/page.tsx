@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PeopleRefresh } from "@/components/admin/people-refresh";
 import { UniquePeople } from "@/components/admin/unique-people";
+import { CAPTURE_SOURCES, CAPTURE_LABEL } from "@/lib/analytics/captures";
 import { ANALYTICS_CONFIG } from "@/config/analytics";
 import { DICTIONARY_VERSION, METRICS } from "@/lib/analytics/dictionary";
 import { DATASETS, parseQuery, runQuery, type DatasetId } from "@/lib/analytics/explorer";
@@ -664,6 +665,56 @@ function Usage({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
   );
 }
 
+function FileCountsTable({ r }: { r: AnalyticsReport }) {
+  return (
+    <div className="mb-5 border-b border-ink/20 pb-4" data-testid="file-counts">
+      <h3 className="admin-h2">선택 기간 · 파일 중복 대조</h3>
+      {r.captures ? (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm tabular-nums text-right min-w-[360px]">
+              <thead className="text-ink/75">
+                <tr>
+                  <th className="text-left py-2">출처</th>
+                  <th>저장</th>
+                  <th>중복</th>
+                  <th>중복 제외</th>
+                  <th>대조 불가</th>
+                </tr>
+              </thead>
+              <tbody>
+                {CAPTURE_SOURCES.map((source) => {
+                  const c = r.captures![source];
+                  return (
+                    <tr key={source} className="border-t border-ink/10">
+                      <th scope="row" className="text-left py-2 font-normal">
+                        {CAPTURE_LABEL[source]}
+                      </th>
+                      <td>{fmtCount(c.records)}</td>
+                      <td>{fmtCount(c.copies)}</td>
+                      <td className="font-bold">{fmtCount(c.files)}</td>
+                      <td>{fmtCount(c.unverified)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="admin-help">
+            같은 파일을 여러 번 저장하면 한 건으로 세요. 두 출처에 같은 파일이 있으면 전체에서는 한
+            번만 세요. 저장 당시 대조값이 없는 파일은 건별로 포함해요. 관리자가 직접 집계할 때는
+            원본을 읽어 중복을 더 찾을 수 있어요.
+          </p>
+        </>
+      ) : (
+        <p className="admin-help">
+          선택 기간의 전체 기록을 읽지 못해 파일 중복 건수를 표시할 수 없어요.
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** 「촬영 인원」 (D150): what the server counted in the stored photos. */
 async function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
   // A saved photo is unique per session. Ask for a count only, never scan
@@ -674,17 +725,13 @@ async function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
       : await getBackend()
           .photos.countCreatedBetween(new Date(0).toISOString(), new Date().toISOString())
           .catch(() => null);
-  const selected =
-    r.sources.photos === "ok"
-      ? (r.overview.find((k) => k.id === "photos_stored")?.value ?? null)
-      : null;
   const p = r.people;
   const days = p.days.filter((d) => d.photos > 0);
   return (
     <Section
       title="촬영 인원(추정)"
       id="people"
-      note="저장된 부스 사진과 휴대폰 업로드를 함께 집계해요."
+      note="현장 촬영만 보려면 ‘부스만’을 고르세요. 휴대폰 업로드에는 부스 밖에서 찍은 사진도 있어요."
     >
       <div data-testid="people">
         {ps.level !== "off" && (
@@ -692,12 +739,14 @@ async function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
             key={r.range.from + "|" + r.range.to}
             range={r.range}
             saved={saved}
-            selected={selected}
+            selected={r.captures}
           />
         )}
+        <FileCountsTable r={r} />
         <h3 className="admin-h2">선택 기간 · 자동 분석 참고값</h3>
         <p className="admin-help mb-3">
-          사진마다 얼굴이 가장 많이 나온 컷의 인원을 더해요. 같은 사람이 두 장에 나오면 두 번 세요.
+          사진마다 얼굴이 가장 많이 나온 컷의 인원을 더해요. 이 참고값에는 중복 저장과 재촬영이 모두
+          포함돼요.
         </p>
         <PeopleStatusCard status={ps} counted={p.countedPhotos} photos={p.photos} />
         {ps.level === "working" && <PeopleRefresh counted={p.countedPhotos} />}
@@ -731,7 +780,7 @@ async function People({ r, ps }: { r: AnalyticsReport; ps: PeopleStatus }) {
                     ? "분석 전·분석 불가 사진만큼 실제 인원보다 적게 나와요. 새 사진은 몇 분 안에 분석돼요."
                     : null,
                   p.lostPhotos
-                    ? `분석 전에 삭제된 사진 ${p.lostPhotos}장은 셀 수 없어 비율에서 뺐어요.`
+                    ? `분석 전에 삭제·만료된 사진 ${p.lostPhotos}장은 셀 수 없어 비율에서 뺐어요.`
                     : null,
                   p.tooOld
                     ? `분석 범위(최근 60일)보다 오래된 사진 ${p.tooOld}장은 세지 않아요.`
@@ -1544,10 +1593,9 @@ function Report({ r, q }: { r: AnalyticsReport; q: Query }) {
       </div>
       <Section title="1. 요약" id="r-summary">
         <p className="text-[15px]">
-          {r.range.from.slice(0, 10)} ~ {r.range.to.slice(0, 10)}(UTC 경계, KST 날짜 기준) STUDIO
-          SHALOM 운영 결과. 완성 사진 {kv("photos_stored")}, 미디어월 동의율{" "}
-          {kv("wall_consent_rate")}, 승인 {kv("wall_approved")}. 부스 행동 계측이 있는 구간의 완료
-          세션 {kv("sessions_completed")}.
+          {kstDay(r.range.from)} ~ {kstDay(Date.parse(r.range.to) - 1)} (KST) STUDIO SHALOM 운영
+          결과. 완성 사진 {kv("photos_stored")}, 미디어월 동의율 {kv("wall_consent_rate")}, 승인{" "}
+          {kv("wall_approved")}. 부스 행동 계측이 있는 구간의 완료 세션 {kv("sessions_completed")}.
         </p>
         <ul className="mt-2 flex flex-col gap-1 text-[15px]">
           {list.slice(0, 5).map((i) => (
@@ -1565,6 +1613,14 @@ function Report({ r, q }: { r: AnalyticsReport; q: Query }) {
         </p>
       </Section>
       <Section title="3. 주요 지표" id="r-kpi">
+        <FileCountsTable r={r} />
+        <p className="admin-help mb-2 print:hidden">
+          일행별 순촬영과 순인원은{" "}
+          <Link className="underline" href={hrefWith(q, "usage") + "#people"}>
+            이용 현황에서 직접 집계
+          </Link>
+          할 수 있어요.
+        </p>
         {r.overview.map((x) => (
           <StatRow key={x.id} label={x.label} value={kv(x.id)} sub={x.note} />
         ))}

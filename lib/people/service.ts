@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { PEOPLE_CONFIG } from "@/config/people";
 import type { PhotoMime, PhotoRow } from "@/lib/storage/types";
+import { unavailableForCount } from "./availability";
 import { peopleOfPhoto } from "./decode";
 import type { FaceCounter } from "./detector";
 
@@ -28,7 +29,12 @@ export interface PeopleResult {
 }
 
 export interface PeopleDeps {
-  listPhotos(sinceIso: string, beforeIso: string, limit: number): Promise<PhotoRow[]>;
+  listPhotos(
+    sinceIso: string,
+    beforeIso: string,
+    limit: number,
+    afterId?: string,
+  ): Promise<PhotoRow[]>;
   getObject(path: string): Promise<Uint8Array | null>;
   prepare(
     data: Uint8Array,
@@ -135,21 +141,33 @@ export class PeopleCountService {
     // drains everything waiting, old photos included (a recent-hours window here left a backlog
     // older than that untouched between two full scans).
     const since = new Date(lookback).toISOString();
+    const eligible = (p: PhotoRow) => {
+      if (done.has(p.id) || unavailableForCount(p, now)) return false;
+      const skip = this.skipped.get(p.id);
+      return !skip || now - skip.at >= PEOPLE_CONFIG.sweep.retryAfterMs;
+    };
+    const before = new Date(now + 60_000).toISOString();
+    const newest = await this.deps.listPhotos(since, before, PAGE);
+    const recent = newest.filter(eligible);
+    if (recent.length >= limit || newest.length < PAGE) return recent.slice(0, limit);
+
+    // An exclusive created_at cursor loses rows when a full page ends in a tie.
+    // Once the newest page is drained, walk the UUID index instead. Keep only
+    // the newest pending batch in memory, independent of the backend page size.
     const out: PhotoRow[] = [];
-    let before = new Date(now + 60_000).toISOString();
-    for (let pages = 0; pages < 200 && out.length < limit; pages++) {
-      const page = await this.deps.listPhotos(since, before, PAGE);
+    let afterId = "";
+    for (;;) {
+      const page = await this.deps.listPhotos(since, before, PAGE, afterId);
+      if (!page.length) break;
       for (const p of page) {
-        if (out.length >= limit) break;
-        if (done.has(p.id) || p.moderationStatus === "DELETED" || p.objectDeletedAt) continue;
-        const skip = this.skipped.get(p.id);
-        if (skip && now - skip.at < PEOPLE_CONFIG.sweep.retryAfterMs) continue;
-        out.push(p);
+        if (p.id <= afterId) throw new Error("invalid photo cursor");
+        afterId = p.id;
+        if (eligible(p)) out.push(p);
       }
-      if (page.length < PAGE) break;
-      const last = page[page.length - 1]!.createdAt;
-      if (last >= before) break;
-      before = last;
+      out.sort(
+        (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id),
+      );
+      if (out.length > limit) out.length = limit;
     }
     return out;
   }
@@ -215,6 +233,7 @@ export class PeopleCountService {
   }
 
   private async look(photo: PhotoRow): Promise<PeopleResult | SkipReason> {
+    if (unavailableForCount(photo, this.deps.now())) return "no_image";
     const data = await this.deps.getObject(photo.objectPath);
     if (!data) return "no_image";
     if (

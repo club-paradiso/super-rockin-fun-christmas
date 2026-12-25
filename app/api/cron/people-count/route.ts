@@ -18,10 +18,14 @@ export const maxDuration = 60;
  * One call counts for `PEOPLE_CONFIG.run.budgetMs` (one photo may take up to 20 s more, still
  * inside 60 s). While photos are left it calls itself again once its answer has gone out
  * (`?hop=n`, at most `run.maxHops`), so a slot drains the whole backlog, not one minute of it.
+ * The next call goes to the public address (`PUBLIC_BASE_URL`), never to the address this one
+ * came in on: Vercel's own cron may use the deployment's address, which sits behind a Vercel
+ * login. A next call
+ * that is refused is logged (`people_count_hop_failed`), never dropped in silence.
  * It counts only; it never changes a photo. A model that cannot load answers 503 and stops.
  */
 async function handle(request: Request) {
-  const { cronSecret } = getServerConfig();
+  const { cronSecret, publicBaseUrl } = getServerConfig();
   const given = bearer(request);
   if (!cronSecret || !given || !safeEqual(given, cronSecret)) return jsonError(401, "unauthorized");
   if (!peopleCountEnabled())
@@ -41,15 +45,24 @@ async function handle(request: Request) {
     modelError: r.modelError,
   });
   if (r.more && !r.modelError && hop < PEOPLE_CONFIG.run.maxHops) {
-    const next = new URL(url.pathname, url.origin);
+    const next = new URL("/api/cron/people-count", publicBaseUrl ?? url.origin);
     next.searchParams.set("hop", String(hop + 1));
     after(async () => {
-      // Started, not awaited to the end: the next call runs as its own function.
-      await fetch(next, {
-        method: "POST",
-        headers: { authorization: `Bearer ${cronSecret}` },
-        signal: AbortSignal.timeout(3_000),
-      }).catch(() => undefined);
+      // Started, not awaited to the end: the next call runs as its own function, so running into
+      // the time limit is the normal case. Only a refusal or a dead connection is a failure.
+      const failed = (reason: string) =>
+        logEvent("people_count_hop_failed", { hop: hop + 1, reason }, "warn");
+      try {
+        const res = await fetch(next, {
+          method: "POST",
+          headers: { authorization: `Bearer ${cronSecret}` },
+          redirect: "manual",
+          signal: AbortSignal.timeout(3_000),
+        });
+        if (!res.ok) failed(`http_${res.status}`);
+      } catch (err) {
+        if ((err as Error).name !== "TimeoutError") failed("network");
+      }
     });
   }
   return NextResponse.json(r, { status: r.modelError ? 503 : 200, headers: NO_STORE });

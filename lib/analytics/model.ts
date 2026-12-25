@@ -1,4 +1,5 @@
 import type { AiReviewStatus, ModerationStatus, WallExposure } from "@/lib/storage/types";
+import type { CaptureReport } from "./captures";
 import type { AnalyticsEvent } from "./events";
 
 /**
@@ -29,6 +30,7 @@ export interface PhotoFact {
   hasVideo: boolean;
   /** Row carries the picture's SHA-256 (D137). */
   hashed: boolean;
+  unavailableForCount?: boolean;
 }
 
 export interface ModerationFact {
@@ -67,6 +69,7 @@ export interface Facts {
   analyticsEnabled: boolean;
   storeName: string;
   photos: PhotoFact[];
+  captures?: CaptureReport;
   moderation: ModerationFact[];
   events: AnalyticsEvent[];
   threads: ThreadFact[];

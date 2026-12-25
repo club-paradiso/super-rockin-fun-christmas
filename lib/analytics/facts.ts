@@ -1,10 +1,12 @@
 import "server-only";
 import { ANALYTICS_CONFIG } from "@/config/analytics";
 import { cardOfFrame } from "@/config/frames/v2";
-import { isMobilePhoto } from "@/config/mobile";
+import { isMobilePhoto, photoSource } from "@/config/mobile";
+import { unavailableForCount } from "@/lib/people/availability";
 import { getInquiry } from "@/lib/inquiry/server";
 import { getBackend } from "@/lib/storage/server";
 import type { AuditEvent, KioskRow, PhotoRow, StorageBackend } from "@/lib/storage/types";
+import { captureReport } from "./captures";
 import type { AnalyticsEvent } from "./events";
 import { analyticsEnabled, getAnalyticsStore, hashSession } from "./server";
 import type { Range } from "./time";
@@ -19,14 +21,14 @@ import type { PhotoFact, ModerationFact, ThreadFact, Facts } from "./model";
  * A source that fails is marked `failed`: its figures are shown as unavailable, never as 0.
  */
 
-export function toPhotoFact(p: PhotoRow): PhotoFact {
+export function toPhotoFact(p: PhotoRow, now = Date.now()): PhotoFact {
   return {
     id: p.id,
     session: hashSession(p.sessionId),
     kioskId: p.kioskId,
     frameId: p.frameId,
     card: isMobilePhoto(p) ? null : (cardOfFrame(p.frameId)?.id ?? null),
-    source: isMobilePhoto(p) ? "mobile" : "booth",
+    source: photoSource(p),
     createdAt: p.createdAt,
     wallConsent: p.wallConsent,
     wallPublic: p.wallPublic,
@@ -41,6 +43,7 @@ export function toPhotoFact(p: PhotoRow): PhotoFact {
       : null,
     hasVideo: p.videoMime !== null,
     hashed: p.contentSha256 !== null,
+    unavailableForCount: unavailableForCount(p, now),
   };
 }
 
@@ -141,7 +144,13 @@ export async function loadFacts(range: Range, now = new Date()): Promise<Facts> 
     generatedAt: now.toISOString(),
     analyticsEnabled: analyticsEnabled(),
     storeName: store.name,
-    photos: photoRows.map(toPhotoFact),
+    photos: photoRows.map((p) => toPhotoFact(p, now.getTime())),
+    captures:
+      photos.ok && !photos.value.truncated
+        ? captureReport(
+            photoRows.map((p) => ({ source: photoSource(p), contentSha256: p.contentSha256 })),
+          )
+        : undefined,
     moderation: audit.ok
       ? audit.value.rows
           .map(toModerationFact)
