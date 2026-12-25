@@ -37,7 +37,6 @@ const ALLOWED_MIME = new Set<PhotoMime>(["image/jpeg", "image/png"]);
  * the copy is retried in the background, and the kiosk asks again via /api/photos/qr.
  */
 export const POST = route("upload", async (request: Request) => {
-  if (process.env.SHALOM_MODE === "public") return jsonError(410, "event closed");
   const config = getServerConfig();
   if (!isSameOrigin(request, [config.publicBaseUrl]))
     return jsonError(403, "cross-origin request refused");

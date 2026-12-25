@@ -32,7 +32,6 @@ const limiter = new RateLimiter(20, 60_000);
  * submission. Booth photography and QR downloads are untouched.
  */
 export const POST = route("mobile_session", async (request: Request) => {
-  if (process.env.SHALOM_MODE === "public") return jsonError(410, "event closed");
   const config = getServerConfig();
   if (!isSameOrigin(request, [config.publicBaseUrl]))
     return jsonError(403, "cross-origin request refused");

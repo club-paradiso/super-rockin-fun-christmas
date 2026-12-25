@@ -25,7 +25,6 @@ export const dynamic = "force-dynamic";
  * the photo's cloud copy in the background (CloudSync); this answer does not wait for it.
  */
 export const POST = route("upload_video", async (request: Request) => {
-  if (process.env.SHALOM_MODE === "public") return jsonError(410, "event closed");
   const config = getServerConfig();
   if (!isSameOrigin(request, [config.publicBaseUrl]))
     return jsonError(403, "cross-origin request refused");

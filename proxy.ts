@@ -12,12 +12,6 @@ import {
  * pages. The booth renderers and staff routes verify their own server-side authorization.
  */
 export async function proxy(request: NextRequest) {
-  if (process.env.SHALOM_MODE === "public" && request.nextUrl.pathname.startsWith("/kiosk")) {
-    // Also catch bookmarks to the legacy renderer and the event enrolment page.
-    const response = NextResponse.redirect(new URL("/booth", request.url));
-    response.headers.set("Cache-Control", "private, no-store");
-    return response;
-  }
   if (request.nextUrl.pathname.replace(/\/$/, "") === "/kiosk") {
     const frontend = chooseKioskFrontend({
       preference: request.cookies.get(KIOSK_FRONTEND_COOKIE)?.value,
@@ -66,4 +60,4 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/kiosk/:path*", "/admin/:path*"] };
+export const config = { matcher: ["/kiosk", "/admin/:path*"] };

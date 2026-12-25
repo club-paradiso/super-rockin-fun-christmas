@@ -24,7 +24,6 @@ const ALLOWED_MIME = new Set<PhotoMime>(["image/jpeg", "image/png"]);
  * The cloud copy carries no consent or moderation data (D40).
  */
 export const POST = hubRoute("hub_photo_put", async (request) => {
-  if (process.env.SHALOM_MODE === "public") return jsonError(410, "event closed");
   const config = getServerConfig();
   const mime = (request.headers.get("content-type")?.split(";")[0]?.trim() ?? "") as PhotoMime;
   const sessionId = request.headers.get("x-session-id") ?? "";
