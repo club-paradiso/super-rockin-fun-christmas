@@ -9,7 +9,7 @@ import { enrollKiosk, openPicker } from "./helpers";
 /**
  * 「Figma 일치」, the four v2 screens at 768 × 1024 (Figma 1085:1953, the large-print picker, and
  * 1086:2006, 필름's four colours, both 2026-11-27; 898:2083, and 1055:3631, the polaroid's
- * captions, ten on 2026-11-26, five from 2026-11-27):
+ * captions, ten on 2026-11-26, five from 2026-11-27, seven from 2026-12-26):
  *  - every element where Figma puts it, within ±2 px, and the same type sizes;
  *  - the screenshot against the Figma export: share of pixels with ΔE00 > 5 at most 2 %, with the
  *    frame previews masked (example photos, cycling handwriting).
@@ -118,21 +118,28 @@ const SCREENS: Record<string, { wants: Want[]; masks: Rect[] }> = {
     ],
     masks: [{ x: 100, y: 200, w: 632, h: 616 }],
   },
-  // 폴라로이드 1컷 문구 (Figma 1055:3631): five captions in two columns and three rows (ten, in
-  // five rows, until 2026-11-27); the preview takes the freed 132 px (360 → 492).
+  // 폴라로이드 1컷 문구 (Figma 1055:3631): seven captions in two columns and four rows
+  // (2026-12-26; five in three rows before, ten in five until 2026-11-27); the preview takes what
+  // the rows leave (426).
   polaroid1: {
     wants: [
       ...HEADER,
       title,
       { sel: '[data-testid="options-locked"]', text: { cx: 416, cy: 177, size: 18 } },
-      { sel: ".options-preview", box: [100, 200, 632, 492] },
+      { sel: ".options-preview", box: [100, 200, 632, 426] },
       ...POLAROID1_CAPTIONS.map((c, i) => ({
         sel: `[data-testid="option-caption-${c}"]`,
-        box: [i % 2 ? 422 : 100, 704 + Math.floor(i / 2) * 66, 310, 56] as Box,
+        // The odd last one has the line to itself.
+        box: [
+          i % 2 ? 422 : 100,
+          638 + Math.floor(i / 2) * 66,
+          i === POLAROID1_CAPTIONS.length - 1 && i % 2 === 0 ? 632 : 310,
+          56,
+        ] as Box,
       })),
       { sel: '[data-testid="confirm-options"]', box: [353, 924, 379, 76] },
     ],
-    masks: [{ x: 100, y: 200, w: 632, h: 492 }],
+    masks: [{ x: 100, y: 200, w: 632, h: 426 }],
   },
 };
 

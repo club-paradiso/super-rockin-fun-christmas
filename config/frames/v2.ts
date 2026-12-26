@@ -186,15 +186,24 @@ function film4(color: keyof typeof FILM4): FrameDefinition {
 
 // ── 폴라로이드 1컷 (Figma 873:1663, 1200 × 1459, photo square) ───────────────────────────────
 /**
- * The ten captions the guest chooses from on the options screen (Figma 877:1665 「11 폴라로이드 ·
- * 네임펜 데코 후보」; the options screen is 1055:3631). The first is the one the booth always had:
+ * The captions the guest chooses from on the options screen (Figma 877:1665 「11 폴라로이드 ·
+ * 네임펜 데코 후보」, the last two 1165:1917 「11-b」, added 2026-12-26, a user request; the options
+ * screen is 1055:3631). The first is the one the booth always had:
  * "Christmas Village '26" in the session's random handwriting. Every other caption is drawn exactly
  * as Figma has it, in Figma's own font, never the random one: the static ones are the Figma
  * caption layer exported with its text outlined (public/frames/v2/polaroid1-caption-*.svg), and
  * 「오늘 날짜」 writes the shooting day in Caveat with the star after it. F (장소 + 날짜) was
- * dropped in Figma and is not here. The photo, the paper and the logo are the same in all ten.
+ * dropped in Figma and is not here. The photo, the paper and the logo are the same in all of them.
  */
-export const POLAROID1_CAPTIONS = ["village", "date", "verse", "merry", "circle"] as const;
+export const POLAROID1_CAPTIONS = [
+  "village",
+  "date",
+  "verse",
+  "merry",
+  "circle",
+  "everyday",
+  "withoutYou",
+] as const;
 /**
  * Captions taken down (2026-11-27, a user decision: 메리 크리스마스(한글), with my people, peace!,
  * 크리스마스 야호, us at Christmas Village). The booth and the phone page no longer offer them. Their
@@ -209,7 +218,7 @@ export const POLAROID1_RETIRED_CAPTIONS = [
 ] as const;
 export type Polaroid1Caption =
   (typeof POLAROID1_CAPTIONS)[number] | (typeof POLAROID1_RETIRED_CAPTIONS)[number];
-/** Every caption that has a frame, in the order the ten were drawn. */
+/** Every caption that has a frame, in the order they were drawn. */
 const POLAROID1_ALL: readonly Polaroid1Caption[] = [
   "village",
   "date",
@@ -221,6 +230,8 @@ const POLAROID1_ALL: readonly Polaroid1Caption[] = [
   "checklist",
   "peace",
   "circle",
+  "everyday",
+  "withoutYou",
 ];
 
 /** Figma node and file name of each outlined caption (the frame-sized SVG, 1200 × 1459). */
@@ -233,6 +244,9 @@ const POLAROID1_ART: Record<Exclude<Polaroid1Caption, "village" | "date">, [stri
   checklist: ["878:1712", "checklist"],
   peace: ["878:1731", "peace"],
   circle: ["878:1748", "circle"],
+  everyday: ["1165:1918", "everyday"],
+  // The user's 「YOU:)」 with the star of the logo's O in place of the smiley (2026-12-26).
+  withoutYou: ["1165:1932", "without-you"],
 };
 
 const POLAROID1_NAMES: Record<Polaroid1Caption, { ko: string; en: string; zh: string }> = {
@@ -246,6 +260,16 @@ const POLAROID1_NAMES: Record<Polaroid1Caption, { ko: string; en: string; zh: st
   checklist: { ko: "체크리스트", en: "Checklist", zh: "清单" },
   peace: { ko: "peace!", en: "peace!", zh: "peace!" },
   circle: { ko: "'26에 동그라미", en: "Circled '26", zh: "圈出 '26" },
+  everyday: {
+    ko: "Everyday is Christmas",
+    en: "Everyday is Christmas",
+    zh: "Everyday is Christmas",
+  },
+  withoutYou: {
+    ko: "It's not Christmas without...YOU",
+    en: "It's not Christmas without...YOU",
+    zh: "It's not Christmas without...YOU",
+  },
 };
 
 /** Figma 877:1664: the handwriting group of the caption the booth always had. */

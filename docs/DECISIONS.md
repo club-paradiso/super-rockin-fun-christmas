@@ -3160,3 +3160,34 @@ device; photos, films, face data and records go to no server; the screens are th
 - The save screen puts a 1:3 strip beside the buttons from 700 px wide, so the print is large.
 
 Not checked: a real iPad mini 4, a real iPhone, KakaoTalk's and Instagram's own browsers.
+
+## D156 · The booth on a phone, two new polaroid captions, a mock camera with people in it (2026-12-26)
+
+Three user requests on one day, with a screenshot of the cover on an iPhone: "버튼 배치랑 이런게 많이
+오류나고 이상한데 개선좀".
+
+- **A phone keeps the paper, not the binder.** The booth was drawn for a tablet. On a phone held
+  upright (`max-width: 480px`) the rings took the left edge and pushed every button aside, and
+  Safari's bars left less height than the tests assumed. The page picture is moved so the rings are
+  off the screen, the header is 36 px and the footer buttons are smaller; a phone on its side
+  (`max-height: 440px`) has its own arrangement. Blocks at the end of `app/kiosk-figma.css`, by shape
+  only: no device branch, no second scroll area, the tokens of D88.
+- **No fullscreen button on a phone**: it lay over the header, and an iPhone's Safari has no
+  fullscreen for a page. Staff help keeps its own.
+- **Captions** `everyday` 「Everyday is Christmas」 and `withoutYou` 「It's not Christmas
+  without...YOU」. The user first wrote the second with a smiley, then: the same ink as the rest and
+  "우리 로고 별" (the star in the logo's O) in place of ":)". Drawn in Figma (1165:1917) in the set's
+  Caveat Bold and exported outlined, like the others. The star after 「Everyday is Christmas」 is the
+  one of 「오늘 날짜」 and is Claude's addition.
+- **The mock camera** (`?camera=mock`) shows the four sample people the frame previews use, moving
+  slowly, instead of a dark card with "MOCK 1". The measured test chart is `&scene=chart`. The
+  picture on screen is the one taken; the next comes after it. Its label is a small tab on the top
+  edge. Guests never see any of it: they have their own camera.
+
+- **An odd last answer takes the whole line** on the options screen: the longest caption does not
+  fit in half of it with its ✓.
+- Found on the way: on the iPad mini 4 budget the paper grain was sometimes asked for again with the
+  network gone (about one run in five of the offline test, with the old mock camera too). The booth's
+  root now carries the picture itself (`keepGrain`, `components/kiosk/offline-ready.ts`).
+
+Not checked: a real iPhone or Galaxy.

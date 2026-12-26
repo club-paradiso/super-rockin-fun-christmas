@@ -297,7 +297,7 @@ describe("폴라로이드 1컷 문구 (2026-11-26): Figma's own font, never the 
     expect(at(c2[0]!)[1]! - at(c1[0]!)[1]!).toBeCloseTo(40, 5);
   });
 
-  it("the other eight captions are Figma's art, drawn the same for every session font", () => {
+  it("the other captions are Figma's art, drawn the same for every session font", () => {
     for (const [caption, frame] of Object.entries(POLAROID1_VARIANTS)) {
       if (caption === "village" || caption === "date") continue;
       const a = drawCaption(frame.id, "caveat");

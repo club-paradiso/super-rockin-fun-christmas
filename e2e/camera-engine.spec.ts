@@ -114,7 +114,7 @@ function darkestCorner(page: Page, testId: string): Promise<number> {
 }
 
 /**
- * How far the mock camera's white "L" marker leans in a review shot, in degrees. Read off the
+ * How far the mock camera's white "L" marker (its test chart, `scene=chart`) leans in a review shot, in degrees. Read off the
  * upright stroke only (the top part of the marker, clear of its foot), in the top half of the
  * picture, where the marker is and the mock's caption is not. The booth is opened with
  * `looks=0` for this: a colour look would tint the white the marker is found by.
@@ -363,7 +363,7 @@ test.describe("the booth", () => {
   test("off (the default): no engine, the preview and the photos as they always were", async ({
     page,
   }) => {
-    await page.goto("/kiosk?camera=mock&looks=0");
+    await page.goto("/kiosk?camera=mock&scene=chart&looks=0");
     await expect(page.locator("main.kiosk-root")).not.toHaveAttribute("data-camera-engine", "on");
     await startSession(page);
     expect(await previewTransform(page)).toBe("scaleX(-1)");
@@ -376,7 +376,7 @@ test.describe("the booth", () => {
     test.setTimeout(120_000);
     // 4° of roll: enough to measure, and the mock's marker (near a corner) stays in the
     // picture. No pitch here: easing a perspective rightly turns lines that are off-centre.
-    await page.goto("/kiosk?camera=mock&engine=manual&tilt=4,0&looks=0");
+    await page.goto("/kiosk?camera=mock&scene=chart&engine=manual&tilt=4,0&looks=0");
     await expect(page.locator("main.kiosk-root")).toHaveAttribute("data-camera-engine", "on");
     await startSession(page);
     await expect(page.getByTestId("camera-preview")).toHaveAttribute("data-engine", "on");
@@ -400,7 +400,7 @@ test.describe("the booth", () => {
     page,
   }) => {
     test.setTimeout(120_000);
-    await page.goto("/kiosk?camera=mock&engine=manual&tilt=10,8");
+    await page.goto("/kiosk?camera=mock&scene=chart&engine=manual&tilt=10,8");
     await startSession(page);
     await expect(page.getByTestId("camera-preview")).toHaveAttribute("data-engine", "on");
     await expect(page.getByTestId("screen-select")).toBeVisible({ timeout: SHOOT_TIMEOUT });
@@ -418,7 +418,7 @@ test.describe("the booth", () => {
     page,
   }) => {
     test.setTimeout(120_000);
-    await page.goto("/kiosk?camera=mock&engine=auto&looks=0");
+    await page.goto("/kiosk?camera=mock&scene=chart&engine=auto&looks=0");
     // The booth stands at 4° on its cover before the guest comes, as a real booth does. Since
     // a frame tap starts the countdown (D122) the tilt is fixed a moment after the first touch,
     // and while the picker draws, the page's timers (the test's sensor events) run late and
@@ -455,7 +455,7 @@ test.describe("the booth", () => {
   test("auto without any sensor: nothing is corrected and the booth works as ever", async ({
     page,
   }) => {
-    await page.goto("/kiosk?camera=mock&engine=auto&looks=0");
+    await page.goto("/kiosk?camera=mock&scene=chart&engine=auto&looks=0");
     await startSession(page);
     expect(await previewTransform(page)).toBe("scaleX(-1)");
     await expect(page.getByTestId("screen-select")).toBeVisible({ timeout: SHOOT_TIMEOUT });
@@ -466,7 +466,7 @@ test.describe("the booth", () => {
     page,
   }) => {
     await page.addInitScript(noWebGl);
-    await page.goto("/kiosk?camera=mock&engine=manual&tilt=4,12&looks=0");
+    await page.goto("/kiosk?camera=mock&scene=chart&engine=manual&tilt=4,12&looks=0");
     await startSession(page);
     await expect(page.getByTestId("screen-select")).toBeVisible({ timeout: SHOOT_TIMEOUT });
     for (let i = 0; i < 4; i++)

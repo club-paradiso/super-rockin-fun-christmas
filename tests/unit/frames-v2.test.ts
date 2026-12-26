@@ -135,8 +135,11 @@ describe("틀 선택 v2: the cards", () => {
         ["logo", ["logoOn", "logoOff"]],
       ],
       film4: [["color", ["cream", "red"]]],
-      // 문구 (2026-11-26): ten captions; five taken down on 2026-11-27, the first the booth always had.
-      polaroid1: [["caption", ["village", "date", "verse", "merry", "circle"]]],
+      // 문구 (2026-11-26): ten captions; five taken down on 2026-11-27, two added on 2026-12-26;
+      // the first is the one the booth always had.
+      polaroid1: [
+        ["caption", ["village", "date", "verse", "merry", "circle", "everyday", "withoutYou"]],
+      ],
       polaroid3: [],
       verse4: [],
       check2: [["color", ["red", "blue"]]],
@@ -175,7 +178,7 @@ describe("틀 선택 v2: the cards", () => {
     );
   });
 
-  it("map every option combination to its own frame (polaroid1 5, meme4 5, film3 4, film 4, film35 3, film4 2, check2 2, others 1)", () => {
+  it("map every option combination to its own frame (polaroid1 7, meme4 5, film3 4, film 4, film35 3, film4 2, check2 2, others 1)", () => {
     const ids = FRAME_CARDS.filter((c) => c.id !== "film").flatMap((card) =>
       card.options
         .reduce<Record<string, string>[]>(
@@ -196,6 +199,8 @@ describe("틀 선택 v2: the cards", () => {
       "polaroid1-verse",
       "polaroid1-merry",
       "polaroid1-circle",
+      "polaroid1-everyday",
+      "polaroid1-without-you",
       "polaroid3",
       "verse4",
       "check2-red",
@@ -234,7 +239,7 @@ describe("틀 선택 v2: the cards", () => {
 
   it("keep every earlier frame for the phone page and for stored photos", () => {
     expect(FRAMES).toHaveLength(20);
-    expect(ALL_FRAMES).toHaveLength(49);
+    expect(ALL_FRAMES).toHaveLength(51);
     expect(new Set(ALL_FRAMES.map((f) => f.id)).size).toBe(ALL_FRAMES.length);
     for (const f of [...FRAMES, ...V2_FRAMES]) {
       expect(isKnownFrameId(f.id)).toBe(true);

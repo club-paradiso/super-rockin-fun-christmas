@@ -3582,30 +3582,34 @@ function StatusBadges({
   queue: { depth: number; authBlocked: boolean; durable: boolean };
 }) {
   return (
-    <div className="kiosk-badges">
+    <>
+      {/* Not a guest's screen: the generated camera (?camera=mock). A tab on the top edge, so it
+          never lies on the wordmark or the picture. */}
       {cameraMode === "mock" && (
-        <span data-testid="mock-badge" className="kiosk-badge bg-alert">
-          MOCK CAMERA
+        <span data-testid="mock-badge" className="kiosk-test-tag">
+          테스트 카메라
         </span>
       )}
-      {!online && (
-        <span data-testid="offline-badge" className="kiosk-badge bg-danger">
-          오프라인
-        </span>
-      )}
-      {/* Staff indicators: photos saved on this kiosk that have not reached the server yet. */}
-      {queue.depth > 0 && (
-        <span data-testid="queue-badge" className="kiosk-badge bg-ink">
-          전송 대기 {queue.depth}건
-        </span>
-      )}
-      {queue.authBlocked && (
-        <span data-testid="auth-badge" className="kiosk-badge bg-danger">
-          기기 등록 필요
-        </span>
-      )}
-      {!queue.durable && <span className="kiosk-badge bg-danger">임시 저장소</span>}
-    </div>
+      <div className="kiosk-badges">
+        {!online && (
+          <span data-testid="offline-badge" className="kiosk-badge bg-danger">
+            오프라인
+          </span>
+        )}
+        {/* Staff indicators: photos saved on this kiosk that have not reached the server yet. */}
+        {queue.depth > 0 && (
+          <span data-testid="queue-badge" className="kiosk-badge bg-ink">
+            전송 대기 {queue.depth}건
+          </span>
+        )}
+        {queue.authBlocked && (
+          <span data-testid="auth-badge" className="kiosk-badge bg-danger">
+            기기 등록 필요
+          </span>
+        )}
+        {!queue.durable && <span className="kiosk-badge bg-danger">임시 저장소</span>}
+      </div>
+    </>
   );
 }
 

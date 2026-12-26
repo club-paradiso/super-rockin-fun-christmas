@@ -14,6 +14,7 @@ import {
   toConsent,
   type CardOptions,
 } from "./helpers";
+import { expectSoundLayout } from "./layout-check";
 import { startSideServer } from "./side-server";
 
 /**
@@ -843,4 +844,92 @@ for (const [name, lang, viewport] of [
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+  });
+
+/** Text that lies on other text, or runs onto a second line where it is made for one. */
+const textFaults = (page: Page) =>
+  page.evaluate(() => {
+    const faults: string[] = [];
+    // Pieces beside each other (an arrow and its word) overlap in height; a new line starts lower.
+    const lines = (el: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rects = [...range.getClientRects()].sort((p, q) => p.top - q.top);
+      let count = 0;
+      let bottom = -Infinity;
+      for (const r of rects) {
+        if (r.top > bottom - 3) count += 1;
+        bottom = Math.max(bottom, r.bottom);
+      }
+      return count;
+    };
+    const box = (el: Element) => el.getBoundingClientRect();
+    for (const el of document.querySelectorAll(
+      ".journal-cover-edition, .booth-chrome-btn, .booth-screen-v2 .booth-btn-primary, .look-name",
+    ))
+      if (box(el).height && el.textContent && !el.querySelector("svg") && lines(el) > 1)
+        faults.push(`"${el.textContent}" on ${lines(el)} lines`);
+    const texts = [
+      ...document.querySelectorAll(
+        ".booth-title, .booth-lead, .pick-lead, .options-locked, .journal-cover-edition, .attract-options",
+      ),
+    ].filter((el) => box(el).height);
+    for (const [i, a] of texts.entries())
+      for (const b of texts.slice(i + 1)) {
+        const [p, q] = [box(a), box(b)];
+        const w = Math.min(p.right, q.right) - Math.max(p.left, q.left);
+        const h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+        if (w > 1 && h > 1) faults.push(`"${a.textContent}" on "${b.textContent}"`);
+      }
+    return faults;
+  });
+
+/**
+ * D156: guests open /booth on their own phone, with the browser's bars taking a good part of the
+ * height. The same rules as the tablets (e2e/tablet-matrix.spec.ts), and everything fits without
+ * scrolling, cover to save.
+ */
+for (const [name, lang, viewport, card] of [
+  ["iPhone, Safari's bars shown", "ko", { width: 393, height: 640 }, "film"],
+  ["small iPhone, Safari's bars shown", "zh", { width: 375, height: 548 }, "meme4"],
+  ["small Android", "en", { width: 360, height: 640 }, "polaroid1"],
+  ["tall phone", "en", { width: 430, height: 840 }, "check2"],
+  ["phone on its side", "ko", { width: 750, height: 342 }, "film"],
+] as const)
+  test(`every phone layout fits: ${name} (${lang})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    await openBooth(page);
+    const at = async (screen: string) => {
+      await expectSoundLayout(page, screen);
+      expect(await textFaults(page), screen).toEqual([]);
+    };
+    for (const each of ["ko", "en", "zh", lang] as const) {
+      await page.getByTestId(`lang-${each}`).click();
+      await at(`cover (${each})`);
+    }
+    // For a tablet left standing; on a phone it lay on the cover's art.
+    await expect(page.getByTestId("fullscreen-toggle").filter({ visible: true })).toHaveCount(0);
+    await openPicker(page);
+    await expect(page.getByTestId("frame-option-film").locator("img")).toBeVisible();
+    await at("frame choice");
+    await page.getByTestId(`frame-option-${card}`).click();
+    await expect(page.getByTestId("frame-preview-image")).toBeVisible();
+    await at("options");
+    await page.getByTestId("confirm-options").click();
+    await expect(page.getByTestId("screen-select")).toBeVisible({ timeout: SHOOT_TIMEOUT });
+    const chips = page.locator(".look-chip");
+    if (await chips.count()) {
+      await chips.nth(1).click();
+      await expect(chips.nth(1)).toHaveAttribute("aria-checked", "true");
+    }
+    await at("photo choice");
+    await selectDefaultPhotos(page);
+    await expect(page.getByTestId("final-image")).toBeVisible();
+    if (await hasVideo(page))
+      await expect(page.getByTestId("save-video")).toBeVisible({ timeout: 20_000 });
+    await at("save");
+    await page.getByTestId("save-next").click();
+    await expect(page.getByTestId("confirm-unsaved")).toBeVisible();
+    await expectSoundLayout(page, "leave without saving?");
   });

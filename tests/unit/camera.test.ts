@@ -49,6 +49,58 @@ describe("camera abstraction", () => {
     expect(camera.isActive()).toBe(false);
   });
 
+  it("MockCamera with photos: one per shot, the picture on screen is the one taken", async () => {
+    class FakeImage {
+      naturalWidth = 960;
+      naturalHeight = 644;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private url = "";
+      set src(value: string) {
+        this.url = value;
+        setTimeout(() => (value === "/missing.jpg" ? this.onerror?.() : this.onload?.()));
+      }
+      get src() {
+        return this.url;
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+    try {
+      const { factory, created } = fakeCanvasFactory();
+      const camera = new MockCamera({ createCanvas: factory, photos: ["/a.jpg", "/b.jpg"] });
+      await camera.start();
+      const seen = () => created[0]!.callsTo("drawImage").map((c) => c.args);
+      const last = () => (seen().at(-1)![0] as FakeImage).src;
+      expect(last()).toBe("/a.jpg");
+      await camera.capture(OPTS);
+      expect(last()).toBe("/b.jpg");
+      await camera.capture(OPTS);
+      expect(last()).toBe("/a.jpg");
+      // The second round of a photo is not the same picture again, and always covers 16:9.
+      const [first, again] = [seen()[0]!, seen().at(-1)!];
+      expect(again.slice(1)).not.toEqual(first.slice(1));
+      for (const [, x, y, w, h] of seen() as [unknown, number, number, number, number][]) {
+        expect(x).toBeLessThanOrEqual(0);
+        expect(y).toBeLessThanOrEqual(0);
+        expect(x + w).toBeGreaterThanOrEqual(camera.width);
+        expect(y + h).toBeGreaterThanOrEqual(camera.height);
+      }
+
+      // No picture at all: the test chart, never an error. Stopped while loading: stays off.
+      const chart = new MockCamera({ createCanvas: factory, photos: ["/missing.jpg"] });
+      await chart.start();
+      expect(chart.isActive()).toBe(true);
+      expect((await chart.capture(OPTS)).width).toBeGreaterThan(0);
+      const stopped = new MockCamera({ createCanvas: factory, photos: ["/a.jpg"] });
+      const starting = stopped.start();
+      stopped.stop();
+      await starting;
+      expect(stopped.isActive()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("selects the camera source from the URL first, then env, defaulting to the real camera", () => {
     expect(resolveCameraMode("mock", undefined)).toBe("mock");
     expect(resolveCameraMode(undefined, "mock")).toBe("mock");
