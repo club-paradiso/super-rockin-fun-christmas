@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { OFFERED_V2_FRAMES } from "@/config/frames/v2";
-import { FONT_STACK } from "@/lib/canvas";
+import { FONT_STACK, createDomCanvas, get2d } from "@/lib/canvas";
 import { frameAssetSources, loadImageAsset, type AssetLoader } from "@/lib/compositor/assets";
 import type { ComposeImage } from "@/lib/compositor/types";
 import { loadFrameFonts } from "@/lib/compositor/fonts";
@@ -15,11 +15,28 @@ import { FULLSCREEN_COPY } from "./fullscreen";
  * kinds are asked for only when a screen first needs them, so they are fetched ahead here.
  */
 
+const GRAIN = "/studio/grain-ink.png";
 /** Page pictures of the screens after the cover (both spellings: the iPad mini 4 uses the JPEG). */
 const PAGE_PICTURES = {
   modern: ["/studio/kiosk-edge-spine.png", "/studio/shutter-button.png"],
-  legacy: ["/studio/kiosk-edge-spine.jpg", "/studio/grain-ink.png", "/studio/shutter-button.png"],
+  legacy: ["/studio/kiosk-edge-spine.jpg", GRAIN, "/studio/shutter-button.png"],
 } as const;
+
+/**
+ * The iPad mini 4's paper grain is a file named in the stylesheet, and every new screen's paper
+ * names it again: now and then the browser asked for it anew, with the network gone. The booth's
+ * root carries the picture itself from here on, as the frame art is kept (`ArtAhead`).
+ */
+function keepGrain(img: HTMLImageElement) {
+  if (img.naturalWidth === 0) return;
+  const canvas = createDomCanvas(img.naturalWidth, img.naturalHeight) as HTMLCanvasElement;
+  get2d(canvas).drawImage(img, 0, 0);
+  const url = canvas.toDataURL("image/png");
+  canvas.width = canvas.height = 0;
+  document
+    .querySelector<HTMLElement>(".kiosk-root")
+    ?.style.setProperty("--grain-ink", `url("${url}")`);
+}
 
 /** Every string of the booth's copy in one language, functions called with a number. */
 function copyText(value: unknown): string {
@@ -107,7 +124,10 @@ export function useOfflineReady({
     });
     const settled = pictures.current.map((img) =>
       img.decode().then(
-        () => true,
+        () => {
+          if (live && img.src.endsWith(GRAIN)) keepGrain(img);
+          return true;
+        },
         () => true, // decoration only
       ),
     );

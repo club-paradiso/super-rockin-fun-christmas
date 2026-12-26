@@ -562,7 +562,7 @@ test.describe("the booth", () => {
     await expect(page.getByTestId("developing")).toHaveCount(0);
   });
 
-  test("on, with no face in the photos (mock camera): straight through to the QR, nothing reported", async ({
+  test("on, with no face in the photos (the mock camera's test chart): straight through to the QR, nothing reported", async ({
     page,
   }) => {
     await enrollKiosk(page);
@@ -570,7 +570,7 @@ test.describe("the booth", () => {
     page.on("console", (m) => {
       if (m.type() === "error" && m.text().includes("[skin-retouch]")) errors.push(m.text());
     });
-    await page.goto("/kiosk?camera=mock&retouch=natural&retouchHud=1");
+    await page.goto("/kiosk?camera=mock&scene=chart&retouch=natural&retouchHud=1");
     await startSession(page);
     await expect(page.getByTestId("screen-select")).toBeVisible({ timeout: SHOOT_TIMEOUT });
     await selectDefaultPhotos(page);

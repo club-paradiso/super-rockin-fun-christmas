@@ -182,7 +182,9 @@ looks:measure`). `/looks` is the comparison
   combination is its own frame id. 폴라로이드 1컷 has a 문구 option (2026-11-26, a user decision,
   Figma 877:1665 / options screen 1055:3631): ten captions, five since 2026-11-27 (a user decision:
   메리 크리스마스, with my people, peace!, 크리스마스 야호, us taken down, `POLAROID1_RETIRED_CAPTIONS`; their
-  frames stay so stored photos keep hanging); only the first (`polaroid1`, the id photos
+  frames stay so stored photos keep hanging), seven since 2026-12-26 (D156, a user request:
+  「Everyday is Christmas」 and 「It's not Christmas without...YOU」 with the logo's star in place of a
+  smiley, Figma 1165:1917); only the first (`polaroid1`, the id photos
   were stored under) draws the per-session random handwriting. Every other caption is Figma's own,
   never a random font: outlined caption SVGs, and 「오늘 날짜」 in a fixed Caveat (`hand.font`,
   `{handDate}`, the server's day). The earlier 20 frames (`FRAMES`) stay only for photos already
@@ -546,8 +548,11 @@ looks:measure`). `/looks` is the comparison
   branch, never a second scroll area inside a screen. Compositions switch by shape (wide / tall /
   short). Where container queries are missing (Safari 15, the iPad mini 4) the two stages
   (`.shoot-stage`, `.fit-stage`) are measured by `Stage` (`components/kiosk/stage-size.tsx`) and
-  the fallback CSS sizes from `--stage-w` / `--stage-h`, never from a viewport guess alone. Any
-  booth change must keep `e2e/tablet-matrix.spec.ts` green.
+  the fallback CSS sizes from `--stage-w` / `--stage-h`, never from a viewport guess alone. A phone has two
+  blocks of its own at the end of `app/kiosk-figma.css` (D156: at most 480 px wide upright, at most
+  440 px tall on its side): no binder rings, no fullscreen button, every screen without scrolling. Any
+  booth change must keep `e2e/tablet-matrix.spec.ts` and 「phone layout」 in
+  `e2e/local-booth.spec.ts` green.
 - **The progress dots count the steps this session really has** (a user decision, 2026-11-24):
   five with the wall question, four when it is skipped (PAUSE SUBMISSIONS): 틀 → 촬영 → 사진
   고르기 → 동의 → QR (six and five until 2026-11-27, when the review screen went; Figma's
@@ -1045,6 +1050,7 @@ measure/               Phase 4 measurements: seeded hub load + long wall run (pl
 - Before committing: `npm run check`. Before claiming a flow works: `npm run test:e2e`. Touching
   Supabase code or migrations: also `npm run test:supabase`.
 - Never claim the real-phone cellular test passed unless a human did it (see DEPLOYMENT).
-- Develop without a camera via `/kiosk?camera=mock`.
+- Develop without a camera via `/kiosk?camera=mock` (the sample people; `&scene=chart` is the test
+  chart `e2e/camera-engine.spec.ts` measures).
 - Never commit `.env*.local`, `.data/`, or guest photos.
 - Don't call anything "production ready" without real-device verification (see ROADMAP).

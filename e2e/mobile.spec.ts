@@ -178,7 +178,7 @@ test("내 사진으로 참여하기: QR → phone → booth sees it → staff ap
     "data-frame",
     "polaroid1",
   );
-  // 폴라로이드 1컷 offers the booth's five captions (ten until 2026-11-27), the first already chosen.
+  // 폴라로이드 1컷 offers the booth's captions (seven since 2026-12-26), the first already chosen.
   const captions = guest.getByTestId("mobile-frame-options").getByRole("radio");
   await expect(captions).toHaveCount(POLAROID1_CAPTIONS.length);
   await expect(guest.getByTestId("mobile-option-caption-village")).toHaveAttribute(

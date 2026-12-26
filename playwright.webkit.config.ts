@@ -22,7 +22,7 @@ export default defineConfig({
     {
       name: "local-booth-webkit",
       testMatch: /local-booth\.spec\.ts/,
-      grep: /nothing is sent|browser itself|network gone|share sheet|falls back|own renderer|save screen/,
+      grep: /nothing is sent|browser itself|network gone|share sheet|falls back|own renderer|save screen|phone layout/,
       use: { ...devices["Desktop Safari"] },
     },
     // 문의 채팅 on a phone-sized WebKit (the engine behind every iPhone browser). Still not a real

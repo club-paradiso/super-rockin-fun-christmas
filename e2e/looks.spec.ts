@@ -547,7 +547,8 @@ test.describe("the booth with looks", () => {
   }) => {
     test.setTimeout(100_000);
     await enrollKiosk(page);
-    await page.goto("/kiosk?camera=mock&looks=1");
+    // The test chart: this compares one flat patch in two pictures.
+    await page.goto("/kiosk?camera=mock&scene=chart&looks=1");
     await startSession(page, "film");
     await expect(page.getByTestId("look-row")).toBeVisible({ timeout: SHOOT_TIMEOUT });
     const half = page.getByTestId("look-strength-50");

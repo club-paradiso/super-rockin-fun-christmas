@@ -22,12 +22,37 @@ export interface MockCameraOptions {
   failWith?: CameraError["kind"];
   /** Animate a live preview stream (needs canvas.captureStream; skipped when absent). */
   animate?: boolean;
+  /**
+   * Pictures the camera "sees", one per shot in turn. None, or none that load: the test chart.
+   */
+  photos?: readonly string[];
+}
+
+/** The booth's own sample pictures (Figma's, the ones the frame previews use): no guest is in them. */
+export const MOCK_CAMERA_PHOTOS = [1, 2, 3, 4].map((n) => `/frames/v2/samples/sample-${n}.jpg`);
+/** A slow network never holds the camera's start longer than this; the chart is shown instead. */
+const PHOTO_WAIT_MS = 4000;
+
+/** Ready to draw, or null (missing file, no decoder, too slow). */
+function loadPhoto(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = setTimeout(() => resolve(null), PHOTO_WAIT_MS);
+    const done = (value: HTMLImageElement | null) => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    img.onload = () => done(img.naturalWidth > 0 ? img : null);
+    img.onerror = () => done(null);
+    img.src = src;
+  });
 }
 
 /**
- * Generated "camera" for CI, Claude sessions and machines without a webcam. Produces a 16:9
- * night scene whose content changes per capture, with an asymmetric "L" marker so a mirrored
- * result is visibly mirrored.
+ * Generated "camera" for CI, Claude sessions and machines without a webcam. A 16:9 picture that
+ * moves a little and changes with every capture: the sample people when it is given `photos`
+ * (`?camera=mock`), otherwise a drawn test chart with an asymmetric "L" marker, so a mirrored or
+ * tilted result can be measured (`?camera=mock&scene=chart`, and unit tests).
  */
 export class MockCamera implements CameraProvider {
   readonly kind = "mock" as const;
@@ -39,6 +64,7 @@ export class MockCamera implements CameraProvider {
   private timer: ReturnType<typeof setInterval> | null = null;
   private tick = 0;
   private listeners = new Set<() => void>();
+  private photos: HTMLImageElement[] = [];
   captureCount = 0;
 
   constructor(private readonly options: MockCameraOptions = {}) {
@@ -50,7 +76,14 @@ export class MockCamera implements CameraProvider {
   async start(): Promise<void> {
     this.stop();
     if (this.options.failWith) throw new CameraError(this.options.failWith, "mock failure");
-    this.source = this.createCanvas(this.width, this.height);
+    const source = this.createCanvas(this.width, this.height);
+    this.source = source;
+    if (this.options.photos?.length && this.photos.length === 0) {
+      const photos = await Promise.all(this.options.photos.map(loadPhoto));
+      // Stopped (or started again) while the pictures were loading: that call owns the camera now.
+      if (this.source !== source) return;
+      this.photos = photos.filter((p) => p !== null);
+    }
     this.draw();
     const captureStream = (this.source as Partial<HTMLCanvasElement>).captureStream;
     if (this.options.animate !== false && typeof captureStream === "function") {
@@ -87,15 +120,22 @@ export class MockCamera implements CameraProvider {
 
   async capture(options: CaptureOptions): Promise<CapturedFrame> {
     if (!this.source) throw new CameraError("failed", "Mock camera is not running");
-    this.captureCount++;
+    // The picture on screen is the picture taken; the next one comes up after it. The chart
+    // counts first, so its number is the shot's own.
+    if (this.photos.length === 0) this.captureCount++;
     this.draw();
-    return grabFrame(
+    const frame = grabFrame(
       this.source as unknown as CanvasImageSource,
       this.width,
       this.height,
       options,
       this.createCanvas,
     );
+    if (this.photos.length > 0) {
+      this.captureCount++;
+      this.draw();
+    }
+    return frame;
   }
 
   async listDevices(): Promise<CameraDevice[]> {
@@ -117,6 +157,8 @@ export class MockCamera implements CameraProvider {
     if (!this.source) return;
     const ctx = get2d(this.source);
     const { width: w, height: h } = this;
+    const photo = this.photos[this.captureCount % this.photos.length];
+    if (photo) return this.drawPhoto(photo);
     const hue = (this.captureCount * 47 + 210) % 360;
     ctx.fillStyle = `hsl(${hue} 35% 14%)`;
     ctx.fillRect(0, 0, w, h);
@@ -141,5 +183,22 @@ export class MockCamera implements CameraProvider {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(`MOCK ${this.captureCount || "·"}`, w / 2, h * 0.82);
+  }
+
+  /**
+   * The sample picture over the whole 16:9 frame, drifting slowly so the preview visibly lives
+   * and no two shots are the same picture, not even of the same sample.
+   */
+  private drawPhoto(photo: HTMLImageElement) {
+    if (!this.source) return;
+    const ctx = get2d(this.source);
+    const { width: w, height: h } = this;
+    const t = (this.tick / 24) * 0.6 + this.captureCount * 0.9;
+    const scale = Math.max(w / photo.naturalWidth, h / photo.naturalHeight) * 1.04;
+    const dw = photo.naturalWidth * scale;
+    const dh = photo.naturalHeight * scale;
+    const x = (w - dw) * (0.5 + 0.4 * Math.sin(t));
+    const y = (h - dh) * (0.5 + 0.1 * Math.cos(t * 0.7));
+    ctx.drawImage(photo, x, y, dw, dh);
   }
 }
