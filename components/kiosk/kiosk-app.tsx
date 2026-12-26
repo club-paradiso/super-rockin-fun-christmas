@@ -2569,7 +2569,7 @@ function Screen(p: ScreenProps) {
                       onClick={() => dispatch({ type: "SET_OPTION", key: option.key, value })}
                     >
                       {on && <CheckMark />}
-                      {t.value[value]}
+                      <KernedLabel text={t.value[value]} />
                     </button>
                   );
                 })}
@@ -3223,6 +3223,30 @@ function FrameCardButton({
       <span className="pick-card-name">{t.name[card.id]}</span>
       <span className="sr-only">{t.frame.slots(frame.slots.length)}</span>
     </button>
+  );
+}
+
+/**
+ * Figma's Noto Sans KR draws two pairs closer than the web font does: a full stop before Y, and an
+ * apostrophe inside a word. In 「It's not Christmas without...YOU」 that is 3 px of a 283 px line.
+ */
+function KernedLabel({ text }: { text: string }) {
+  const parts = text.split(/(\.Y|[a-z]')/);
+  if (parts.length === 1) return <>{text}</>;
+  // One element: the button is a flex row, where every piece would be an item of its own.
+  return (
+    <span>
+      {parts.map((part, i) =>
+        i % 2 ? (
+          <Fragment key={i}>
+            {part[0]}
+            <span className={part[1] === "Y" ? "v2-kern-y" : "v2-kern-quote"}>{part[1]}</span>
+          </Fragment>
+        ) : (
+          part
+        ),
+      )}
+    </span>
   );
 }
 

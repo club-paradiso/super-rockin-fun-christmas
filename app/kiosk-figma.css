@@ -514,6 +514,14 @@
 .kiosk-root .booth-screen-v2 .options-grid .options-choice:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
+/* Pairs that Figma's font kerns and the web font does not (KernedLabel), measured on 1055:3631:
+   2 px and 1 px at 18 px. */
+.kiosk-root .booth-screen-v2 .v2-kern-y {
+  margin-left: -0.11em;
+}
+.kiosk-root .booth-screen-v2 .v2-kern-quote {
+  margin-left: -0.055em;
+}
 /* Figma's ✓ is a glyph of the 18 px label here, not of the 22 px one: the drawn mark scales with
    it (16.6 × 18.9 at 22 px, × 18/22). The gap was measured on 1055:3631 instead of scaled: with
    2.9 the mark and the text start on Figma's pixels (2.4 and 3.45 both put them a pixel off). */
