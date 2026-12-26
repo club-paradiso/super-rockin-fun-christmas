@@ -887,7 +887,7 @@ const textFaults = (page: Page) =>
 /**
  * D156: guests open /booth on their own phone, with the browser's bars taking a good part of the
  * height. The same rules as the tablets (e2e/tablet-matrix.spec.ts), and everything fits without
- * scrolling, cover to save.
+ * scrolling, cover to save. D157: wide screens too, and no fullscreen switch at any size.
  */
 for (const [name, lang, viewport, card] of [
   ["iPhone, Safari's bars shown", "ko", { width: 393, height: 640 }, "film"],
@@ -895,21 +895,23 @@ for (const [name, lang, viewport, card] of [
   ["small Android", "en", { width: 360, height: 640 }, "polaroid1"],
   ["tall phone", "en", { width: 430, height: 840 }, "check2"],
   ["phone on its side", "ko", { width: 750, height: 342 }, "film"],
+  ["phone on its side, seven captions", "ko", { width: 750, height: 342 }, "polaroid1"],
+  ["tablet on its side", "en", { width: 1024, height: 768 }, "polaroid1"],
+  ["computer window", "zh", { width: 1280, height: 720 }, "meme4"],
 ] as const)
-  test(`every phone layout fits: ${name} (${lang})`, async ({ page }) => {
+  test(`the phone layout, and wide screens, fit: ${name} (${lang})`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize(viewport);
     await openBooth(page);
     const at = async (screen: string) => {
       await expectSoundLayout(page, screen);
+      await expect(page.getByTestId("fullscreen-toggle"), screen).toHaveCount(0);
       expect(await textFaults(page), screen).toEqual([]);
     };
     for (const each of ["ko", "en", "zh", lang] as const) {
       await page.getByTestId(`lang-${each}`).click();
       await at(`cover (${each})`);
     }
-    // For a tablet left standing; on a phone it lay on the cover's art.
-    await expect(page.getByTestId("fullscreen-toggle").filter({ visible: true })).toHaveCount(0);
     await openPicker(page);
     await expect(page.getByTestId("frame-option-film").locator("img")).toBeVisible();
     await at("frame choice");

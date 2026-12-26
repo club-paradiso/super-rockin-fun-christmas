@@ -3191,3 +3191,20 @@ Three user requests on one day, with a screenshot of the cover on an iPhone: "�
   root now carries the picture itself (`keepGrain`, `components/kiosk/offline-ready.ts`).
 
 Not checked: a real iPhone or Galaxy.
+
+## D157 · No fullscreen switch at /booth, the cover's caption, wide screens (2026-12-26)
+
+A user request after D156 went live: "전체화면 없애고, 버튼이랑 캡션 이거 배치 수정해줘".
+
+- **`/booth` has no fullscreen switch at any size** (`KioskChrome.fullscreen`, false in local mode).
+  D156 hid it on phones only. `/kiosk` keeps it: staff who set a tablet up in a room need it.
+- **The cover's caption** 「CHRISTMAS MEMORIES · 2026」 is the last line of the column, under the
+  small controls, instead of a line fixed to the foot of the page. There it ran over the olive
+  branches, and on a wide screen it touched the buttons. It can no longer lie on a control. The start
+  in English and Chinese is on one line, which gives the caption its room inside the oval.
+- **Options on a wide screen** (`min-aspect-ratio: 5/4`): the picture beside the answers. Above them
+  it had shrunk to a stamp, and on a phone on its side the seventh caption of D156 went under the
+  bottom bar: that size had not been checked with the captions.
+- **The binder on a wide screen** is moved up, so no ring lies under 「처음으로」.
+- The cover and the wide layout are shared by `/kiosk` and `/booth` (one booth layout, D88). Upright
+  tablets keep Figma's picker and options screens; there is no Figma frame for a wide screen.

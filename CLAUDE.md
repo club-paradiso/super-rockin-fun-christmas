@@ -550,7 +550,11 @@ looks:measure`). `/looks` is the comparison
   (`.shoot-stage`, `.fit-stage`) are measured by `Stage` (`components/kiosk/stage-size.tsx`) and
   the fallback CSS sizes from `--stage-w` / `--stage-h`, never from a viewport guess alone. A phone has two
   blocks of its own at the end of `app/kiosk-figma.css` (D156: at most 480 px wide upright, at most
-  440 px tall on its side): no binder rings, no fullscreen button, every screen without scrolling. Any
+  440 px tall on its side): no binder rings, no fullscreen button, every screen without scrolling. On a
+  wide screen (5:4 and up) the options screen puts the picture beside its answers, and the binder is
+  moved up so that no ring lies under 「처음으로」 (D157). `/booth` has no fullscreen switch at any size
+  (`KioskChrome.fullscreen`); `/kiosk` keeps it. The cover's caption is the last line of its column,
+  never fixed to the foot of the page. Any
   booth change must keep `e2e/tablet-matrix.spec.ts` and 「phone layout」 in
   `e2e/local-booth.spec.ts` green.
 - **The progress dots count the steps this session really has** (a user decision, 2026-11-24):

@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 import type { KioskLang } from "@/lib/kiosk/copy";
 
-/** Exported for the local booth, which loads its fonts ahead (offline-ready.ts). */
-export const FULLSCREEN_COPY = {
+const FULLSCREEN_COPY = {
   ko: {
     enter: "전체화면",
     setup: "전체화면 설정",

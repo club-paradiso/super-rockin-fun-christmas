@@ -178,9 +178,9 @@ export function BoothScreen({
         {children}
       </LetterSheet>
       {header && <BoothFooter action={action} />}
-      {!header && (
+      {!header && chrome?.fullscreen && (
         <div className="kiosk-fullscreen-corner">
-          <KioskFullscreenControl lang={chrome?.lang ?? "ko"} />
+          <KioskFullscreenControl lang={chrome.lang} />
         </div>
       )}
     </section>

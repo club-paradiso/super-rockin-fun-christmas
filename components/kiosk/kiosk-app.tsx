@@ -1940,8 +1940,9 @@ export function KioskApp({
       goBack: backAllowed ? () => dispatch({ type: "BACK" }) : null,
       goHome: midSession ? requestHome : null,
       quiet: isShooting(state.phase),
+      fullscreen: !local,
     }),
-    [state.lang, t, backAllowed, state.phase, midSession, requestHome],
+    [state.lang, t, backAllowed, state.phase, midSession, requestHome, local],
   );
 
   // The page language follows the guest's choice (screen readers, hyphenation).
@@ -2343,8 +2344,7 @@ function Screen(p: ScreenProps) {
           onClick={p.onOpen}
         >
           {/* The free paper above and below the column (see .attract-space): equal shares, the
-              lower one never less than the edition line at the foot needs. Part of the paper:
-              a touch on it starts, like anywhere else on the cover. */}
+              lower one a little larger). Part of the paper: a touch on it starts, like anywhere else on the cover. */}
           <span className="attract-space" aria-hidden="true" />
           <BrandLockup className="attract-lockup" />
           <p className="booth-lead">{KIOSK_COPY.ko.attract.event}</p>
@@ -2358,11 +2358,13 @@ function Screen(p: ScreenProps) {
                 p.onOpen();
               }}
             />
-            {(["en", "zh"] as const).map((lang) => (
-              <p key={lang} lang={HTML_LANG[lang]} className="booth-caption">
-                {KIOSK_COPY[lang].attract.start}
-              </p>
-            ))}
+            <div className="attract-hints">
+              {(["en", "zh"] as const).map((lang) => (
+                <p key={lang} lang={HTML_LANG[lang]} className="booth-caption">
+                  {KIOSK_COPY[lang].attract.start}
+                </p>
+              ))}
+            </div>
           </div>
           {/* What the welcome screen held (2026-11-27: one touch starts): the language, the
               sound switch and the other way in. Small, below the start; a touch on one of them
@@ -2421,10 +2423,11 @@ function Screen(p: ScreenProps) {
               </p>
             )}
           </div>
-          <span className="attract-space attract-space-foot" aria-hidden="true" />
+          {/* The column's last line (D157): it can never lie on the controls above it. */}
           <p className="journal-cover-edition" aria-hidden="true">
             CHRISTMAS MEMORIES · 2026
           </p>
+          <span className="attract-space attract-space-foot" aria-hidden="true" />
         </BoothScreen>
       );
 
