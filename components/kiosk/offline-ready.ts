@@ -7,7 +7,6 @@ import { frameAssetSources, loadImageAsset, type AssetLoader } from "@/lib/compo
 import type { ComposeImage } from "@/lib/compositor/types";
 import { loadFrameFonts } from "@/lib/compositor/fonts";
 import { KIOSK_COPY, localizedLabel, type KioskLang } from "@/lib/kiosk/copy";
-import { FULLSCREEN_COPY } from "./fullscreen";
 
 /**
  * The local booth works with the network gone (D155): once `data-offline-ready` is on the booth's
@@ -160,7 +159,6 @@ export function useOfflineReady({
       "←·…" +
       copyText(KIOSK_COPY[lang]) +
       copyText(KIOSK_COPY.ko.attract) +
-      copyText(FULLSCREEN_COPY[lang]) +
       OFFERED_V2_FRAMES.map((frame) => localizedLabel(frame, lang)).join("");
     void (document.fonts?.load(`400 16px ${family}`, text) ?? Promise.resolve([])).then(
       () => live && setFontsFor(lang),

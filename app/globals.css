@@ -1262,33 +1262,18 @@ body {
   /* 0 · "화면을 눌러 시작" */
   .attract {
     gap: var(--gap-l);
-    /* The edition line at the foot of the cover (.journal-cover-edition): one line of this
-       size, 7 % up a sheet that fills the booth (the booth less its padding). A length, not a
-       percentage, so the line keeps its place when a short screen makes the sheet grow. */
-    --attract-edition-fs: clamp(20px, 3 * var(--bw), 30px);
-    --attract-edition-bottom: calc(0.07 * (100 * var(--bh) - 2 * var(--booth-pad)));
-    /* What that line needs under the last control: its place, its height (line-height 1.5) and
-       a little air, less the sheet's own padding and the gap that are already there. */
-    --attract-foot: max(
-      0px,
-      calc(
-        var(--attract-edition-bottom) + 1.5 * var(--attract-edition-fs) + var(--gap-s) / 2 -
-          var(--sheet-pad-y) - var(--gap-l)
-      )
-    );
   }
-  /* The column stands in the middle of the cover: the free paper above and below it is shared
-     equally (as `justify-content: center` did), but the lower share is never less than the
-     edition line needs. A cover with more on it than usual (a second row of controls in another
-     language, the paused line, a short screen) moves up first and, when that is not enough,
-     scrolls in .kiosk-scroll: nothing is ever drawn over the edition line. */
+  /* The column stands a little above the middle of the cover: the free paper is shared between
+     the space above and the one below, which takes more, so that its last line (the edition line,
+     .journal-cover-edition) ends inside the embossed oval and off the olive branches (D157). A
+     cover with more on it than there is room for scrolls in .kiosk-scroll. */
   .attract-space {
     flex: 1 1 0;
     min-height: 0;
     align-self: stretch;
   }
   .attract-space-foot {
-    min-height: var(--attract-foot);
+    flex-grow: 2;
   }
   .attract-lockup {
     font-size: clamp(56px, min(13 * var(--bh), 13.5 * var(--bw)), 150px);
@@ -1298,6 +1283,13 @@ body {
     flex-direction: column;
     align-items: center;
     gap: var(--gap-s);
+  }
+  /* The start in the two other languages, on one line where it fits. */
+  .attract-hints {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px var(--gap-m);
   }
   /* The language, "내 사진으로 참여하기" and the sound switch, on the cover since the welcome
      screen went (2026-11-27). Small controls (--ctl-h, never under 52 px) under the start: the
@@ -3448,15 +3440,12 @@ main input:focus-visible,
 }
 
 .journal-cover-edition {
-  position: absolute;
-  bottom: var(--attract-edition-bottom, 7%);
-  left: 10%;
-  width: 80%;
+  position: relative;
   color: var(--color-button-text);
   font-family: var(--font-display);
-  /* One size with the room .attract keeps for this line (--attract-foot). */
-  font-size: var(--attract-edition-fs, clamp(20px, 3 * var(--bw), 30px));
+  font-size: clamp(14px, 2.5 * var(--bw), 24px);
   line-height: 1.5;
+  white-space: nowrap;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-align: center;

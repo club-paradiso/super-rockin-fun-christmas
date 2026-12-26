@@ -18,6 +18,8 @@ export interface KioskChrome {
   goBack: (() => void) | null;
   /** Hide the footer (while counting down and shooting: nothing to press, nothing to distract). */
   quiet: boolean;
+  /** The fullscreen switch, for whoever sets a booth up in a room. Never at /booth (D157). */
+  fullscreen: boolean;
 }
 
 export const KioskChromeContext = createContext<KioskChrome | null>(null);
@@ -61,7 +63,7 @@ export function BoothFooter({ action }: { action?: React.ReactNode } = {}) {
           <span aria-hidden>‹</span> {chrome.t.chrome.back}
         </button>
       )}
-      {action ?? <KioskFullscreenControl lang={chrome.lang} />}
+      {action ?? (chrome.fullscreen && <KioskFullscreenControl lang={chrome.lang} />)}
     </footer>
   );
 }

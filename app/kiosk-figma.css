@@ -514,6 +514,14 @@
 .kiosk-root .booth-screen-v2 .options-grid .options-choice:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
+/* Pairs that Figma's font kerns and the web font does not (KernedLabel), measured on 1055:3631:
+   2 px and 1 px at 18 px. */
+.kiosk-root .booth-screen-v2 .v2-kern-y {
+  margin-left: -0.11em;
+}
+.kiosk-root .booth-screen-v2 .v2-kern-quote {
+  margin-left: -0.055em;
+}
 /* Figma's ✓ is a glyph of the 18 px label here, not of the 22 px one: the drawn mark scales with
    it (16.6 × 18.9 at 22 px, × 18/22). The gap was measured on 1055:3631 instead of scaled: with
    2.9 the mark and the text start on Figma's pixels (2.4 and 3.45 both put them a pixel off). */
@@ -707,6 +715,35 @@
   filter: none;
 }
 
+/* D157 · Wide screens (a tablet or a phone on its side, a computer). The options screen puts the
+   picture beside its answers: above them it was left with a stamp's worth of height, and on a
+   phone the last answer went under the bar. The binder is moved up so that no ring lies under
+   "처음으로": the lower one ends below the screen (its centre is 0.995 of the picture's width down
+   the picture, its radius 0.04), the other stands between the header and the bar. */
+@media (min-aspect-ratio: 5/4) {
+  .kiosk-root .booth-screen:not([data-testid="screen-attract"]) {
+    background-size: calc(100 * var(--bw)) auto;
+    background-position: left calc(100 * var(--bh) - 95.3 * var(--bw));
+  }
+  .kiosk-root .booth-screen-v2 .letter-sheet.options {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: calc(28 * var(--fx));
+  }
+  .kiosk-root .booth-screen-v2 .options .pick-head {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  .kiosk-root .booth-screen-v2 .options .options-preview {
+    grid-area: 2 / 1;
+    min-height: 0;
+  }
+  .kiosk-root .booth-screen-v2 .options .options-rows {
+    grid-area: 2 / 2;
+    align-self: center;
+  }
+}
+
 /* D156 · A phone held upright (2026-12-26, a user report with an iPhone screenshot: controls over
    the cover's edition line, content pushed aside by the binder). The booth is drawn for a tablet;
    here are the few places where shrinking that drawing does not work. Only widths up to 480 px:
@@ -750,16 +787,10 @@
     display: none;
   }
 
-  /* Cover: the edition line is one line again, which is what the room kept for it
-     (--attract-foot) counts on, and the two small controls share a row. */
-  .kiosk-root .journal-sheet.attract {
-    --attract-edition-fs: clamp(13px, 4.1 * var(--bw), 19px);
-  }
+  /* Cover: the two small controls share a row, and the edition line is as wide as the oval is
+     at that height. */
   .kiosk-root .journal-cover-edition {
-    left: 0;
-    width: 100%;
-    letter-spacing: 0.1em;
-    white-space: nowrap;
+    letter-spacing: 0.08em;
   }
   .kiosk-root .attract-options {
     gap: 8px;
@@ -941,7 +972,6 @@
     display: none;
   }
   .kiosk-root .journal-sheet.attract {
-    --attract-foot: 0px;
     gap: 4px;
   }
   .kiosk-root .journal-cover-edition {
@@ -990,6 +1020,15 @@
   }
   .kiosk-root .booth-screen-v2 .booth-footer.booth-footer-bar {
     margin-top: 8px;
+  }
+  /* Many answers, three to a line: as many lines as this height has room for. */
+  .kiosk-root .booth-screen-v2 .letter-sheet.options {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+    column-gap: 12px;
+  }
+  .kiosk-root .booth-screen-v2 .options-row.options-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
   .kiosk-root .select {
     gap: 6px 16px;

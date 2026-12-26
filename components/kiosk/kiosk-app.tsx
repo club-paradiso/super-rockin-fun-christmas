@@ -1940,8 +1940,9 @@ export function KioskApp({
       goBack: backAllowed ? () => dispatch({ type: "BACK" }) : null,
       goHome: midSession ? requestHome : null,
       quiet: isShooting(state.phase),
+      fullscreen: !local,
     }),
-    [state.lang, t, backAllowed, state.phase, midSession, requestHome],
+    [state.lang, t, backAllowed, state.phase, midSession, requestHome, local],
   );
 
   // The page language follows the guest's choice (screen readers, hyphenation).
@@ -2343,8 +2344,7 @@ function Screen(p: ScreenProps) {
           onClick={p.onOpen}
         >
           {/* The free paper above and below the column (see .attract-space): equal shares, the
-              lower one never less than the edition line at the foot needs. Part of the paper:
-              a touch on it starts, like anywhere else on the cover. */}
+              lower one a little larger). Part of the paper: a touch on it starts, like anywhere else on the cover. */}
           <span className="attract-space" aria-hidden="true" />
           <BrandLockup className="attract-lockup" />
           <p className="booth-lead">{KIOSK_COPY.ko.attract.event}</p>
@@ -2358,11 +2358,13 @@ function Screen(p: ScreenProps) {
                 p.onOpen();
               }}
             />
-            {(["en", "zh"] as const).map((lang) => (
-              <p key={lang} lang={HTML_LANG[lang]} className="booth-caption">
-                {KIOSK_COPY[lang].attract.start}
-              </p>
-            ))}
+            <div className="attract-hints">
+              {(["en", "zh"] as const).map((lang) => (
+                <p key={lang} lang={HTML_LANG[lang]} className="booth-caption">
+                  {KIOSK_COPY[lang].attract.start}
+                </p>
+              ))}
+            </div>
           </div>
           {/* What the welcome screen held (2026-11-27: one touch starts): the language, the
               sound switch and the other way in. Small, below the start; a touch on one of them
@@ -2421,10 +2423,11 @@ function Screen(p: ScreenProps) {
               </p>
             )}
           </div>
-          <span className="attract-space attract-space-foot" aria-hidden="true" />
+          {/* The column's last line (D157): it can never lie on the controls above it. */}
           <p className="journal-cover-edition" aria-hidden="true">
             CHRISTMAS MEMORIES · 2026
           </p>
+          <span className="attract-space attract-space-foot" aria-hidden="true" />
         </BoothScreen>
       );
 
@@ -2566,7 +2569,7 @@ function Screen(p: ScreenProps) {
                       onClick={() => dispatch({ type: "SET_OPTION", key: option.key, value })}
                     >
                       {on && <CheckMark />}
-                      {t.value[value]}
+                      <KernedLabel text={t.value[value]} />
                     </button>
                   );
                 })}
@@ -3220,6 +3223,30 @@ function FrameCardButton({
       <span className="pick-card-name">{t.name[card.id]}</span>
       <span className="sr-only">{t.frame.slots(frame.slots.length)}</span>
     </button>
+  );
+}
+
+/**
+ * Figma's Noto Sans KR draws two pairs closer than the web font does: a full stop before Y, and an
+ * apostrophe inside a word. In 「It's not Christmas without...YOU」 that is 3 px of a 283 px line.
+ */
+function KernedLabel({ text }: { text: string }) {
+  const parts = text.split(/(\.Y|[a-z]')/);
+  if (parts.length === 1) return <>{text}</>;
+  // One element: the button is a flex row, where every piece would be an item of its own.
+  return (
+    <span>
+      {parts.map((part, i) =>
+        i % 2 ? (
+          <Fragment key={i}>
+            {part[0]}
+            <span className={part[1] === "Y" ? "v2-kern-y" : "v2-kern-quote"}>{part[1]}</span>
+          </Fragment>
+        ) : (
+          part
+        ),
+      )}
+    </span>
   );
 }
 
