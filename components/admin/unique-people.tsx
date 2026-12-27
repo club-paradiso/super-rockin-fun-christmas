@@ -8,6 +8,9 @@ import {
   type CaptureReport,
 } from "@/lib/analytics/captures";
 import type { Participation } from "@/lib/people/captures";
+import { PEOPLE_CONFIG } from "@/config/people";
+import { CensusAudit } from "./census-audit";
+import type { Reply } from "@/lib/people/review";
 import { censusTotals, type ScanRange, type ScanUpdate } from "@/lib/people/unique";
 
 const errors = {
@@ -107,13 +110,17 @@ function DailyResults({ result }: { result: Participation }) {
 
 export function UniquePeople({ range, saved, selected }: Props) {
   const worker = useRef<Worker | null>(null);
+  const display = useRef<HTMLDivElement>(null);
+  const [manual, setManual] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   // Honor the date picker unless staff explicitly ask to include the full archive.
   const [all, setAll] = useState(false);
   const [source, setSource] = useState<CaptureSource>("all");
   const [status, setStatus] = useState<ScanUpdate | { phase: "preparing" | "cancelled" } | null>(
     null,
   );
-  const busy = status?.phase === "preparing" || status?.phase === "running";
+  const question = status?.phase === "review" ? status : null;
+  const busy = status?.phase === "preparing" || status?.phase === "running" || !!question;
   const counts = status?.phase === "complete" ? status.census : null;
   const result = status?.phase === "complete" ? status.breakdown : null;
   const progress = status?.phase === "running" ? status : null;
@@ -131,38 +138,63 @@ export function UniquePeople({ range, saved, selected }: Props) {
   const pending = busy ? "집계 중" : counts ? "집계 불가" : "집계 전";
 
   useEffect(() => {
+    const host = display.current;
     function stop() {
       if (!worker.current) return;
       worker.current.terminate();
       worker.current = null;
+      host?.replaceChildren();
       setStatus({ phase: "cancelled" });
     }
+    function hide() {
+      if (document.hidden && host?.firstChild) stop();
+    }
+    document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", stop);
     return () => {
+      document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", stop);
+      host?.replaceChildren();
       worker.current?.terminate();
       worker.current = null;
     };
   }, []);
 
+  function answer(value: Reply["answer"]) {
+    if (!question || waiting || !worker.current) return;
+    setWaiting(true);
+    worker.current.postMessage({ index: question.index, answer: value } satisfies Reply);
+  }
+
   function run() {
     if (worker.current) return;
     setStatus({ phase: "preparing" });
     try {
-      const w = new Worker("/people-scan/worker.js?census=6");
+      const w = new Worker("/people-scan/worker.js?census=7");
       worker.current = w;
       const update = (next: ScanUpdate) => {
         if (worker.current !== w) return;
-        if (next.phase !== "running") {
+        if (next.phase !== "running" && next.phase !== "review") {
+          display.current?.replaceChildren();
           w.terminate();
           worker.current = null;
         }
+        setWaiting(false);
         setStatus(next);
       };
       w.onmessage = (e: MessageEvent<ScanUpdate>) => update(e.data);
       w.onerror = () => update({ phase: "error", reason: "load" });
-      w.postMessage({ ...(all ? { all: true } : range), source });
+      const request = { ...(all ? { all: true } : range), source };
+      if (manual) {
+        const view = document.createElement("canvas");
+        view.className = "mx-auto block w-full max-w-3xl bg-black";
+        view.setAttribute("aria-label", "비교할 두 사진에 노란색 테두리를 표시했어요.");
+        const canvas = view.transferControlToOffscreen();
+        display.current!.replaceChildren(view);
+        w.postMessage({ ...request, canvas }, [canvas]);
+      } else w.postMessage(request);
     } catch {
+      display.current?.replaceChildren();
       worker.current?.terminate();
       worker.current = null;
       setStatus({ phase: "error", reason: "load" });
@@ -235,12 +267,28 @@ export function UniquePeople({ range, saved, selected }: Props) {
         한 장의 모든 컷에서 한 사람을 한 번만 세요. 혼자 찍어도 한 일행이고, 한 명이라도 바뀌면 다른
         일행으로 세요. 얼굴이 가려지거나 서로 닮으면 오차가 생길 수 있어요.
       </p>
+      {!busy && (
+        <div className="print:hidden">
+          <label className="flex items-center gap-2 text-sm font-semibold min-h-10">
+            <input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} />
+            집계 후 사진을 보며 중복 판정 검토
+          </label>
+          {manual && (
+            <p className="admin-help">
+              다른 사진에 나온 두 사람을 최대 {PEOPLE_CONFIG.review.maxPairs}쌍까지 비교해요. 답변은
+              이번 집계에만 반영돼요. 화면을 가리면 취소되며, 검토 중 2분 동안 답변이 없으면
+              그때까지의 결과로 마쳐요.
+            </p>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         {busy ? (
           <button
             type="button"
             className="admin-btn admin-btn-quiet"
             onClick={() => {
+              display.current?.replaceChildren();
               worker.current?.terminate();
               worker.current = null;
               setStatus({ phase: "cancelled" });
@@ -255,6 +303,65 @@ export function UniquePeople({ range, saved, selected }: Props) {
         )}
         <span className="admin-help">얼굴 비교값은 이 기기에서만 사용하고 집계 후 지워요.</span>
       </div>
+      <section
+        className={question ? "admin-card p-3 print:hidden" : "hidden"}
+        data-testid="review-panel"
+      >
+        <p role="status" className="admin-help">
+          {question &&
+            (waiting
+              ? "다음 결과를 준비하고 있어요…"
+              : "표본 " +
+                (question.index + 1) +
+                " / " +
+                question.total +
+                " · 확인 " +
+                question.answered +
+                "쌍")}
+        </p>
+        <h4 className="font-semibold my-2">노란 테두리 안의 두 사람은 같은 사람인가요?</h4>
+        <div ref={display} className={waiting ? "invisible" : ""} />
+        {question && (
+          <fieldset disabled={waiting} className="grid grid-cols-2 gap-2 mt-3">
+            <button
+              type="button"
+              className="admin-btn admin-btn-primary"
+              onClick={() => answer("same")}
+            >
+              같은 사람
+            </button>
+            <button
+              type="button"
+              className="admin-btn admin-btn-primary"
+              onClick={() => answer("different")}
+            >
+              다른 사람
+            </button>
+            <button
+              type="button"
+              className="admin-btn admin-btn-quiet"
+              disabled={!question.index}
+              onClick={() => answer("back")}
+            >
+              이전 쌍
+            </button>
+            <button
+              type="button"
+              className="admin-btn admin-btn-quiet"
+              onClick={() => answer("skip")}
+            >
+              잘 모르겠어요
+            </button>
+            <button
+              type="button"
+              className="admin-btn admin-btn-quiet col-span-2"
+              onClick={() => answer("finish")}
+            >
+              여기까지 반영하고 마치기
+            </button>
+          </fieldset>
+        )}
+      </section>
       <div className="break-keep" role="status" aria-atomic="true">
         {status?.phase === "preparing" && <p>분석할 사진을 확인하고 있어요…</p>}
         {status?.phase === "error" && <p className="text-danger">{errors[status.reason]}</p>}
@@ -290,13 +397,18 @@ export function UniquePeople({ range, saved, selected }: Props) {
             </p>
             {files > 0 && (
               <p className="admin-help">
-                인원 확인 {result.identified}/{files}건 ({pct(result.identified, files)}) · 일행
-                비교 {result.comparable}/{files}건 ({pct(result.comparable, files)})
+                얼굴을 한 명 이상 찾은 사진 {result.identified}/{files}건 (
+                {pct(result.identified, files)}) · 일행 비교 {result.comparable}/{files}건 (
+                {pct(result.comparable, files)}). 사진 처리 비율이며 인원 판정의 정확도를 뜻하지
+                않아요.
               </p>
             )}
           </>
         )}
       </div>
+      {status?.phase === "complete" && totals?.unique != null && totals.unique > 0 && (
+        <CensusAudit audit={status.audit} />
+      )}
       <dl className="grid grid-cols-2 border-y border-ink/15 sm:grid-cols-3">
         <Metric
           id="census-records"

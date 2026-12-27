@@ -1,6 +1,7 @@
 import { PEOPLE_CONFIG } from "@/config/people";
 import { decodeYuNet, shotFaces, type FaceBox, type HeadOutputs } from "./decode";
 import { ScanFiles, type ScanRow } from "./captures";
+import { prepareReview, ReviewSamples, type Mark, type Reply } from "./review";
 import { UniqueCounter, type ScanRequest, type ScanUpdate } from "./unique";
 
 // Standalone dedicated worker. No external model host, local storage or per-person output.
@@ -170,6 +171,7 @@ async function photo(
   files: ScanFiles,
   counter: UniqueCounter,
   stats: DetectionTotals,
+  samples?: ReviewSamples,
 ) {
   let key = row.key;
   if (!row.id || files.alreadyRead(key)) return files.record(row.day, key, "unavailable");
@@ -192,7 +194,8 @@ async function photo(
   }
   let missed = false;
   let blankCut = false;
-  for (const shot of shots) {
+  for (const [cut, shot] of shots.entries()) {
+    const marks: Mark[] = [];
     if (typeof shot === "string") throw new Error("format");
     const vectors: Float32Array[] = [];
     let image: ImageBitmap | undefined;
@@ -204,12 +207,17 @@ async function photo(
       for (const box of boxes.slice(0, limit)) {
         try {
           vectors.push(await descriptor(image, box.points!));
+          if (samples) {
+            const { x, y, w, h } = box;
+            marks.push({ id: row.id, key, cut, x, y, w, h });
+          }
         } catch {
           missed = true;
         }
       }
       if (!vectors.length) blankCut = true;
-      counter.addShot(vectors);
+      const copies = counter.addShot(vectors);
+      if (samples) copies.forEach((face, i) => samples.mark(face, marks[i]!));
       stats.shots++;
       stats.appearances += vectors.length;
     } catch {
@@ -220,12 +228,131 @@ async function photo(
     }
   }
   // A readable subset helps estimate attendance, but cannot prove the whole group repeated.
-  const found = counter.finishPhoto(files.firstDay(key, row.day), !missed && !blankCut);
+  const found = counter.finishPhoto(
+    files.firstDay(key, row.day),
+    !missed && !blankCut,
+    !missed && !blankCut ? samples?.represent : undefined,
+  );
   const state = missed ? (found ? "partial" : "failed") : found ? "read" : "empty";
   files.record(row.day, key, state);
 }
 
-async function scan(range: ScanRequest & { snapshot?: number }) {
+// Ask the existing, staff-only route again for the current pair. A missing or
+// replaced file is never shown from a cache. No labels or selection data in POST.
+async function reviewImage(range: ScanRequest, mark: Mark) {
+  const response = await request(range, { id: mark.id });
+  if (!response.ok || !mark.key || response.headers.get("x-census-file") !== mark.key) return null;
+  const shot = (await response.formData()).getAll("shot")[mark.cut];
+  return shot instanceof Blob ? createImageBitmap(shot) : null;
+}
+
+function draw(canvas: OffscreenCanvas, image: ImageBitmap, box: Mark, slot: number) {
+  const size = PEOPLE_CONFIG.review.previewEdge;
+  const ctx = canvas.getContext("2d")!;
+  const scale = size / Math.max(image.width, image.height);
+  const x = size * slot + (size - image.width * scale) / 2,
+    y = (size - image.height * scale) / 2;
+  ctx.drawImage(image, x, y, image.width * scale, image.height * scale);
+  for (const [color, width] of [
+    ["#171717", 9],
+    ["#ffe74d", 5],
+  ] as const) {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.strokeRect(
+      x + box.x * scale - 4,
+      y + box.y * scale - 4,
+      box.w * scale + 8,
+      box.h * scale + 8,
+    );
+  }
+}
+
+function waitForReview(index: number) {
+  return new Promise<Reply["answer"] | "expired">((resolve) => {
+    const timeout = setTimeout(() => resolve("expired"), PEOPLE_CONFIG.review.idleMs);
+    self.onmessage = (event: MessageEvent<Reply>) => {
+      if (
+        event.data.index !== index ||
+        !["same", "different", "skip", "back", "finish"].includes(event.data.answer)
+      )
+        return;
+      clearTimeout(timeout);
+      self.onmessage = null;
+      resolve(event.data.answer);
+    };
+  });
+}
+
+async function reviewPairs(
+  range: ScanRequest,
+  canvas: OffscreenCanvas,
+  review: ReturnType<typeof prepareReview>,
+) {
+  const { pairs } = review;
+  const size = PEOPLE_CONFIG.review.previewEdge;
+  canvas.width = 2 * size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const unavailable = new Set<number>();
+  let expired = false;
+  for (let i = 0; i < pairs.length;) {
+    const pair = pairs[i]!;
+    let left: ImageBitmap | null = null,
+      right: ImageBitmap | null = null;
+    try {
+      left = await reviewImage(range, pair.left);
+      if (left) right = await reviewImage(range, pair.right);
+    } catch (err) {
+      if (err instanceof AccessError) {
+        left?.close();
+        throw err;
+      }
+    }
+    if (!left || !right) {
+      left?.close();
+      right?.close();
+      pair.answer = undefined;
+      unavailable.add(i++);
+      continue;
+    }
+    unavailable.delete(i);
+    try {
+      draw(canvas, left, pair.left, 0);
+      draw(canvas, right, pair.right, 1);
+    } finally {
+      left.close();
+      right.close();
+    }
+    send({
+      phase: "review",
+      index: i,
+      total: pairs.length,
+      unavailable: unavailable.size,
+      answered: pairs.filter((p) => p.answer === "same" || p.answer === "different").length,
+    });
+    const answer = await waitForReview(i);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (answer === "expired" || answer === "finish") {
+      expired = answer === "expired";
+      break;
+    }
+    if (answer === "back") {
+      do {
+        i--;
+      } while (i > 0 && unavailable.has(i));
+      i = Math.max(0, i);
+      pairs[i]!.answer = undefined;
+    } else {
+      pair.answer = answer;
+      i++;
+    }
+  }
+  return review.finish(unavailable.size, expired);
+}
+
+async function scan(range: ScanRequest & { snapshot?: number }, canvas?: OffscreenCanvas) {
+  const samples = canvas ? new ReviewSamples() : undefined;
   const stats = { shots: 0, appearances: 0 };
   const files = new ScanFiles();
   const counter = new UniqueCounter();
@@ -269,14 +396,17 @@ async function scan(range: ScanRequest & { snapshot?: number }) {
     }
     let done = 0;
     for (const row of rows) {
-      if (model) await photo(model, range, row, files, counter, stats);
+      if (model) await photo(model, range, row, files, counter, stats, samples);
       else files.record(row.day, row.key, "unavailable");
       progress(++done);
     }
     const { counts, days } = files.totals();
-    const { unique, breakdown } = counter.summarize(days);
+    const review = prepareReview(counter, days, samples);
+    const { unique, breakdown, audit } = canvas
+      ? await reviewPairs(range, canvas, review)
+      : review.finish();
     const census = { ...stats, ...counts, snapshot, attendances: counter.attendances, unique };
-    send({ phase: "complete", census, breakdown });
+    send({ phase: "complete", census, breakdown, audit });
   } catch (err) {
     send({ phase: "error", reason: err instanceof AccessError ? "access" : step });
   } finally {
@@ -284,7 +414,8 @@ async function scan(range: ScanRequest & { snapshot?: number }) {
     self.close();
   }
 }
-self.onmessage = (e: MessageEvent<ScanRequest>) => {
+self.onmessage = (e: MessageEvent<ScanRequest & { canvas?: OffscreenCanvas }>) => {
   self.onmessage = null;
-  void scan(e.data);
+  const { canvas, ...range } = e.data;
+  void scan(range, canvas);
 };

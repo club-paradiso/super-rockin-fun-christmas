@@ -1,5 +1,6 @@
 import { participation, type Participation } from "./captures";
 import type { CaptureSource } from "@/lib/analytics/captures";
+import type { Audit, ReviewFrame, Profile } from "./review";
 import { PEOPLE_CONFIG } from "@/config/people";
 
 /** One worker, one selected period. Never serialize the matching state or expose per-person IDs. */
@@ -25,7 +26,8 @@ export interface Census {
 }
 export type ScanUpdate =
   | { phase: "running"; snapshot: number; records: number; done: number }
-  | { phase: "complete"; census: Census; breakdown: Participation }
+  | ReviewFrame
+  | { phase: "complete"; census: Census; breakdown: Participation; audit: Audit }
   | { phase: "error"; reason: "access" | "load" | "scan" };
 
 // A photo contributes one sample per participant, regardless of its number
@@ -60,13 +62,46 @@ function compareSets(a: Float32Array[], b: Float32Array[]) {
   return 0;
 }
 
-function assign(groups: Group[], faces: Float32Array[], across: boolean) {
-  const { primaryDistance, anchorDistance, separationRatio } = PEOPLE_CONFIG.matching;
+// All references below are run-local. Constraints only refer to an earlier photo
+// in the same deterministic assignment order. Reviewed photos are disjoint.
+export type MatchOptions = {
+  profile?: Profile;
+  assignments?: Map<Float32Array, number>;
+  compare?: (later: Float32Array, earlier: Float32Array, uncertain: boolean) => void;
+  decisions?: ReadonlyMap<Float32Array, { earlier: Float32Array; same: boolean }>;
+};
+
+function assign(groups: Group[], faces: Float32Array[], options?: MatchOptions) {
+  const { anchorDistance, separationRatio } = PEOPLE_CONFIG.matching;
+  const { review, matching } = PEOPLE_CONFIG;
+  const primaryDistance =
+    options?.profile === "strict"
+      ? review.strictDistance
+      : options?.profile === "loose"
+        ? review.looseDistance
+        : matching.primaryDistance;
   const limit = faces.length === 1 ? primaryDistance : PEOPLE_CONFIG.matching.fallbackDistance;
   const candidates = faces.map(() => [] as { j: number; d: number }[]);
+  const nearest: (Float32Array | undefined)[] = [];
+  const reserved = new Map<number, number>();
+  const blocked = new Map<number, number>();
   faces.forEach((face, i) => {
+    const answer = options?.decisions?.get(face);
+    if (!answer) return;
+    const j = options?.assignments?.get(answer.earlier);
+    if (j === undefined || reserved.size || blocked.size) throw new Error("invalid_review");
+    if (answer.same) reserved.set(j, i);
+    else blocked.set(i, j);
+  });
+  faces.forEach((face, i) => {
+    let best: number = review.sampleDistance;
     groups.forEach(({ mean, samples }, j) => {
-      const d = distance(mean, face, limit);
+      if (blocked.get(i) === j || reserved.has(j)) return;
+      const d = distance(mean, face, options?.compare ? Math.max(best, limit) : limit);
+      if (options?.compare && d <= best) {
+        best = d;
+        nearest[i] = samples[0];
+      }
       if (d > limit) return;
       // A single intermediate observation cannot bridge two distant faces.
       if (samples.every((s) => distance(s, face, anchorDistance) <= anchorDistance))
@@ -76,14 +111,19 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
   // Greedy nearest-first can create a phantom person when one face has two
   // possible groups and another has only one. Allow reassignment along a
   // path of valid matches only. No group is reused within the same shot.
-  let ambiguous = false;
-  for (const list of candidates) {
+  const uncertain = new Set<number>();
+  for (const [i, list] of candidates.entries()) {
+    if (reserved.size && reserved.values().next().value === i) {
+      list.length = 0;
+      continue;
+    }
     list.sort((a, b) => a.d - b.d);
     const [first, second] = list;
-    if (across && first && second && first.d > separationRatio * second.d) {
+    if (options && first && second && first.d > separationRatio * second.d) {
       // No clear best candidate. Do not force a match to increase coverage.
-      ambiguous = true;
-      list.length = 0;
+      uncertain.add(i);
+      // Only the sensitivity run explores the nearest admissible tie.
+      if (options.profile !== "loose") list.length = 0;
     }
   }
   const owners = new Map<number, number>();
@@ -134,11 +174,18 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
       break;
     }
   }
+  // Reserved groups never compete with automated assignments, even in fallback.
+  for (const [j, i] of reserved) {
+    owners.set(j, i);
+    matched.add(i);
+  }
   const members: number[] = [];
   for (const [j, i] of owners) {
     members.push(j);
     const { mean, samples } = groups[j]!;
     const face = faces[i]!;
+    options?.assignments?.set(face, j);
+    options?.compare?.(face, samples[0]!, false);
     samples.push(face);
     for (let k = 0; k < mean.length; k++) {
       mean[k] = mean[k]! + (face[k]! - mean[k]!) / samples.length;
@@ -146,17 +193,24 @@ function assign(groups: Group[], faces: Float32Array[], across: boolean) {
   }
   faces.forEach((face, i) => {
     if (!matched.has(i)) {
+      const prior = nearest[i];
+      if (prior) options?.compare?.(face, prior, uncertain.has(i));
+      options?.assignments?.set(face, groups.length);
       members.push(groups.length);
       groups.push({ mean: face.slice(), samples: [face] });
     }
   });
-  return { members, ambiguous };
+  return { members, ambiguous: uncertain.size > 0 };
 }
 
-function representatives(sets: Float32Array[][]) {
+function representatives(
+  sets: Float32Array[][],
+  represent?: (mean: Float32Array, sample: Float32Array) => void,
+) {
   const groups: Group[] = [];
   for (const faces of sets) faces.sort(compareFaces);
-  for (const faces of sets.sort(compareSets)) assign(groups, faces, false);
+  for (const faces of sets.sort(compareSets)) assign(groups, faces);
+  if (represent) for (const g of groups) represent(g.mean, g.samples[0]!);
   return groups.map((g) => g.mean);
 }
 
@@ -175,12 +229,18 @@ export class UniqueCounter {
       if (face.length !== 128 || !face.every(Number.isFinite) || !face.some(Boolean))
         throw new Error("bad_descriptor");
     }
-    if (faces.length) this.shots.push(faces.map((face) => face.slice()));
+    const copies = faces.map((face) => face.slice());
+    if (copies.length) this.shots.push(copies);
+    return copies;
   }
 
   // No earlier photo can change how many people attended this capture.
-  finishPhoto(day = "", comparable = true) {
-    const people = representatives(this.shots);
+  finishPhoto(
+    day = "",
+    comparable = true,
+    represent?: (mean: Float32Array, sample: Float32Array) => void,
+  ) {
+    const people = representatives(this.shots, represent);
     erase(this.shots);
     if (people.length) this.photos.push({ faces: people.sort(compareFaces), day, comparable });
     this.visits += people.length;
@@ -193,13 +253,13 @@ export class UniqueCounter {
 
   // Resolve the whole period once, after the scan. Every photo contributes
   // at most one match per group, just as every cut did in the first pass.
-  summarize(days: ReadonlyMap<string, number>) {
+  summarize(days: ReadonlyMap<string, number>, options: MatchOptions = {}) {
     const groups: Group[] = [];
     const photos = [...this.photos].sort((a, b) => compareSets(a.faces, b.faces));
     // Tied, identical sets are interchangeable. Group indexes never reach the UI.
     try {
       const matches = photos.map(({ faces, day, comparable }) => {
-        const { members, ambiguous } = assign(groups, faces, true);
+        const { members, ambiguous } = assign(groups, faces, options);
         return { day, members, comparable: comparable && !ambiguous, ambiguous };
       });
       return participation(days, matches);

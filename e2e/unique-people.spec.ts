@@ -207,3 +207,80 @@ test("selected KST dates and source stay isolated, even with only missing eviden
   await expect(panel.getByTestId("census-groups")).toHaveText("0건");
   expect(reads).toEqual(["booth", "mobile"]);
 });
+
+test("staff review draws in-place, corrects one comparison and never posts answers", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const reads: string[] = [];
+  let changed = false;
+  let deny = false;
+  await page.context().route("**/api/admin/analytics/unique", async (route) => {
+    const body = route.request().postDataJSON();
+    expect(
+      Object.keys(body).every((k) =>
+        ["from", "to", "source", "snapshot", "id", "afterId"].includes(k),
+      ),
+    ).toBe(true);
+    const id = body.id;
+    if (id === undefined) {
+      reads.length = 0;
+      return route.fulfill({
+        json: {
+          snapshot: 1234,
+          entries: ["a", "b"].map((id) => ({ id, key: id, day: "2026-12-25" })),
+          next: null,
+        },
+      });
+    }
+    reads.push(id);
+    if (deny && reads.length > 2) return route.fulfill({ status: 403 });
+    const sample = id === "a" ? "light-woman" : "dim-indoor-sim";
+    const bytes = await readFile("public/retouch/samples/" + sample + ".jpg");
+    const form = new FormData();
+    form.append("shot", new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }), "shot.jpg");
+    const data = new Response(form);
+    await route.fulfill({
+      headers: { "x-census-file": changed && reads.length > 2 ? "changed" : id },
+      contentType: data.headers.get("content-type")!,
+      body: Buffer.from(await data.arrayBuffer()),
+    });
+  });
+  await page.goto("/admin/login");
+  await page.getByLabel("비밀번호", { exact: true }).fill(ENROLL_SECRET);
+  await page.getByRole("button", { name: "관리자 화면 열기" }).click();
+  await expect(page.getByTestId("staff-name")).toBeVisible();
+  await page.goto("/admin/analytics?view=usage&range=today");
+  const panel = page.getByTestId("unique-people");
+  await panel.getByRole("checkbox", { name: /중복 판정 검토/ }).check();
+  await panel.getByRole("button", { name: "촬영 인원 집계 시작" }).click();
+  await expect(panel.locator("canvas")).toBeVisible({ timeout: 60_000 });
+  await expect(panel.getByTestId("review-panel")).toContainText("표본 1 / 1");
+  expect(reads.sort()).toEqual(["a", "a", "b", "b"]);
+  // Intentionally contradict the lighting repeat to exercise a real forced split.
+  await panel.getByRole("button", { name: "다른 사람", exact: true }).click();
+  await expect(panel.getByTestId("unique-result")).toHaveText("2명");
+  await expect(panel.getByTestId("review-result")).toContainText("검토 전 1명");
+  await expect(panel.getByTestId("review-result")).toContainText("1/1 (100.0%)");
+  await expect(panel.getByTestId("census-retakes")).toHaveText("0건");
+  await expect(panel.locator("canvas")).toHaveCount(0);
+  await panel.locator("summary").filter({ hasText: "기준별 결과" }).click();
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(reads.length).toBe(4);
+
+  changed = true;
+  await panel.getByRole("button", { name: "다시 집계하기" }).click();
+  await expect(panel.getByTestId("review-result")).toContainText("다시 열 수 없음 1쌍", {
+    timeout: 30_000,
+  });
+  await expect(panel.getByTestId("unique-result")).toHaveText("1명");
+  await expect(panel.locator("canvas")).toHaveCount(0);
+
+  changed = false;
+  deny = true;
+  await panel.getByRole("button", { name: "다시 집계하기" }).click();
+  await expect(panel).toContainText("관리자 로그인과 인원 집계 설정", { timeout: 30_000 });
+  await expect(panel.locator("canvas")).toHaveCount(0);
+  await expect(panel.getByTestId("unique-result")).toHaveCount(0);
+});
