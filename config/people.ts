@@ -32,6 +32,17 @@ export const PEOPLE_CONFIG = {
     // Link groups whose intersection / union exceeds this threshold.
     sameGroupShare: 0.5,
   },
+  // Sensitivity checks for cross-photo comparisons only. Not confidence limits.
+  review: {
+    strictDistance: 0.38,
+    looseDistance: 0.46,
+    // Keep one nearby rejected alternative for sampling, not for automatic matching.
+    sampleDistance: 0.65,
+    maxPairs: 60,
+    minPerClassPerSplit: 5,
+    idleMs: 120_000,
+    previewEdge: 640,
+  },
   detection: {
     /** sqrt(class × objectness). Below this a box is not a face. Measured on the lab samples. */
     minScore: 0.8,
