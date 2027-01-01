@@ -1,0 +1,74 @@
+const fs = require("fs");
+module.exports = async (page, dump, click, state) => {
+  const btnInfo = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("button")].map((b) => ({
+        t: (b.innerText || "").trim().slice(0, 30),
+        al: b.getAttribute("aria-label"),
+        ap: b.getAttribute("aria-pressed"),
+        dis: b.disabled,
+        r: (() => {
+          const r = b.getBoundingClientRect();
+          return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+        })(),
+        img: !!b.querySelector("img"),
+      })),
+    );
+  console.log("select btns", JSON.stringify(await btnInfo()));
+  await dump("08-select");
+  // pick photos: buttons with img inside
+  const picks = page.locator("button:has(img)");
+  const n = await picks.count();
+  console.log("pick count", n);
+  const order = [2, 0, 5, 3];
+  for (const i of order) {
+    if (i < n) {
+      await picks.nth(i).click({ force: true });
+      await page.waitForTimeout(350);
+    }
+  }
+  await dump("09-selected-4");
+  console.log("after select", JSON.stringify(await btnInfo()));
+  // try fifth and deselect
+  if (n > 4) {
+    await picks.nth(1).click({ force: true });
+    await page.waitForTimeout(300);
+    console.log("fifth", JSON.stringify((await state()).text));
+    await page.screenshot({ path: "shots/09b-fifth.png" });
+  }
+  await page.evaluate(() => {
+    window.__ex.length = 0;
+    window.__di.length = 0;
+    window.__lt.length = 0;
+  });
+  const tp = Date.now();
+  await click(/print/i);
+  let last = "";
+  for (let i = 0; i < 60; i++) {
+    await page.waitForTimeout(250);
+    const s = await state();
+    if (s.text + s.imgs + s.cvs !== last) {
+      last = s.text + s.imgs + s.cvs;
+      console.log("print", Date.now() - tp, JSON.stringify(s));
+      await page.screenshot({
+        path: `shots/10-print-${String(Date.now() - tp).padStart(5, "0")}.png`,
+      });
+    }
+  }
+  await dump("11-result");
+  console.log("result btns", JSON.stringify(await btnInfo()));
+  console.log(
+    "print-exports",
+    JSON.stringify(
+      await page.evaluate(() => ({
+        ex: window.__ex,
+        urls: window.__urls,
+        lt: window.__lt,
+        di: window.__di.slice(0, 30),
+        din: window.__di.length,
+      })),
+    ),
+  );
+  if (process.env.STEP4)
+    await require("./reference-flow-step4.js")(page, dump, click, state, btnInfo);
+};
